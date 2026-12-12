@@ -192,8 +192,8 @@ export function compare(a: Score, b: Score): "a" | "b" | "tie" {
 }
 
 // ---------------- extraction: occupancy -> mask -> skeleton -> graph ----------------
-export interface ExtractOpts { threshold: number; snap: number; spur: number; minArea: number }
-export const DEFAULT_EXTRACT: ExtractOpts = { threshold: 0.12, snap: 8, spur: 6, minArea: 12 };
+export interface ExtractOpts { threshold: number; snap: number; spur: number; minArea: number; low?: number }
+export const DEFAULT_EXTRACT: ExtractOpts = { threshold: 0.12, low: 0.04, snap: 8, spur: 6, minArea: 12 };
 
 export function extract(occ: Float32Array, cost: Float32Array, w: number, h: number, terminals: Pt[], o: ExtractOpts = DEFAULT_EXTRACT) {
   const N = w * h, pass = (i: number) => isFinite(cost[i]);
@@ -205,8 +205,15 @@ export function extract(occ: Float32Array, cost: Float32Array, w: number, h: num
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (pass(j)) { s += occ[j]; c++; } }
     blur[i] = s / c;
   }
-  let mask = new Uint8Array(N);
-  for (let i = 0; i < N; i++) mask[i] = pass(i) && blur[i] > o.threshold ? 1 : 0;
+  // hysteresis: faint biomass (> low) counts only where it is attached to strong biomass (> threshold),
+  // so thin live veins stay connected while isolated faint haze does not form links
+  let mask = new Uint8Array(N); const low = o.low ?? o.threshold / 3, seen = new Uint8Array(N), q: number[] = [];
+  for (let s0 = 0; s0 < N; s0++) {
+    if (seen[s0] || !pass(s0) || blur[s0] <= o.threshold) continue;
+    seen[s0] = 1; q.push(s0);
+    while (q.length) { const u = q.pop()!; mask[u] = 1; const x = u % w, y = (u / w) | 0;
+      for (const v of [x > 0 ? u - 1 : -1, x < w - 1 ? u + 1 : -1, y > 0 ? u - w : -1, y < h - 1 ? u + w : -1]) if (v >= 0 && !seen[v] && pass(v) && blur[v] > low) { seen[v] = 1; q.push(v); } }
+  }
   const morph = (m: Uint8Array, dilate: boolean) => {
     const r = new Uint8Array(N);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -283,60 +290,50 @@ export function trace(sk: Uint8Array, cost: Float32Array, w: number, h: number, 
       }
     return best;
   });
-  // nodes: endpoints, junctions by crossing number (so Zhang–Suen staircase pixels are not false junctions), attachments
-  const isNode = new Uint8Array(N), O = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
-  for (let i = 0; i < N; i++) {
-    if (!sk[i]) continue;
-    const x = i % w, y = (i / w) | 0, ring = O.map(([dx, dy]) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < w && yy < h && sk[yy * w + xx] ? 1 : 0; });
-    let tr = 0; for (let k = 0; k < 8; k++) if (!ring[k] && ring[(k + 1) % 8]) tr++;
-    const c = nbrs(i).length;
-    if (c <= 1 || tr >= 3) isNode[i] = 1;
-  }
+  // nodes: every skeleton pixel whose 8-neighbour degree is not 2, plus attachments. Chains of degree-2 pixels
+  // become edges. Every skeleton adjacency ends up inside a node cluster, as a direct link, or on a chain,
+  // so the graph is connected exactly where the skeleton is (no heuristics that can drop a branch).
+  const isNode = new Uint8Array(N), deg = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (sk[i]) { deg[i] = nbrs(i).length; if (deg[i] !== 2) isNode[i] = 1; }
   for (const a of attach) if (a >= 0) isNode[a] = 1;
-  // cluster adjacent node pixels into one node
   const nodeOf = new Int32Array(N).fill(-1), nodes: GNode[] = [];
-  for (let i = 0; i < N; i++) {
-    if (!isNode[i] || nodeOf[i] >= 0) continue;
+  const P = (u: number): Pt => ({ x: (u % w) + 0.5, y: ((u / w) | 0) + 0.5 });
+  const cluster = (i: number) => {
     const id = nodes.length, st = [i], px: number[] = []; nodeOf[i] = id;
     while (st.length) { const u = st.pop()!; px.push(u); for (const v of nbrs(u)) if (isNode[v] && nodeOf[v] < 0) { nodeOf[v] = id; st.push(v); } }
     nodes.push({ x: px.reduce((s, u) => s + (u % w), 0) / px.length + 0.5, y: px.reduce((s, u) => s + ((u / w) | 0), 0) / px.length + 0.5 });
-  }
-  const edges: GEdge[] = [], used = new Uint8Array(N), P = (u: number): Pt => ({ x: (u % w) + 0.5, y: ((u / w) | 0) + 0.5 });
-  const adjacent = (u: number, v: number) => Math.abs((u % w) - (v % w)) <= 1 && Math.abs(((u / w) | 0) - ((v / w) | 0)) <= 1;
-  const pairSeen = new Set<string>();
-  for (let s = 0; s < N; s++) {
-    if (nodeOf[s] < 0) continue;
-    for (const first of nbrs(s)) {
-      if (nodeOf[first] === nodeOf[s]) continue;
-      if (nodeOf[first] >= 0) {               // two different node clusters directly touching
-        const a = nodeOf[s], b = nodeOf[first], key = a < b ? `${a}-${b}` : `${b}-${a}`;
-        if (!pairSeen.has(key)) { pairSeen.add(key); edges.push({ a, b, pts: [P(s), P(first)] }); }
-        continue;
-      }
-      if (used[first]) continue;
-      const chain = [s, first]; used[first] = 1; let prev = s, cur = first, endNode = -1;
-      for (;;) {
-        const c = nbrs(cur).filter(v => v !== prev && (nodeOf[v] >= 0 ? !(chain.length === 2 && nodeOf[v] === nodeOf[s]) : !used[v]));
-        const nodeC = c.find(v => nodeOf[v] >= 0);
-        if (nodeC !== undefined) { chain.push(nodeC); endNode = nodeOf[nodeC]; break; }
-        if (!c.length) {                       // ran out of pixels: close with a new endpoint node
-          endNode = nodes.length; nodes.push(P(cur)); nodeOf[cur] = endNode; break;
-        }
-        // staircase: cur and its candidates touch each other; the real continuation is the one that leads further on
-        const onward = (v: number) => nbrs(v).some(u => u !== cur && u !== prev && !c.includes(u) && (nodeOf[u] >= 0 || !used[u]));
-        const next = c.find(onward) ?? c.find(v => !adjacent(v, prev)) ?? c[0];
-        for (const v of c) used[v] = 1;           // a corner pixel beside the step is the same line, not a branch
-        prev = cur; cur = next; chain.push(cur);
-      }
-      edges.push({ a: nodeOf[s], b: endNode, pts: simplify(chain.map(P)) });
+  };
+  for (let i = 0; i < N; i++) if (isNode[i] && nodeOf[i] < 0) cluster(i);
+  const edges: GEdge[] = [], step = new Set<number>(), key = (u: number, v: number) => u * N + v, links = new Set<string>();
+  const walk = (s0: number, first: number) => {
+    if (step.has(key(s0, first))) return;
+    step.add(key(s0, first));
+    const chain = [s0, first]; let prev = s0, cur = first;
+    while (nodeOf[cur] < 0) {
+      const nx = nbrs(cur).find(v => v !== prev && !step.has(key(cur, v)));
+      if (nx === undefined) break;
+      step.add(key(cur, nx)); prev = cur; cur = nx; chain.push(cur);
+    }
+    step.add(key(cur, prev));   // the same chain seen from its other end
+    if (nodeOf[cur] < 0) { isNode[cur] = 1; cluster(cur); }
+    const a = nodeOf[s0], b = nodeOf[cur];
+    if (a !== b || chain.length > 3) edges.push({ a, b, pts: simplify(chain.map(P)) });
+  };
+  for (let s0 = 0; s0 < N; s0++) {
+    if (nodeOf[s0] < 0) continue;
+    for (const v of nbrs(s0)) {
+      if (nodeOf[v] === nodeOf[s0]) continue;
+      if (nodeOf[v] >= 0) {                  // two node clusters touching directly
+        const a = nodeOf[s0], b = nodeOf[v], k = a < b ? `${a}-${b}` : `${b}-${a}`;
+        if (!links.has(k)) { links.add(k); edges.push({ a, b, pts: [P(s0), P(v)] }); }
+      } else walk(s0, v);
     }
   }
-  // pure loops with no node: open them at one pixel
-  for (let s = 0; s < N; s++) if (sk[s] && nodeOf[s] < 0 && !used[s] && nbrs(s).length >= 2) {
-    const id = nodes.length; nodes.push(P(s)); nodeOf[s] = id;
-    const chain = [s]; let prev = -1, cur = s;
-    for (;;) { const nx = nbrs(cur).filter(v => v !== prev && !used[v] && v !== s); used[cur] = 1; if (!nx.length) break; prev = cur; cur = nx[0]; chain.push(cur); }
-    chain.push(s); edges.push({ a: id, b: id, pts: simplify(chain.map(P)) });
+  // pure loops of degree-2 pixels with no node: open them at one pixel
+  for (let s0 = 0; s0 < N; s0++) if (sk[s0] && nodeOf[s0] < 0) {
+    let fresh = true; for (const v of nbrs(s0)) if (step.has(key(v, s0)) || step.has(key(s0, v))) fresh = false;
+    if (!fresh) continue;
+    isNode[s0] = 1; cluster(s0); for (const v of nbrs(s0)) if (nodeOf[v] < 0) walk(s0, v);
   }
   // terminal nodes joined by a straight link to their attachment
   terminals.forEach((t, k) => {

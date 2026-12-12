@@ -21,6 +21,10 @@ export interface Params {
   foodEmit: number;       // chemical emitted per food cell per tick
   foodDiffusion: number;  // 0..1, as `diffusion`
   foodPersistence: number;
+  foodLog: number;        // Weber-law (logarithmic) food response weight: ln(1 + A/1e-20). Distant food stays sensed, the gradient follows the diffused chemical around walls
+  explorers: number;      // fraction of agents (every 1/explorers-th agent slot) that weight the trail by explorerTrail: a persistent exploring subpopulation
+  explorerTrail: number;  // trail weight of explorers (1 = same as everyone)
+  uptake: number;         // fraction of the food chemical absorbed per agent per tick (covered food stops dominating the far field)
   repelWeight: number;    // how strongly agents avoid the repellent field
   repelEmit: number;
   consumeRate: number;    // food units eaten per agent per tick (consumable food only)
@@ -40,7 +44,7 @@ export interface Params {
 
 export const DEFAULT_PARAMS: Params = {
   sensorAngle: 45, sensorDistance: 9, rotation: 0.785, speed: 1.4, persistence: 0.97, diffusion: 0.5, deposit: 0.9, noise: 0.18,
-  trailMax: 12, foodWeight: 1, foodSat: 30, foodEmit: 1.2, foodDiffusion: 0.6, foodPersistence: 0.96, repelWeight: 1.5, repelEmit: 1,
+  trailMax: 12, foodWeight: 1, foodSat: 30, foodEmit: 1.2, foodDiffusion: 1.2, foodPersistence: 0.98, foodLog: 1, explorers: 0.1, explorerTrail: 0.15, uptake: 0.8, repelWeight: 1.5, repelEmit: 1,
   consumeRate: 0.002, growth: 0.01, foodGrowth: 6, window: 4, crowdMax: 14, isolated: 1, death: 0, starve: 0.002, emitRate: 100, maxAgents: 30000, waterBlocked: true, capacity: 2, dt: 1,
 };
 
@@ -60,6 +64,10 @@ export const PARAM_INFO: Record<keyof Params, { label: string; unit: string; min
   foodEmit: { label: "Food emission", unit: "units/cell/tick", min: 0, max: 5, step: 0.05 },
   foodDiffusion: { label: "Food diffusion", unit: "mix/tick (sub-stepped above 1)", min: 0, max: 8, step: 0.05 },
   foodPersistence: { label: "Food persistence", unit: "×/tick", min: 0.8, max: 0.999, step: 0.001 },
+  foodLog: { label: "Food sensing (log)", unit: "weight", min: 0, max: 5, step: 0.05 },
+  explorers: { label: "Explorer fraction", unit: "of agents", min: 0, max: 0.5, step: 0.01 },
+  explorerTrail: { label: "Explorer trail weight", unit: "×", min: 0, max: 1, step: 0.01 },
+  uptake: { label: "Chemical uptake", unit: "fraction/agent/tick", min: 0, max: 1, step: 0.01 },
   repelWeight: { label: "Repellent sensitivity", unit: "weight", min: 0, max: 5, step: 0.05 },
   repelEmit: { label: "Repellent emission", unit: "units/cell/tick", min: 0, max: 5, step: 0.05 },
   consumeRate: { label: "Food consumption", unit: "units/agent/tick", min: 0, max: 0.05, step: 0.0005 },
@@ -115,6 +123,9 @@ export class Engine {
   private own: Uint16Array;
   private foodAt: Int16Array;
   private foodDirty = true;
+  private nb: Uint8Array;        // passable 4-neighbour bits (1 L, 2 R, 4 U, 8 D); 16 = cell itself blocked
+  private nbWater = -1;
+  private rAlive = true;         // repellent field still non-zero (skip its diffusion once it has decayed away)          // waterBlocked value the mask was built for
 
   constructor(w: number, h: number, seed = 42, params: Partial<Params> = {}) {
     this.w = w; this.h = h;
@@ -124,7 +135,7 @@ export class Engine {
     this.env = new Uint8Array(N);
     this.C = new Float32Array(N); this.A = new Float32Array(N); this.R = new Float32Array(N);
     this.occ = new Float32Array(N); this.vein = new Float32Array(N); this.vx = new Float32Array(N); this.vy = new Float32Array(N);
-    this.tmp = new Float32Array(N); this.cnt = new Float32Array(N); this.sat = new Float32Array((w + 1) * (h + 1)); this.own = new Uint16Array(N); this.foodAt = new Int16Array(N);
+    this.tmp = new Float32Array(N); this.cnt = new Float32Array(N); this.sat = new Float32Array((w + 1) * (h + 1)); this.own = new Uint16Array(N); this.foodAt = new Int16Array(N); this.nb = new Uint8Array(N);
     this.ax = new Float32Array(cap); this.ay = new Float32Array(cap); this.ah = new Float32Array(cap);
   }
 
@@ -189,14 +200,14 @@ export class Engine {
   /** removes agents standing on blocked cells (after map edits) */
   cull() { this.removeWhere(i => this.isBlocked(this.idx(this.ax[i], this.ay[i]))); }
 
-  private sense(x: number, y: number, a: number) {
+  private sense(x: number, y: number, a: number, tw: number) {
     const d = this.params.sensorDistance;
     const sx = Math.floor(x + Math.cos(a) * d), sy = Math.floor(y + Math.sin(a) * d);
     if (sx < 0 || sx >= this.w || sy < 0 || sy >= this.h) return -1e3;
     const i = sy * this.w + sx;
     if (this.isBlocked(i)) return -1e3;
     const fa = this.A[i], fr = this.R[i];   // saturating response: far gradients still count, food never swamps the trail
-    return this.C[i] + this.params.foodWeight * (fa / (1 + fa / this.params.foodSat)) - this.params.repelWeight * (fr / (1 + fr / this.params.foodSat));
+    return tw * this.C[i] + this.params.foodWeight * (fa / (1 + fa / this.params.foodSat)) + this.params.foodLog * Math.log(1 + fa * 1e20) - this.params.repelWeight * (fr / (1 + fr / this.params.foodSat));
   }
 
   private rebuildFood() {
@@ -206,12 +217,18 @@ export class Engine {
         for (let x = Math.max(0, Math.floor(f.x - f.r)); x <= Math.min(this.w - 1, Math.ceil(f.x + f.r)); x++)
           if ((x - f.x) ** 2 + (y - f.y) ** 2 <= f.r * f.r && !this.isBlocked(y * this.w + x)) this.foodAt[y * this.w + x] = k;
     });
+    const { w, h, nb } = this;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      nb[i] = this.isBlocked(i) ? 16 : (x > 0 && !this.isBlocked(i - 1) ? 1 : 0) | (x < w - 1 && !this.isBlocked(i + 1) ? 2 : 0) | (y > 0 && !this.isBlocked(i - w) ? 4 : 0) | (y < h - 1 && !this.isBlocked(i + w) ? 8 : 0);
+    }
+    this.nbWater = +this.params.waterBlocked;
     this.foodDirty = false;
   }
 
   step() {
     const p = this.params, { w, h, env, C } = this, dt = p.dt;
-    if (this.foodDirty) this.rebuildFood();
+    if (this.foodDirty || this.nbWater !== +p.waterBlocked) this.rebuildFood();
     this.grow(p.maxAgents);
     for (const c of this.colonies) if (c.released < c.n) {
       const k = Math.min(c.n - c.released, Math.max(1, Math.round(p.emitRate * dt))), before = this.n;
@@ -222,9 +239,11 @@ export class Engine {
     const own = this.own, cap = p.capacity, ex = cap > 0;
     if (ex) { own.fill(0); for (let i = 0; i < this.n; i++) own[this.idx(this.ax[i], this.ay[i])]++; }
     // ---- agents ----
+    const every = p.explorers > 0 ? Math.max(1, Math.round(1 / p.explorers)) : Infinity;   // shortcut: role is the slot index, so compaction can swap an agent's role; the fraction stays fixed
     for (let i = 0; i < this.n; i++) {
       let x = this.ax[i], y = this.ay[i], hd = this.ah[i];
-      const c = this.sense(x, y, hd), l = this.sense(x, y, hd - ang), r = this.sense(x, y, hd + ang);
+      const tw = i % every === 0 ? p.explorerTrail : 1;
+      const c = this.sense(x, y, hd, tw), l = this.sense(x, y, hd - ang, tw), r = this.sense(x, y, hd + ang, tw);
       if (c < l || c < r) hd += l === r ? (this.random() < 0.5 ? -rot : rot) : l > r ? -rot : rot;
       hd += (this.random() - 0.5) * p.noise * dt;
       const s = p.speed * dt * SPEED_MOD[env[this.idx(x, y)]];
@@ -245,6 +264,7 @@ export class Engine {
       const k = this.idx(x, y);
       if (ok || !ex) C[k] = Math.min(p.trailMax, C[k] + p.deposit * dt);   // with exclusion, only agents that moved deposit
       cnt[k] += 1;
+      this.A[k] *= 1 - p.uptake * dt;
       if (ok) { vx[k] += al * dx / dt; vy[k] += al * dy / dt; }
       // food consumption and optional growth / death
       const fk = this.foodAt[k];
@@ -260,9 +280,10 @@ export class Engine {
     if (p.growth > 0 || p.starve > 0) this.adapt();
     // ---- sources ----
     const A = this.A, R = this.R;
+    let repel = false;
     for (let i = 0; i < w * h; i++) {
       const t = env[i];
-      if (t === CELL.HAZARD || t === CELL.REPEL) R[i] += p.repelEmit * dt;
+      if (t === CELL.HAZARD || t === CELL.REPEL) { R[i] += p.repelEmit * dt; repel = true; }
       else if (t === CELL.ATTRACT) A[i] += p.foodEmit * dt;
       const fk = this.foodAt[i];
       if (fk >= 0) { const f = this.food[fk]; if (!f.consumable || f.amount > 0) A[i] += p.foodEmit * dt; }
@@ -270,7 +291,7 @@ export class Engine {
     // ---- fields: no-flux diffusion, then exponential decay ----
     this.C = this.diffuse(this.C, p.diffusion, p.persistence, p.trailMax);
     this.A = this.diffuse(this.A, p.foodDiffusion, p.foodPersistence, 50);
-    this.R = this.diffuse(this.R, p.foodDiffusion, p.foodPersistence, 50);
+    if (repel || this.rAlive) { this.R = this.diffuse(this.R, p.foodDiffusion, p.foodPersistence, 50); this.rAlive = repel || this.R.some(v => v > 1e-6); }
     // ---- occupancy history (independent of the chemical fields; used for graph extraction) ----
     const occ = this.occ, vein = this.vein, keep = 1 - al, va = this.veinAlpha;
     for (let i = 0; i < w * h; i++) { occ[i] = occ[i] * keep + cnt[i] * al; vein[i] += (occ[i] - vein[i]) * va; vx[i] *= keep; vy[i] *= keep; }
@@ -302,20 +323,21 @@ export class Engine {
 
   /** Explicit scheme with D = mix/4 per tick. D·dt ≤ 1/4 is kept by sub-stepping; decay is exp(-λ·dt). */
   private diffuse(src: Float32Array, mix: number, persistence: number, cap: number) {
-    const { w, h, env } = this, wb = this.params.waterBlocked;
+    const { w, h, nb } = this;
     const kTot = (mix / 4) * this.params.dt, subs = Math.max(1, Math.ceil(kTot / 0.25)), k = kTot / subs;
     const decay = Math.pow(persistence, this.params.dt);
     let a = src, b = this.tmp;
     for (let s = 0; s < subs; s++) {
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        if (blocked(env[i], wb)) { b[i] = 0; continue; }
+      for (let i = 0, n = w * h; i < n; i++) {
+        const m = nb[i];
+        if (m === 15) { const v = a[i]; b[i] = v + k * (a[i - 1] + a[i + 1] + a[i - w] + a[i + w] - 4 * v); continue; }
+        if (m & 16) { b[i] = 0; continue; }
         const v = a[i];
         let d = 0;
-        if (x > 0 && !blocked(env[i - 1], wb)) d += a[i - 1] - v;
-        if (x < w - 1 && !blocked(env[i + 1], wb)) d += a[i + 1] - v;
-        if (y > 0 && !blocked(env[i - w], wb)) d += a[i - w] - v;
-        if (y < h - 1 && !blocked(env[i + w], wb)) d += a[i + w] - v;
+        if (m & 1) d += a[i - 1] - v;
+        if (m & 2) d += a[i + 1] - v;
+        if (m & 4) d += a[i - w] - v;
+        if (m & 8) d += a[i + w] - v;
         b[i] = v + k * d;
       }
       const t = a; a = b; b = t;
