@@ -2,6 +2,8 @@
 // Deterministic: fixed step, seeded xorshift RNG, typed arrays. Pure module (no DOM) so it runs in a
 // worker and in Node tests. Units are grid cells and ticks; `dt` scales every per-tick rate.
 
+import type { SimMod } from "../exp/modulate.ts";
+
 export const CELL = { OPEN: 0, WALL: 1, HAZARD: 2, ROUGH: 3, FAST: 4, WATER: 5, ATTRACT: 6, REPEL: 7 } as const;
 export type CellType = (typeof CELL)[keyof typeof CELL];
 export const CELL_NAMES = ["open", "wall", "hazard / light", "difficult terrain", "favorable terrain", "water", "attractant", "repellent"];
@@ -131,6 +133,11 @@ export class Engine {
   private foodDirty = true;
   private nb: Uint8Array;        // passable 4-neighbour bits (1 L, 2 R, 4 U, 8 D); 16 = cell itself blocked
   private nbWater = -1;
+  /** Experimental modulation (Living Canvas only). null = ordinary simulation: no extra RNG draws, no extra fields. */
+  mod: SimMod | null = null;
+  E: Float32Array | null = null;  // scaffold attractant (symbols, bloom petals): allocated only while a module uses it, freed once it decays
+  private eW = 0;                // its sensing weight
+  private kick: Float32Array | null = null;   // pending sharp-turn probabilities: the peak since the last tick, used once
   private rAlive = true;         // repellent field still non-zero (skip its diffusion once it has decayed away)          // waterBlocked value the mask was built for
 
   constructor(w: number, h: number, seed = 42, params: Partial<Params> = {}) {
@@ -179,6 +186,13 @@ export class Engine {
     for (let i = 0; i < this.n; i++) this.ah[i] = this.random() * Math.PI * 2;
     for (let i = 0; i < this.C.length; i++) { this.C[i] *= 0.35; this.vein[i] *= 0.5; }
   }
+  /** Sets (or clears, with null) the experimental modulation. Kicks are latched until the next tick so no event is lost between ticks. */
+  setMod(m: SimMod | null) {
+    if (!m) { this.mod = null; this.kick = null; return; }
+    if (m.kick) { if (this.kick) for (let i = 0; i < m.kick.length; i++) this.kick[i] = Math.max(this.kick[i], m.kick[i]); else this.kick = m.kick.slice(); }
+    if (m.field) this.eW = m.fieldWeight;
+    this.mod = m;
+  }
   addFood(f: Food) { this.food.push(f); this.foodDirty = true; }
   removeFoodNear(x: number, y: number, r: number) { this.food = this.food.filter(f => Math.hypot(f.x - x, f.y - y) > r + f.r); this.foodDirty = true; }
   markFood() { this.foodDirty = true; }
@@ -220,7 +234,8 @@ export class Engine {
     const i = sy * this.w + sx;
     if (this.isBlocked(i)) return -1e3;
     const fa = this.A[i], fr = this.R[i];   // saturating response: far gradients still count, food never swamps the trail
-    return tw * this.C[i] + fw * (this.params.foodWeight * (fa / (1 + fa / this.params.foodSat)) + this.params.foodLog * Math.log(1 + fa * 1e20)) - this.params.repelWeight * (fr / (1 + fr / this.params.foodSat));
+    const v = tw * this.C[i] + fw * (this.params.foodWeight * (fa / (1 + fa / this.params.foodSat)) + this.params.foodLog * Math.log(1 + fa * 1e20)) - this.params.repelWeight * (fr / (1 + fr / this.params.foodSat));
+    return this.E ? v + this.eW * this.E[i] : v;
   }
 
   private rebuildFood() {
@@ -253,15 +268,28 @@ export class Engine {
     if (ex) { own.fill(0); for (let i = 0; i < this.n; i++) own[this.idx(this.ax[i], this.ay[i])]++; }
     // ---- agents ----
     const every = p.explorers > 0 ? Math.max(1, Math.round(1 / p.explorers)) : Infinity;   // shortcut: role comes from the slot index, so compaction can swap an agent's role; the fraction stays fixed
+    const M = this.mod, kick = this.kick; this.kick = null;
+    if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += F[i] * dt; }
     for (let i = 0; i < this.n; i++) {
-      let x = this.ax[i], y = this.ay[i], hd = this.ah[i];
+      let x = this.ax[i], y = this.ay[i], hd = this.ah[i], rg = -1;
       const role = p.explorerPeriod > 0 ? i + Math.floor((this.tick + ((i * 2654435761) >>> 20)) / p.explorerPeriod) : i;   // staggered per agent
       const tw = role % every === 0 ? p.explorerTrail : 1;
       const fw = tw === 1 ? 1 : p.explorerFood;
       const c = this.sense(x, y, hd, tw, fw), l = this.sense(x, y, hd - ang, tw, fw), r = this.sense(x, y, hd + ang, tw, fw);
       if (c < l || c < r) hd += l === r ? (this.random() < 0.5 ? -rot : rot) : l > r ? -rot : rot;
       hd += (this.random() - 0.5) * (tw === 1 ? p.noise : p.explorerNoise) * dt;
-      const s = p.speed * dt * SPEED_MOD[env[this.idx(x, y)]];
+      let s = p.speed * dt * SPEED_MOD[env[this.idx(x, y)]];
+      if (M) {   // regional modulation: bounded multipliers and extra turning, never a position change
+        rg = Math.min(M.gh - 1, Math.floor((y * M.gh) / h)) * M.gw + Math.min(M.gw - 1, Math.floor((x * M.gw) / w));
+        s *= M.speed[rg];
+        if (M.noise[rg] > 0) hd += (this.random() - 0.5) * M.noise[rg] * dt;
+        if (M.jag[rg] > 0 && this.random() < M.jag[rg] * dt) hd += (this.random() < 0.5 ? -1 : 1) * Math.PI / 3;   // angular corner
+        if (kick && kick[rg] > 0 && this.random() < kick[rg]) hd += (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.7 * this.random());
+        if (M.pull[rg] > 0) {   // contraction toward the region centre
+          const cx = ((rg % M.gw) + 0.5) * (w / M.gw), cy = (Math.floor(rg / M.gw) + 0.5) * (h / M.gh);
+          let d = Math.atan2(cy - y, cx - x) - hd; d = Math.atan2(Math.sin(d), Math.cos(d)); hd += d * M.pull[rg] * dt;
+        }
+      }
       const dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
       // sub-stepped collision so fast agents never tunnel through thin walls
       let ok = true;
@@ -277,7 +305,7 @@ export class Engine {
       if (ok) { x += dx; y += dy; }
       this.ax[i] = x; this.ay[i] = y; this.ah[i] = hd;
       const k = this.idx(x, y);
-      if (ok || !ex) C[k] = Math.min(p.trailMax, C[k] + p.deposit * dt);   // with exclusion, only agents that moved deposit
+      if (ok || !ex) C[k] = Math.min(p.trailMax, C[k] + (rg >= 0 ? p.deposit * M!.deposit[rg] : p.deposit) * dt);   // with exclusion, only agents that moved deposit
       cnt[k] += 1;
       this.A[k] *= 1 - p.uptake * dt;
       if (ok) { vx[k] += al * dx / dt; vy[k] += al * dy / dt; }
@@ -304,7 +332,11 @@ export class Engine {
       if (fk >= 0) { const f = this.food[fk]; if (!f.consumable || f.amount > 0) A[i] += p.foodEmit * dt; }
     }
     // ---- fields: no-flux diffusion, then exponential decay ----
-    this.C = this.diffuse(this.C, p.diffusion, p.persistence, p.trailMax);
+    this.C = this.diffuse(this.C, M ? Math.min(1, p.diffusion * M.diffusion) : p.diffusion, p.persistence, p.trailMax);
+    if (this.E) {   // scaffold attractant: diffuses and decays like the food chemical; freed once it has faded with no source
+      this.E = this.diffuse(this.E, p.foodDiffusion, p.foodPersistence, 50);
+      if (!M?.field && this.tick % 30 === 0 && !this.E.some(v => v > 1e-4)) this.E = null;
+    }
     this.A = this.diffuse(this.A, p.foodDiffusion, p.foodPersistence, 50);
     if (repel || this.rAlive) { this.R = this.diffuse(this.R, p.foodDiffusion, p.foodPersistence, 50); this.rAlive = repel || this.R.some(v => v > 1e-6); }
     // ---- occupancy history (independent of the chemical fields; used for graph extraction) ----
@@ -324,7 +356,8 @@ export class Engine {
     const n0 = this.n;
     for (let i = 0; i < n0 && i < this.n; i++) {
       const x = this.ax[i], y = this.ay[i], cx = x | 0, cy = y | 0, k = cy * w + cx;
-      const a = this.A[k], pd = p.growth * (1 + p.foodGrowth * Math.min(1, a / p.foodSat)) * dt;
+      const M = this.mod, a = this.A[k], pd0 = p.growth * (1 + p.foodGrowth * Math.min(1, a / p.foodSat)) * dt;
+      const pd = M ? pd0 * M.growth[Math.min(M.gh - 1, Math.floor((y * M.gh) / h)) * M.gw + Math.min(M.gw - 1, Math.floor((x * M.gw) / w))] : pd0;
       if (this.n < p.maxAgents && this.random() < pd && win(cx, cy) < p.crowdMax) {
         const ang = this.random() * Math.PI * 2, nx = x + Math.cos(ang), ny = y + Math.sin(ang);
         const t = this.idx(nx, ny);

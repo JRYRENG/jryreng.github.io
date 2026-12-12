@@ -27,6 +27,7 @@
       <h1 class="title"><span>This Slime</span> <span>Has No Brain</span></h1>
       <div class="top-actions">
         <button type="button" class="home" data-go="landing" title="Home: choose another mode">⌂ Home</button>
+        <button type="button" class="exp-btn" data-act="exp" aria-pressed="false" title="Experimental features (X)">✦ Experimental</button>
         <button type="button" class="rec" data-act="record" aria-pressed="false" title="Record video">● Rec</button>
         <button type="button" data-act="help" aria-haspopup="dialog" title="Help and science (?)">?</button>
         <button type="button" data-act="hide" title="Hide controls (H)" aria-label="Hide controls">◐</button>
@@ -60,6 +61,7 @@
     </nav>
 
     <aside id="panel" aria-label="Controls"></aside>
+    <aside id="exp" aria-label="Experimental features" hidden></aside>
     <div id="legend" hidden></div>
     <div id="toast" role="status" aria-live="polite"></div>
 
@@ -78,7 +80,7 @@
       <h3>Competition</h3>
       <p>You take turns. On the slime's turn it grows, sped up, until it makes a new connection or runs out of time; because it grows in parallel, one turn can link several food sources. On your turn you may connect as many new pairs as the slime just did (one in the first round), within a time limit. Whoever connects every food source first wins the race; if you finish in the same round, the better network wins. Your drawing and the slime's network are turned into the same kind of graph and scored with the same terrain costs. The slime is never shown a shortest path: no route-finding algorithm guides it. The slime does not always win.</p>
       <h3>Keys</h3>
-      <p><kbd>Space</kbd> play/pause · <kbd>H</kbd> hide controls · <kbd>F</kbd> fullscreen · <kbd>1</kbd> Build · <kbd>2</kbd> Control · <kbd>3</kbd> Competition · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>?</kbd> help. Drag to pan, wheel or pinch to zoom (in Build, use two fingers or hold <kbd>Shift</kbd> to pan).</p>
+      <p><kbd>Space</kbd> play/pause · <kbd>H</kbd> hide controls · <kbd>F</kbd> fullscreen · <kbd>X</kbd> experimental features (Living Canvas) · <kbd>G</kbd> grow a symbol · <kbd>1</kbd> Build · <kbd>2</kbd> Control · <kbd>3</kbd> Competition · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>?</kbd> help. Drag to pan, wheel or pinch to zoom (in Build, use two fingers or hold <kbd>Shift</kbd> to pan).</p>
     </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>

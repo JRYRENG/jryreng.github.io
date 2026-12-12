@@ -7,6 +7,9 @@ import * as store from "./store.ts";
 import { h, slider, section, chips, toggle, toast, pickFile } from "./ui.ts";
 import { Competition } from "./compete.ts";
 import type { Net } from "./graph/network.ts";
+import { Experimental } from "./exp/index.ts";
+import { ExpPanel } from "./exp/panel.ts";
+import { renderOffline } from "./exp/offline.ts";
 
 export const VIDEO_URL = "";   // shown on the landing page only once a real video link is supplied
 
@@ -89,6 +92,8 @@ worker.onmessage = ev => {
 };
 worker.onerror = e => toast(`Simulation error: ${e.message}`, 6000);
 export const nextFrame = () => new Promise<FrameData>(r => frameWaiters.push(r));
+// ---------------- experimental features (Living Canvas only, off by default) ----------------
+const exp = new Experimental({ send, frame: () => frame, seed: () => S.seed, dirty: () => { dirty = true; } });
 export const currentFrame = () => frame;
 
 export function loadMap(m: MapData, seed = S.seed, fit = true) {
@@ -134,11 +139,12 @@ function loop() {
   requestAnimationFrame(loop);
   const canvasEl = document.getElementById("art") as HTMLCanvasElement;
   if (canvasEl !== art && !(R instanceof CanvasRenderer)) { R = new CanvasRenderer(canvasEl); if (frame) R.setFrame(frame); }
-  if (fresh && frame) { R.setFrame(frame, S.look.particleHistory); fresh = false; dirty = true; send("ack", { wantVel: S.overlays.velocity }); }
+  if (S.mode === "control") exp.tick(performance.now());
+  if (fresh && frame) { exp.onFrame(frame); R.setFrame(frame, S.look.particleHistory); fresh = false; dirty = true; send("ack", { wantVel: S.overlays.velocity }); }
   const lerp = Math.min(1, (performance.now() - frameAt) / frameDt);
   if (!dirty && !(S.running && lerp < 1)) return;   // keep drawing between ticks so motion stays smooth at the display rate
   dirty = false;
-  R.render(S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp });
+  R.render(S.mode === "control" ? exp.look(S.look) : S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp });
   drawOverlay();
   fpsN++;
   const now = performance.now();
@@ -177,6 +183,7 @@ function drawOverlay() {
     }
   }
   if (S.mode === "compete") compete.draw(octx, toScreen, dpr, drawNet);
+  if (S.mode === "control") exp.drawDebug(octx, toScreen, dpr);
   if (S.mode === "build" || (S.mode === "control" && f.tick === 0)) {   // spores that have not grown yet
     octx.strokeStyle = "rgba(188,227,205,0.8)"; octx.fillStyle = "rgba(188,227,205,0.12)"; octx.lineWidth = 1.5 * dpr; octx.setLineDash([3 * dpr, 3 * dpr]);
     for (const c of S.map.colonies) { const [x, y, s] = toScreen(c.x, c.y); octx.beginPath(); octx.arc(x, y, Math.min(c.r, 40) * s, 0, 7); octx.fill(); octx.stroke(); }
@@ -298,6 +305,7 @@ export const builtMap = () => canvasMap;
 export function go(mode: Mode) {
   const from = S.mode;
   if (from === "compete" && mode !== "compete") compete.leave();
+  if (from === "control" && mode !== "control") { expPanel.toggle(false); if (mode !== "build") exp.shutdown(); }   // audio and symbols live only in the Living Canvas
   if (mode === "compete" && (from === "build" || from === "control")) canvasMap = S.map;   // keep the Living Canvas world while competing
   S.mode = mode; document.body.dataset.mode = mode;
   document.querySelectorAll<HTMLButtonElement>(".modes button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.go === mode)));
@@ -337,7 +345,8 @@ function controlPanel() {
   panel.append(...section("Growth", "How long one full story takes: the spore explores, branches, links food, then prunes and reshapes its network. It keeps living after that."),
     h("div", { class: "row" }, h("label", {}, "Duration"), chips(["2", "5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); buildPanel(); }, v => `${v} min`)),
     h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-act": "toggle" }, S.running ? "Pause" : frame?.tick ? "Resume" : "Start growing"),
-      h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now")),
+      h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now"),
+      h("button", { class: "btn", type: "button", "data-act": "exp", "aria-pressed": String(expPanel.open), title: "Audio morphogenesis and symbolic growth (X)" }, "Experimental features")),
     h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
     h("div", { class: "row" }, h("label", {}, "Skip ahead"), h("div", { class: "btns" }, ...[100, 500, 2000].map(n => h("button", { class: "btn", type: "button", onclick: (ev: Event) => skip(n, ev.currentTarget as HTMLButtonElement) }, `+${n} ticks`)))),
     seedRow(),
@@ -440,7 +449,9 @@ function liveRecord() {
   if (!recorderType()) return toast("Recording is not supported in this browser. Use Timelapse to save PNG frames.");
   const c = document.getElementById("art") as HTMLCanvasElement;
   // shortcut: chunks stay in memory, ~1 MB/s at 8 Mbit/s; a 25-minute cap keeps it near 1.5 GB. Stream to disk (File System Access) if longer videos are needed.
-  rec = record(c.captureStream(30), REC_MAX_MIN * 60, 2e9, (s, b) => { btn.textContent = `■ ${clock(s)}`; btn.title = `Recording · ${store.fmtBytes(b)} · click to stop`; dirty = true; });
+  const stream = c.captureStream(30), at = exp.s.recordAudio && S.mode === "control" ? exp.input.recordTrack() : null;   // audio only after explicit opt-in
+  if (at) stream.addTrack(at);
+  rec = record(stream, REC_MAX_MIN * 60, 2e9, (s, b) => { btn.textContent = `■ ${clock(s)}`; btn.title = `Recording · ${store.fmtBytes(b)} · click to stop`; dirty = true; });
   btn.classList.add("on"); btn.setAttribute("aria-pressed", "true");
   const tick = setInterval(() => (dirty = true), 33);
   rec.done.then(blob => {
@@ -448,6 +459,25 @@ function liveRecord() {
     if (blob) { download(blob, `slime-live.${blob.type.includes("mp4") ? "mp4" : "webm"}`); toast(`Saved video (${store.fmtBytes(blob.size)})`); }
   });
 }
+let offCancel = false, offBusy = false;
+/** Offline render from a local audio file: tick-exact, sampled at the chosen fps, independent of how fast this device draws. */
+async function offline(file: File, opts: { res: 720 | 1080 | 2160; fps: number; maxSec: number; markers: boolean }, status: HTMLElement) {
+  if (rec || offBusy) return toast("Finish the current recording first");
+  const wasRunning = S.running; setRunning(false); offCancel = false; offBusy = true; exp.resetForOffline();
+  try {
+    await renderOffline(file, opts, {
+      exp, rate: () => S.rate, maxSize: R.maxSize,
+      advance: async (n, now) => {
+        const r = await call("step", { n }); let f: FrameData;
+        do f = await nextFrame(); while (f.tick !== r.tick);
+        exp.onFrame(f, now); R.setFrame(f, S.look.particleHistory); fresh = false; send("ack", {}); return f;
+      },
+      render: (w, hh) => R.render(exp.look(S.look), { ...S.view, fit: "cover" }, w, hh, { out: "export", seed: 1 })!,
+    }, t => (status.textContent = t), () => offCancel);
+  } catch (e) { status.textContent = `Offline render stopped: ${(e as Error).message}`; }
+  finally { offBusy = false; dirty = true; setRunning(wasRunning); }
+}
+const expPanel = new ExpPanel(exp, { offline, cancelOffline: () => { offCancel = true; } });
 async function timelapse(status: HTMLElement) {
   if (rec) return toast("Finish the current recording first");
   const frames = 240, every = 6, wasRunning = S.running; setRunning(false); timelapseCancel = false;
@@ -638,6 +668,7 @@ document.addEventListener("click", e => {
     case "step": setRunning(false); send("step", { n: 1 }); break;
     case "reset": if (S.mode === "compete") compete.reset(); else { loadMap(S.map, freshSeed()); toast(`Restarted from the spores · seed ${S.seed}`); } break;
     case "record": liveRecord(); break;
+    case "exp": if (S.mode === "control") expPanel.toggle(); break;
     case "help": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
     case "hide": document.body.classList.toggle("clean"); break;
     case "fullscreen": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is not available here")); break;
@@ -656,6 +687,8 @@ window.addEventListener("keydown", e => {
     case "s": case "S": setRunning(false); send("step", { n: 1 }); break;
     case "h": case "H": document.body.classList.toggle("clean"); break;
     case "f": case "F": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
+    case "x": case "X": if (S.mode === "control") expPanel.toggle(); break;
+    case "g": case "G": if (S.mode === "control" && exp.s.sym.enabled) exp.request(null); break;
     case "1": go("build"); break; case "2": go("control"); break; case "3": go("compete"); break;
     case "?": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
   }
@@ -675,7 +708,7 @@ async function start() {
   }
   setRunning(S.running);
   requestAnimationFrame(loop);
-  (window as any).__slime = { S, call, send, compete, currentFrame, setRunning, go, toScreen: (x: number, y: number) => { const [a, b] = toScreen(x, y); return [a / dpr, b / dpr]; }, renderer: () => (R instanceof GLRenderer ? "webgl2" : "canvas2d"), stopRecording: () => rec?.stop() };
+  (window as any).__slime = { S, call, send, compete, exp, expPanel, currentFrame, setRunning, go, toScreen: (x: number, y: number) => { const [a, b] = toScreen(x, y); return [a / dpr, b / dpr]; }, renderer: () => (R instanceof GLRenderer ? "webgl2" : "canvas2d"), stopRecording: () => rec?.stop() };
 }
 start();
 void CELL_NAMES;

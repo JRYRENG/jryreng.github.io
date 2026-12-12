@@ -133,6 +133,41 @@ dialog h2 { font-weight: 400; font-size: 1.3rem; } dialog h3 { font-weight: 400;
 dialog .close { float: right; background: none; border: 1px solid var(--line); border-radius: 50%; width: 30px; height: 30px; }
 kbd { font-family: var(--mono); font-size: 0.75em; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 
+/* ---- experimental features: movable, collapsible control center on the left ---- */
+.top-actions .exp-btn { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
+.top-actions .exp-btn[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+body:not([data-mode="control"]) .top-actions .exp-btn, body:not([data-mode="control"]) #exp { display: none; }
+body.exp-capturing .top-actions .exp-btn::after { content: " ●"; color: var(--hazard); }
+#exp { position: fixed; left: 14px; top: 64px; width: 340px; max-height: calc(100dvh - 150px); display: flex; flex-direction: column; z-index: 6;
+  background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(12px); font-size: 0.8rem; }
+#exp[hidden] { display: none; }
+.exp-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: grab; user-select: none; touch-action: none; }
+.exp-head b { font-weight: 400; letter-spacing: 0.12em; text-transform: lowercase; color: var(--mint-d); font-size: 0.72rem; }
+.exp-head .grip { color: var(--dim); }
+.exp-head .ind { margin-left: auto; font-family: var(--mono); font-size: 0.66rem; color: var(--dim); }
+.exp-head .ind.live { color: var(--hazard); }
+.mini { background: none; border: 1px solid var(--line); border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-size: 0.8rem; padding: 0; }
+.exp-body { overflow-y: auto; padding: 2px 14px 16px; scrollbar-width: thin; overscroll-behavior: contain; }
+#exp.collapsed .exp-body { display: none; }
+#exp h3 { font-weight: 400; font-size: 0.68rem; letter-spacing: 0.18em; text-transform: lowercase; color: var(--mint-d); margin: 16px 0 6px; }
+#exp p.note { color: var(--dim); font-size: 0.72rem; line-height: 1.5; margin: 4px 0 8px; }
+#exp .meters { width: 100%; height: 60px; display: block; margin: 6px 0; }
+#exp .row.text { grid-template-columns: 1fr; } #exp .row.text input { width: 100%; background: transparent; border: 1px solid var(--line); padding: 5px 7px; }
+#exp select, #exp input[type="number"] { background: #0b0c0e; border: 1px solid var(--line); padding: 2px 3px; font-size: 0.68rem; min-width: 0; }
+#exp .routes { display: flex; flex-direction: column; gap: 4px; }
+#exp .route { display: grid; grid-template-columns: 1.3fr auto 1.2fr 0.9fr 0.9fr 0.8fr 0.8fr 0.8fr 1fr 1.1fr 0.8fr auto auto; gap: 3px; align-items: center; font-size: 0.66rem; }
+#exp .route.head { color: var(--dim); } #exp .route.phys select:nth-of-type(2) { color: var(--mint); } #exp .route.vis select:nth-of-type(2) { color: var(--human); }
+#exp .route .mute { display: flex; align-items: center; gap: 2px; color: var(--dim); }
+#exp details[open] { width: 100%; }
+#exp:has(details[open]) { width: min(720px, calc(100vw - 28px)); }
+#exp pre.formula { white-space: pre-wrap; }
+@media (max-width: 760px) {
+  #exp { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto !important; max-height: 62dvh; border-radius: 14px 14px 0 0; z-index: 8; }
+  #exp .route { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  .top-actions .exp-btn { padding: 0 8px; }
+}
+body.clean #exp { opacity: 0; pointer-events: none; }
+
 /* clean view */
 body.clean #top, body.clean #dock, body.clean #panel, body.clean #legend { opacity: 0; pointer-events: none; }
 body.clean #top { opacity: 0; } body.clean #top:hover { opacity: 1; pointer-events: auto; }
