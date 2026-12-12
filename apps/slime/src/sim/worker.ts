@@ -58,6 +58,7 @@ self.onmessage = (ev: MessageEvent) => {
       case "load": load(m.map, m.seed, m.params); break;
       case "restore": e = Engine.restore(m.checkpoint as Checkpoint); terminals = m.terminals ?? terminals; envVersion++; break;
       case "params": if (e) Object.assign(e.params, m.params); break;
+      case "reshape": e?.reshape(m.seed); break;
       case "run": running = m.running; if (m.rate) rate = m.rate; break;
       case "step": if (e) for (let i = 0; i < (m.n ?? 1); i++) e.step(); break;
       case "ack": acked = true; wantVel = !!m.wantVel; break;

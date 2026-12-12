@@ -172,6 +172,13 @@ export class Engine {
     }
   }
 
+  /** Changes the seed of a running colony: the biomass stays, every agent turns to a seeded random heading and the trail and
+   *  vein memory fade, so the network loosens and reorganises under the new random stream (deterministic for a given seed). */
+  reshape(seed: number) {
+    this.rng = (seed >>> 0) || 1;
+    for (let i = 0; i < this.n; i++) this.ah[i] = this.random() * Math.PI * 2;
+    for (let i = 0; i < this.C.length; i++) { this.C[i] *= 0.35; this.vein[i] *= 0.5; }
+  }
   addFood(f: Food) { this.food.push(f); this.foodDirty = true; }
   removeFoodNear(x: number, y: number, r: number) { this.food = this.food.filter(f => Math.hypot(f.x - x, f.y - y) > r + f.r); this.foodDirty = true; }
   markFood() { this.foodDirty = true; }

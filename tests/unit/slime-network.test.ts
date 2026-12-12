@@ -102,3 +102,13 @@ test("homeTerminals: only food joined to the spore's component counts", () => {
   assert.deepEqual(homeTerminals(net, { x: 1, y: 0 }, 3).sort(), [0, 1]);
   assert.deepEqual(homeTerminals(net, { x: 200, y: 0 }, 3), []);
 });
+
+test("reshape: keeps the biomass, is deterministic per seed, and changes the run", () => {
+  const make = () => { const e = new Engine(W, H, 3); e.spawn(30, 20, 8, 400); for (let i = 0; i < 50; i++) e.step(); return e; };
+  const a = make(), b = make(), c = make(), n = a.n;
+  a.reshape(77); b.reshape(77); c.reshape(78);
+  assert.equal(a.n, n);
+  for (let i = 0; i < 30; i++) { a.step(); b.step(); c.step(); }
+  assert.deepEqual(a.ax, b.ax);
+  assert.notDeepEqual(a.ax, c.ax);
+});

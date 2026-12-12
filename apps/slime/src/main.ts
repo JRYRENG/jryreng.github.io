@@ -1,7 +1,7 @@
 import { CELL, CELL_NAMES, DEFAULT_PARAMS, PARAM_INFO, type Params, type Checkpoint } from "./sim/engine.ts";
 import { GLRenderer, CanvasRenderer, type FrameData, type View, type HeatField } from "./render/renderer.ts";
 import { DEFAULT_LOOK, PALETTES, VIEW_PRESETS, ART_PRESETS, ROLE, layerColors, type Look } from "./render/look.ts";
-import { PRESETS, mapToJSON, mapFromJSON, mapToHash, mapFromHash, imageToMap, geojsonToMap, type MapData, type MapFood } from "./maps/maps.ts";
+import { PRESETS, randomTerrain, mapToJSON, mapFromJSON, mapToHash, mapFromHash, imageToMap, geojsonToMap, type MapData, type MapFood } from "./maps/maps.ts";
 import { exportSize, pixelsToPNG, download, record, recorderType, zipStore, RESOLUTIONS, ASPECTS } from "./media.ts";
 import * as store from "./store.ts";
 import { h, slider, section, chips, toggle, toast, pickFile } from "./ui.ts";
@@ -61,6 +61,14 @@ const frameWaiters: ((f: FrameData) => void)[] = [];
 let reseededAt = 0;
 /** Fast-forwards the simulation headlessly (same physics, just not drawn), then carries on at the chosen speed. */
 async function skip(n: number, b: HTMLButtonElement) { b.disabled = true; try { await call("fast", { ticks: n }); dirty = true; } finally { b.disabled = false; } }
+/** Seed control for a running colony: reshape keeps the slime and reorganises it under the chosen (or a random) seed. */
+function seedRow() {
+  const inp = h("input", { type: "number", value: String(S.seed), min: 1, max: 999999, "aria-label": "Seed" }) as HTMLInputElement;
+  const apply = (v: number) => { S.seed = Math.max(1, v | 0); inp.value = String(S.seed); send("reshape", { seed: S.seed }); toast(`Reshaping with seed ${S.seed}`); };
+  return h("div", { class: "row" }, h("label", {}, "Seed"), h("span", {}, inp, " ",
+    h("button", { class: "btn", type: "button", title: "Keep the slime, reorganise it with this seed", onclick: () => apply(+inp.value) }, "Reshape"), " ",
+    h("button", { class: "btn", type: "button", title: "Keep the slime, reorganise it with a random seed", onclick: () => apply(freshSeed()) }, "Random")));
+}
 function regrow() { loadMap(S.map, freshSeed()); if (S.mode === "control") setRunning(true); toast(`Regrowing from the spores · seed ${S.seed}`); }
 worker.onmessage = ev => {
   const m = ev.data;
@@ -332,6 +340,7 @@ function controlPanel() {
       h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now")),
     h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
     h("div", { class: "row" }, h("label", {}, "Skip ahead"), h("div", { class: "btns" }, ...[100, 500, 2000].map(n => h("button", { class: "btn", type: "button", onclick: (ev: Event) => skip(n, ev.currentTarget as HTMLButtonElement) }, `+${n} ticks`)))),
+    seedRow(),
     h("div", { class: "row" }, h("label", {}, `Regrow every ${S.duration} min`), chips(["on", "off"], S.reseed ? "on" : "off", v => { S.reseed = v === "on"; }, v => (v === "on" ? "On" : "Off"))));
   if (!S.map.colonies.length) panel.append(h("p", { class: "note" }, "There is no spore on this map. Go to Build and place one."));
   panel.append(...section("View", "Which layers are drawn. Visual only."),
@@ -511,7 +520,8 @@ function buildTab() {
   panel.append(...section("Tools", "Place a spore (where the slime starts) and some food, add walls or water if you like. Nothing grows until you press Start in Control."), toolButtons(TOOLS.slice(0, BASIC_TOOLS)),
     slider("Brush size", S.brush, 1, 30, 1, v => (S.brush = v), v => `${v} cells`),
     h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: undo }, "Undo"), h("button", { class: "btn", type: "button", onclick: redo }, "Redo"),
-      h("button", { class: "btn", type: "button", onclick: () => { endStroke(); undoStack.push(snap()); S.map.env.fill(0); S.map.food = []; S.map.colonies = []; loadMap(S.map, S.seed, false); } }, "Clear world")),
+      h("button", { class: "btn", type: "button", onclick: () => { endStroke(); undoStack.push(snap()); S.map.env.fill(0); S.map.food = []; S.map.colonies = []; loadMap(S.map, S.seed, false); } }, "Clear world"),
+      h("button", { class: "btn", type: "button", onclick: () => { endStroke(); undoStack.push(snap()); randomTerrain(S.map, freshSeed()); loadMap(S.map, S.seed, false); toast("Random terrain: lakes, rock walls and rough ground. Undo to go back."); } }, "Random terrain")),
     h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-go": "control" }, "Next: Control →")));
   advanced(buildAdvanced);
 }

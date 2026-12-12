@@ -78,6 +78,10 @@ try {
     const w1 = await walls(); await p.keyboard.press("Control+z"); const w2 = await walls(); await p.keyboard.press("Control+Shift+z"); const w3 = await walls();
     check("build: wall tool paints; undo and redo restore", w1 > w0 && w2 === w0 && w3 === w1, `${w0}→${w1}→${w2}→${w3}`);
     const tb = await tick(p); await sleep(1500);
+    const terr = () => p.evaluate(() => window.__slime.S.map.env.reduce((s, v) => s + (v !== 0), 0));
+    const tBefore = await terr(); await p.click('#panel button:text-is("Random terrain")'); await sleep(400); const tAfter = await terr();
+    await p.click('#panel button:text-is("Undo")'); await sleep(300);
+    check("build: random terrain adds lakes and walls; undo removes them", tAfter > tBefore + 1000 && (await terr()) === tBefore, `${tBefore} → ${tAfter} → ${await terr()}`);
     check("build: nothing grows while building", (await tick(p)) === tb && tb === 0);
     await p.screenshot({ path: SHOTS + "02-build.png" });
     check("build: scientific extras are collapsed under Advanced", !(await p.isVisible('button:text-is("Scientific")')) && await p.isVisible("details.adv > summary"));
@@ -98,6 +102,10 @@ try {
     check("control: skip ahead fast-forwards the run", (await tick(p)) - tk0 >= 500, `${tk0} → ${await tick(p)}`);
     await p.click('#panel .chips button:text-is("2×")'); const tps2x = await ticksPerSecond(p, 3000); await p.click('#panel .chips button:text-is("1×")');
     check("control: 2× speed doubles the pace", Math.abs(tps2x - 16) < 3, `${tps2x.toFixed(1)} ticks/s`);
+    const rs = await p.evaluate(() => ({ seed: window.__slime.S.seed, n: window.__slime.currentFrame().n }));
+    await p.click('#panel button:text-is("Random")'); await sleep(1500);
+    const rs2 = await p.evaluate(() => ({ seed: window.__slime.S.seed, n: window.__slime.currentFrame().n, tick: window.__slime.currentFrame().tick }));
+    check("control: Reshape changes the seed of the running slime without restarting it", rs2.seed !== rs.seed && rs2.tick > 0 && rs2.n >= rs.n * 0.9, `${JSON.stringify(rs)} → ${JSON.stringify(rs2)}`);
     check("control: 2-minute duration and regrow toggle are offered", await p.isVisible('#panel .chips button:text-is("2 min")') && await p.isVisible('#panel .chips button:text-is("On")') && await p.isVisible('#panel button:text-is("New seed now")'));
     const before = await p.evaluate(() => JSON.stringify(window.__slime.S.params));
     await p.locator('.swatches button:has-text("Lavender")').click();

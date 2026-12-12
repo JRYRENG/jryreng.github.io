@@ -212,3 +212,13 @@ export function raceSpore(m: MapData) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) === d && open(x0 + dx, y0 + dy)) return { x: x0 + dx + 0.5, y: y0 + dy + 0.5, r, n: Math.min(c.n, 5000) };
   return { ...c, r };
 }
+
+/** Random terrain for Build: the procedural landscape (lakes, favourable valleys, difficult ground) with its highest ridges
+ *  as rock walls, leaving a clear ring around every spore and food already placed. */
+export function randomTerrain(m: MapData, seed: number) {
+  const t = terrainMap(seed).env, keep = [...m.food.map(f => ({ x: f.x, y: f.y, r: f.r + 6 })), ...m.colonies.map(c => ({ x: c.x, y: c.y, r: Math.min(c.r, 40) + 6 }))];
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    const i = y * m.w + x, v = y < H && x < W ? t[y * W + x] : CELL.OPEN;
+    m.env[i] = keep.some(k => (x - k.x) ** 2 + (y - k.y) ** 2 <= k.r * k.r) ? CELL.OPEN : v === CELL.HAZARD ? CELL.WALL : v;
+  }
+}

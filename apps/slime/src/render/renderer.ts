@@ -45,6 +45,11 @@ uniform vec4 uFood[48]; uniform float uFoodN, uMarkers;
 uniform vec3 cRamp[5];
 out vec4 o;
 vec2 g2uv(vec2 g){ return g / uGrid; }
+// terrain is stored per cell; a small weighted blur of bilinear samples rounds the staircase into smooth shapes whose
+// 0.5 contour follows the cell boundaries (the collision mask) closely
+vec4 envS(vec2 g){ vec4 s = vec4(0.); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { float w = (i == 0 && j == 0) ? 4. : (i == 0 || j == 0) ? 2. : 1.; s += w * texture(tEnv, g2uv(g + vec2(i, j) * 0.7)); } return s / 16.; }
+// antialiased fill and thin rim line of a smoothed mask at its 0.5 contour
+vec2 contour(float e){ float a = max(fwidth(e), 1e-4); return vec2(smoothstep(0.5 - a, 0.5 + a, e), 1. - smoothstep(0., a * 1.6, abs(e - 0.5))); }
 vec3 ramp(float x){ x = clamp(x, 0., 1.) * 4.; int i = int(min(floor(x), 3.)); return mix(cRamp[i], cRamp[i + 1], x - float(i)); }
 void main(){
   vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
@@ -57,10 +62,12 @@ void main(){
     o = vec4(mix(ramp(v / uHeatMax), cWall, env.r), 1.); return;
   }
   vec4 B = texture(tB, g2uv(g));
-  // terrain, faint
-  col = mix(col, cWater * 0.35, env.g * 0.5 * oMap);
-  col = mix(col, cHaz * 0.3, env.b * 0.35 * oMap);
-  col += vec3(0.012) * step(0.4, env.a) * step(env.a, 0.6) * oMap;
+  vec4 es = envS(g);
+  // terrain under the organism: smooth translucent shapes with a thin rim, like the slime's own outlines
+  vec2 wt = contour(es.g), hz = contour(es.b * 2.);
+  col = mix(col, cWater * 0.45, wt.x * 0.45 * oMap); col = mix(col, cWater, wt.y * 0.55 * oMap);
+  col = mix(col, cHaz * 0.35, hz.x * 0.3 * oMap); col = mix(col, cHaz, hz.y * 0.4 * oMap);
+  col += vec3(0.014) * smoothstep(0.3, 0.6, es.a) * (1. - smoothstep(0.6, 0.9, es.a)) * oMap;
   // chemical clouds: trail concentration, then food attractant; opacity follows concentration
   float chem = 1. - exp(-B.r * 3.2);
   col = mix(col, cChem, chem * oChem);
@@ -87,7 +94,9 @@ void main(){
   float vline = smoothstep(0.5 - va, 0.5 + va, B.a) * body;
   col = mix(col, cVein, vline * (0.3 + 0.6 * vein) * uVeinOn);
   col += cVein * vein * vline * uVeinOn * 0.2;
-  col = mix(col, cWall, smoothstep(0.15, 0.85, env.r) * max(oMap, 0.6));
+  vec2 wl = contour(es.r);
+  col = mix(col, cWall, wl.x * max(oMap, 0.6));
+  col = mix(col, mix(cWall, cVein, 0.32), wl.y * 0.7 * max(oMap, 0.6));   // wall outline
   if (uMarkers > 0.5) for (int i = 0; i < 48; i++) {
     if (float(i) >= uFoodN) break;
     vec4 f = uFood[i]; float d = length(g - f.xy);
