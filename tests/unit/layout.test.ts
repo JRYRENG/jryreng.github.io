@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateParticles, placeProjects, minPairGap, spiralTheta, GALAXY } from "../../src/simulation/layout.ts";
-import type { Project } from "../../src/config/projects.ts";
+import { projects, type Project } from "../../src/config/projects.ts";
+import { readFileSync } from "node:fs";
 
 test("particle data is deterministic and fills a square texture", () => {
   const a = generateParticles(5000, 7), b = generateParticles(5000, 7);
@@ -29,7 +30,7 @@ test("galaxy has structure: most particles in arms that follow r = a·e^(bθ)", 
 
 const stub = (i: number, orbit?: Project["orbit"]): Project => ({
   id: `p${i}`, title: `P${i}`, slug: `p${i}`, category: "", summary: "", description: "", status: "in-development",
-  palette: { primary: "#fff", secondary: "#fff" }, symbol: "generic", orbit, tags: [], featured: false, available: false, visible: true,
+  palette: { primary: "#fff", highlight: "#fff", secondary: "#fff" }, icon: "x", motion: "still", orbit, tags: [], featured: false, available: false, visible: true,
 });
 
 test("explicit orbits are kept; new projects are placed without overlapping", () => {
@@ -44,4 +45,19 @@ test("explicit orbits are kept; new projects are placed without overlapping", ()
 test("hidden projects are not placed", () => {
   const p = stub(1); p.visible = false;
   assert.equal(placeProjects([p, stub(2)]).length, 1);
+});
+
+test("registry: four placeholder projects, no Ford Math, real icons, safe spacing", () => {
+  assert.deepEqual(projects.map(p => p.slug), ["mathtype", "triviature", "this-slime-has-no-brain", "freerange"]);
+  assert.ok(!JSON.stringify(projects).toLowerCase().includes("ford"));
+  for (const p of projects) {
+    assert.equal(p.status, "in-development");
+    assert.equal(p.available, false);
+    assert.ok(!p.url && !p.sourceUrl, `${p.id} has no fabricated links`);
+    assert.match(readFileSync(new URL(`../../src/design/icons/${p.icon}.svg`, import.meta.url), "utf8"), /<svg[^>]*viewBox/);
+    assert.match(p.palette.primary, /^#[0-9A-F]{6}$/i);
+  }
+  const placed = placeProjects(projects);
+  assert.ok(minPairGap(placed) >= 2.2, `min gap ${minPairGap(placed)}`);
+  assert.ok(placed.every(p => p.radius > 3 && p.speed === 0.02), "clear of the black hole and co-rotating");
 });

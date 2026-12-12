@@ -36,6 +36,14 @@ for (const p of visible) {
   $("tags").append(el);
   tagEls.set(p.id, el);
 }
+{
+  const el = document.createElement("div");
+  el.className = "tag tag-about";
+  el.innerHTML = `<span class="t-name">About / Contact</span>`;
+  el.style.opacity = "0";
+  $("tags").append(el);
+  tagEls.set("about", el);
+}
 const label = $("label");
 
 try {
@@ -63,7 +71,7 @@ try {
     quality(level, setting) {
       const sel = $<HTMLSelectElement>("quality");
       sel.value = setting;
-      sel.options[0].textContent = setting === "auto" ? `Auto · ${level}` : "Auto";
+      sel.options[0].textContent = setting === "auto" && innerWidth > 420 ? `Auto · ${level}` : "Auto";
       sel.title = `${world?.particleCount ?? ""} particles`;
     },
   }, savedQuality);
@@ -192,12 +200,14 @@ for (const p of visible) {
   b.addEventListener("click", () => go("#/about"));
   li.append(b); list.append(li);
 }
-$("socials").replaceChildren(...socials.map(s => {
+// only configured profiles are shown; with none, the whole "Elsewhere" block stays hidden
+const linked = socials.filter(s => s.url);
+$("socials").replaceChildren(...linked.map(s => {
   const li = document.createElement("li");
-  if (s.url) { const a = Object.assign(document.createElement("a"), { href: s.url, textContent: s.label, className: "btn", rel: "noopener me", target: "_blank" }); li.append(a); }
-  else { li.className = "off"; li.textContent = `${s.label} · soon`; li.setAttribute("aria-label", `${s.label}: not linked yet`); }
+  li.append(Object.assign(document.createElement("a"), { href: s.url, textContent: s.label, className: "btn", rel: "noopener me", target: "_blank" }));
   return li;
 }));
+$("elsewhere").hidden = !linked.length;
 
 document.addEventListener("click", e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");

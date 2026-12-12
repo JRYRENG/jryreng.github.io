@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-11T07:11:20.247Z",
+  "date": "2026-12-12T00:25:50.224Z",
   "renderer": "headless Chromium + SwiftShader (software GL)",
   "perf": {
     "low": {
       "particles": 2500,
-      "msPerFrame": 16.6
+      "msPerFrame": 24.7
     },
     "medium": {
       "particles": 6084,
-      "msPerFrame": 16.6
+      "msPerFrame": 25
     },
     "high": {
       "particles": 12100,
-      "msPerFrame": 16.6
+      "msPerFrame": 27.1
     }
   },
   "results": [
@@ -20,6 +20,11 @@
       "name": "origin: loads in origin phase",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "type: BIZ UDMincho regular and bold load and are used",
+      "ok": true,
+      "detail": "[\"400\",\"700\"]"
     },
     {
       "name": "origin: alive without interaction (frames differ)",
@@ -34,7 +39,7 @@
     {
       "name": "origin: mouse force field active while the pointer moves",
       "ok": true,
-      "detail": "uMouseOn=0.75"
+      "detail": "uMouseOn=0.87"
     },
     {
       "name": "origin: hovering the focal point gathers the sphere",
@@ -49,7 +54,7 @@
     {
       "name": "expansion: same particles morph continuously (0 < uMix < 1 mid-way)",
       "ok": true,
-      "detail": "uMix=0.22"
+      "detail": "uMix=0.23"
     },
     {
       "name": "expansion: arrives at the galaxy",
@@ -62,9 +67,14 @@
       "detail": ""
     },
     {
-      "name": "project ford-math: selectable, panel opens, marked unfinished",
+      "name": "registry: MathType, Triviature, Slime and FreeRange, as filled icon meshes; no Ford Math",
       "ok": true,
-      "detail": "Ford Math · In development · not yet launchable"
+      "detail": "mathtype,triviature,slime,freerange"
+    },
+    {
+      "name": "project mathtype: selectable, panel opens, marked unfinished",
+      "ok": true,
+      "detail": "MathType · In development · not yet launchable"
     },
     {
       "name": "project triviature: selectable, panel opens, marked unfinished",
@@ -75,6 +85,11 @@
       "name": "project slime: selectable, panel opens, marked unfinished",
       "ok": true,
       "detail": "This Slime Has No Brain · In development · not yet launchable"
+    },
+    {
+      "name": "project freerange: selectable, panel opens, marked unfinished",
+      "ok": true,
+      "detail": "FreeRange · In development · not yet launchable"
     },
     {
       "name": "Escape returns to the galaxy",
@@ -127,7 +142,7 @@
       "detail": ""
     },
     {
-      "name": "socials: unconfigured accounts are disabled, none invented",
+      "name": "socials: unconfigured accounts are hidden, none invented",
       "ok": true,
       "detail": ""
     },
@@ -154,7 +169,7 @@
     {
       "name": "reduced motion: expansion is shortened",
       "ok": true,
-      "detail": "730 ms"
+      "detail": "798 ms"
     },
     {
       "name": "keyboard: index -> project works",
@@ -169,7 +184,52 @@
     {
       "name": "quality levels rebuild the particle system",
       "ok": true,
-      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":16.6},\"medium\":{\"particles\":6084,\"msPerFrame\":16.6},\"high\":{\"particles\":12100,\"msPerFrame\":16.6}}"
+      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":24.7},\"medium\":{\"particles\":6084,\"msPerFrame\":25},\"high\":{\"particles\":12100,\"msPerFrame\":27.1}}"
+    },
+    {
+      "name": "GPU context loss: rendering recovers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "layout 320x568: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout 375x667: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout 390x844: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout 430x932: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout landscape-844x390: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout tablet-820x1180: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout tablet-landscape-1180x820: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":40,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
+    },
+    {
+      "name": "layout desktop-1440x900: one-row nav, nothing off-screen, panel fits, form reachable",
+      "ok": true,
+      "detail": "{\"navRows\":31.59375,\"overflow\":false,\"navInside\":true,\"brandInside\":true,\"pan\":true,\"about\":true}"
     },
     {
       "name": "mobile: tap the origin to expand",
@@ -178,6 +238,16 @@
     },
     {
       "name": "mobile: project sheet via index",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: the black hole is labelled without hover",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: tapping the black hole opens about",
       "ok": true,
       "detail": ""
     },

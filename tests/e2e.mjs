@@ -36,6 +36,8 @@ try {
   let p = await page();
   await p.goto(BASE); await sleep(2500);
   check("origin: loads in origin phase", (await W(p)).phase === "origin");
+  const fonts = await p.evaluate(async () => { await document.fonts.ready; return { reg: document.fonts.check('400 14px "BIZ UDMincho"'), bold: document.fonts.check('700 14px "BIZ UDMincho"'), family: getComputedStyle(document.body).fontFamily, loaded: [...document.fonts].filter(f => f.status === "loaded").map(f => f.weight) }; });
+  check("type: BIZ UDMincho regular and bold load and are used", fonts.reg && fonts.bold && fonts.family.startsWith('"BIZ UDMincho"') && fonts.loaded.length >= 1, JSON.stringify(fonts.loaded));
   await p.screenshot({ path: SHOTS + "01-origin.png" });
   const a = await pixels(p); await sleep(1200); const b = await pixels(p);
   check("origin: alive without interaction (frames differ)", a !== b);
@@ -63,7 +65,9 @@ try {
   check("galaxy: keeps moving without input", g1 !== (await pixels(p)));
 
   // ---------- projects ----------
-  for (let i = 0; i < 3; i++) {
+  const reg = await p.evaluate(() => ({ ids: window.__jry.world.nodes.nodes.map(n => n.placed.project.id), filled: window.__jry.world.nodes.nodes.every(n => n.parts.length > 0 && n.parts.every(q => q.mesh.isMesh && q.mesh.geometry.index?.count > 0)), ford: /ford/i.test(document.body.innerText + document.getElementById("index-list").textContent) }));
+  check("registry: MathType, Triviature, Slime and FreeRange, as filled icon meshes; no Ford Math", reg.ids.join() === "mathtype,triviature,slime,freerange" && reg.filled && !reg.ford, reg.ids.join());
+  for (let i = 0; i < 4; i++) {
     const s = await screenOf(p, i);
     await p.mouse.move(s.x - 5, s.y - 5); await p.mouse.click(s.x, s.y); await sleep(2200);
     const st = await p.evaluate(() => ({ hash: location.hash, open: !document.getElementById("panel").hidden, title: document.getElementById("panel-title").textContent, launch: document.getElementById("panel-launch").textContent, status: document.getElementById("panel-status").textContent }));
@@ -108,11 +112,11 @@ try {
   await p.fill("#c-email", "tester@example.com"); await p.fill("#c-message", "Testing the contact fallback.");
   await p.click("#c-send"); await sleep(600);
   const status = await p.evaluate(() => document.getElementById("c-status").textContent);
-  check("contact: mailto fallback opens, never claims delivery", mailto.startsWith("mailto:cookingimcooking@gmail.com") && /nothing has been sent/i.test(status));
+  check("contact: mailto fallback opens, never claims delivery", mailto.startsWith("mailto:JRYRENG@gmail.com") && /nothing has been sent/i.test(status));
   await p.evaluate(() => document.getElementById("c-status").scrollIntoView());
   await p.screenshot({ path: SHOTS + "07-contact.png" });
-  const soc = await p.evaluate(() => ({ anchors: document.querySelectorAll("#socials a").length, off: document.querySelectorAll("#socials .off").length }));
-  check("socials: unconfigured accounts are disabled, none invented", soc.anchors === 0 && soc.off === 4);
+  const soc = await p.evaluate(() => ({ anchors: document.querySelectorAll("#socials a").length, hidden: document.getElementById("elsewhere").hidden }));
+  check("socials: unconfigured accounts are hidden, none invented", soc.anchors === 0 && soc.hidden);
 
   // replay origin
   await p.click('[data-action="galaxy"].back'); await sleep(1800);
@@ -159,8 +163,38 @@ try {
   await p.selectOption("#quality", "auto");
   await p.close();
 
+  // ---------- GPU context loss ----------
+  p = await page();
+  await p.goto(BASE + "#/galaxy"); await sleep(2000);
+  await p.evaluate(() => { const gl = window.__jry.world.renderer.getContext(); window.__lose = gl.getExtension("WEBGL_lose_context"); window.__lose.loseContext(); });
+  await sleep(500);
+  await p.evaluate(() => window.__lose.restoreContext()); await sleep(2500);
+  const lost = await p.evaluate(() => window.__jry.world.renderer.getContext().isContextLost());
+  const r1 = await pixels(p); await sleep(800);
+  check("GPU context loss: rendering recovers", !lost && r1 !== (await pixels(p)));
+  await p.close();
+
+  // ---------- viewport matrix (emulated in Chromium, not real devices) ----------
+  const sizes = [["320x568", 320, 568, true], ["375x667", 375, 667, true], ["390x844", 390, 844, true], ["430x932", 430, 932, true],
+    ["landscape-844x390", 844, 390, true], ["tablet-820x1180", 820, 1180, true], ["tablet-landscape-1180x820", 1180, 820, true], ["desktop-1440x900", 1440, 900, false]];
+  for (const [name, width, height, touch] of sizes) {
+    const q = await page({ viewport: { width, height }, isMobile: touch && width < 1000, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
+    await q.goto(BASE + "#/galaxy"); await sleep(1800);
+    const lay = await q.evaluate(() => {
+      const nav = document.getElementById("nav").getBoundingClientRect(), brand = document.getElementById("brand").getBoundingClientRect();
+      return { navRows: nav.height, overflow: document.documentElement.scrollWidth > innerWidth, navInside: nav.left >= 0 && nav.right <= innerWidth, brandInside: brand.top >= 0 && brand.bottom <= innerHeight };
+    });
+    await q.goto(BASE + "#/project/freerange"); await sleep(2200);
+    const pan = await q.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1; });
+    await q.screenshot({ path: SHOTS + `m-${name}-project.png` });
+    await q.goto(BASE + "#/about"); await sleep(2200);
+    const about = await q.evaluate(() => { const a = document.getElementById("about"); a.scrollTop = a.scrollHeight; const f = document.getElementById("c-send").getBoundingClientRect(); return f.bottom <= innerHeight && f.top >= 0; });
+    check(`layout ${name}: one-row nav, nothing off-screen, panel fits, form reachable`, lay.navRows < 60 && !lay.overflow && lay.navInside && lay.brandInside && pan && about, JSON.stringify({ ...lay, pan, about }));
+    await q.close();
+  }
+
   // ---------- mobile ----------
-  p = await page({ ...devices["Pixel 7"] });
+  p = await page({ ...devices["iPhone 13"] });
   await p.goto(BASE); await sleep(2000);
   await p.screenshot({ path: SHOTS + "09-mobile-origin.png" });
   const vp = p.viewportSize();
@@ -169,6 +203,13 @@ try {
   await p.click('#nav [data-action="index"]'); await sleep(300); await p.click("#index-list li:nth-child(3) button"); await sleep(2200);
   check("mobile: project sheet via index", await p.evaluate(() => !document.getElementById("panel").hidden));
   await p.screenshot({ path: SHOTS + "10-mobile-project.png" });
+  await p.goto(BASE + "#/galaxy"); await p.reload(); await sleep(2000);
+  await p.screenshot({ path: SHOTS + "11-mobile-galaxy.png" });
+  const bh = await p.evaluate(() => { const r = [...document.querySelectorAll(".tag-about")][0]; return r && r.style.opacity !== "0"; });
+  check("mobile: the black hole is labelled without hover", bh);
+  await p.touchscreen.tap(vp.width / 2, vp.height / 2); await sleep(2600);
+  check("mobile: tapping the black hole opens about", await p.evaluate(() => location.hash === "#/about"));
+  await p.screenshot({ path: SHOTS + "12-mobile-about.png" });
   await p.close();
 
   // ---------- no WebGL ----------

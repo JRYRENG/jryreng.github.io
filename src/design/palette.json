@@ -1,0 +1,11 @@
+{
+  "environment": {"voidBlack":"#030407","carbon":"#101218","stellarWhite":"#E8E6DE"},
+  "projects": {
+    "mathtype":{"primary":"#B5C7E8","highlight":"#D5DFF2","secondary":"#AEBFEA"},
+    "triviature":{"primary":"#E9D5A6","highlight":"#F0DFB9","secondary":"#D4B979"},
+    "this-slime-has-no-brain":{"primary":"#BCE3CD","highlight":"#D5EDCE","secondary":"#91C6A9"},
+    "freerange":{"primary":"#E8BACB","highlight":"#F3D5DF","secondary":"#C4B5E5","accent":"#EDC5AD"}
+  },
+  "particles":{"lavender":"#C4B5E5","periwinkle":"#AEBFEA","powderBlue":"#B7D9EA","mint":"#BCE3CD","rose":"#E8BACB","peach":"#EDC5AD","buttercream":"#E8DDAE","warmWhite":"#E8E6DE"},
+  "suggestedParticleWeights":{"neutral":0.45,"projectAssociated":0.35,"secondary":0.15,"highlights":0.05}
+}

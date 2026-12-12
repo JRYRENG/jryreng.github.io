@@ -2,6 +2,9 @@
 // The DOM interface lives in ui/; this file only reports hovers/clicks and obeys commands from the router.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ParticleSystem } from "../simulation/particleSystem.ts";
 import { BlackHole } from "./BlackHole.ts";
 import { ProjectNodes } from "./ProjectNodes.ts";
@@ -45,6 +48,8 @@ class Tweens {
   get busy() { return this.list.length > 0; }
 }
 
+const ORIGIN = new THREE.Vector3();
+
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.05, 400);
@@ -52,6 +57,7 @@ export class World {
   readonly controls: OrbitControls;
   phase: Phase = "origin";
   private particles!: ParticleSystem;
+  private composer?: EffectComposer;
   private bh = new BlackHole();
   private nodes: ProjectNodes;
   private tw = new Tweens();
@@ -82,6 +88,17 @@ export class World {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     if (!this.renderer.capabilities.isWebGL2) throw new Error("WebGL2 not available");
     this.renderer.setClearColor(0x030407, 1);
+    // Light adds up in linear space (half-float buffer), then one pass tone maps and encodes to sRGB, so
+    // overlapping pastel stars brighten softly instead of clipping to white.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    const ext = this.renderer.extensions;
+    if (ext.has("EXT_color_buffer_half_float") || ext.has("EXT_color_buffer_float")) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.composer.addPass(new OutputPass());
+    }
+    // shortcut: without a half-float target the scene renders straight to the canvas and looks a little darker
+
     this.level = setting === "auto" ? initialAutoLevel() : setting;
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, {
@@ -99,14 +116,30 @@ export class World {
       this.renderer.setAnimationLoop(document.hidden ? null : () => this.frame());
       this.last = performance.now();
     });
+    // tap vs drag vs pinch: a selection needs one pointer that barely moved; any second finger cancels it
+    const down = new Set<number>();
     canvas.addEventListener("pointermove", e => this.pointer(e));
-    canvas.addEventListener("pointerdown", e => { this.downAt = { x: e.clientX, y: e.clientY }; this.pointer(e); });
+    canvas.addEventListener("pointerdown", e => {
+      down.add(e.pointerId);
+      this.downAt = down.size === 1 ? { x: e.clientX, y: e.clientY } : undefined;
+      this.pointer(e);
+    });
     canvas.addEventListener("pointerleave", () => { this.mouseOn = false; });
+    canvas.addEventListener("pointercancel", e => { down.delete(e.pointerId); this.downAt = undefined; this.mouseOn = false; });
     canvas.addEventListener("pointerup", e => {
+      down.delete(e.pointerId);
       const d = this.downAt; this.downAt = undefined;
       this.pointer(e); this.pick();       // pick now: a quick click can land between frames
-      if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7 && this.hover) this.on.select(this.hover);
-      if (e.pointerType === "touch") setTimeout(() => { this.mouseOn = false; }, 400);
+      const slop = e.pointerType === "touch" ? 12 : 7;
+      if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < slop && this.hover) this.on.select(this.hover);
+      if (e.pointerType === "touch") setTimeout(() => { if (!down.size) this.mouseOn = false; }, 400);
+    });
+    // GPU resets (tab switching on phones, driver updates): pause, then rebuild the GPU particle state
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.renderer.setAnimationLoop(null); });
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.build();
+      this.last = performance.now();
+      this.renderer.setAnimationLoop(() => this.frame());
     });
     this.renderer.setAnimationLoop(() => this.frame());
     this.on.quality(this.level, this.setting);
@@ -115,7 +148,10 @@ export class World {
   // ---------------- particles / quality ----------------
   private build() {
     const old = this.particles;
-    this.particles = new ParticleSystem(this.renderer, QUALITY[this.level].particles);
+    this.particles = new ParticleSystem(this.renderer, QUALITY[this.level].particles, this.nodes.nodes.map(n => ({
+      x: n.placed.radius * Math.cos(n.placed.angle), z: n.placed.radius * Math.sin(n.placed.angle),
+      colors: [n.placed.project.palette.primary, n.placed.project.palette.highlight, n.placed.project.palette.secondary],
+    })));
     if (old) {
       for (const k of Object.keys(old.shared) as (keyof ParticleSystem["shared"])[]) this.particles.shared[k].value = old.shared[k].value;
       this.scene.remove(old.points);
@@ -123,10 +159,19 @@ export class World {
     }
     this.particles.points.renderOrder = 1;
     this.scene.add(this.particles.points);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[this.level].dpr));
-    this.particles.render.uPixelRatio.value = this.renderer.getPixelRatio();
+    this.dprScale = 1;
+    this.applyDpr();
     this.particles.render.uSize.value = this.level === "low" ? 1.5 : this.level === "medium" ? 1.1 : 0.85;
     this.perf = { t: -1.5, frames: 0, sum: 0 };
+  }
+
+  /** resolution follows the quality level, scaled down (auto mode) when frames are slow */
+  private dprScale = 1;
+  private applyDpr() {
+    const pr = Math.min(devicePixelRatio, QUALITY[this.level].dpr) * this.dprScale;
+    this.renderer.setPixelRatio(pr);
+    this.composer?.setPixelRatio(pr);
+    this.particles.render.uPixelRatio.value = pr;
   }
 
   setQuality(setting: QualitySetting) {
@@ -218,7 +263,7 @@ export class World {
     const p = n.pos.clone();
     const dir = this.camera.position.clone().sub(p).normalize();
     dir.y = Math.max(dir.y, 0.28);
-    const cam = p.clone().add(dir.normalize().multiplyScalar(this.camera.aspect < 0.8 ? 6.2 : 4.8));
+    const cam = p.clone().add(dir.normalize().multiplyScalar(this.camera.aspect < 0.8 ? 8.2 : 6.4));
     this.fly(cam, p, 1.6, 0, ease.inOut);
     this.shiftTo(1);
   }
@@ -271,8 +316,13 @@ export class World {
     this.mouseOn = true;
   }
 
+  private sv = new THREE.Vector3();
+  private mp = new THREE.Vector3();
+  private mpPrev = new THREE.Vector3();
+  private mv = new THREE.Vector3();
+  private mpOk = false;
   private screen(p: THREE.Vector3) {
-    const v = p.clone().project(this.camera);
+    const v = this.sv.copy(p).project(this.camera);
     return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, z: v.z, depth: this.camera.position.distanceTo(p) };
   }
 
@@ -289,9 +339,9 @@ export class World {
       const rad = Math.max(minPx, (rWorld * focalPx) / s.depth), d = Math.hypot(s.x - mx, s.y - my);
       if (d < rad && d / rad < bestD) { bestD = d / rad; best = t; bx = s.x; by = s.y; }
     };
-    if (this.phase === "origin") test({ kind: "origin" }, new THREE.Vector3(), 0.42);
+    if (this.phase === "origin") test({ kind: "origin" }, ORIGIN, 0.42);
     if ((this.phase === "galaxy" || this.phase === "focus") && this.reveal > 0.5) {
-      test({ kind: "blackhole" }, new THREE.Vector3(), 0.75);
+      test({ kind: "blackhole" }, ORIGIN, 0.75);
       for (const n of this.nodes.nodes) test({ kind: "project", id: n.placed.project.id }, n.pos, 0.75);
     }
     this.setHover(best, bx, by);
@@ -339,6 +389,12 @@ export class World {
     this.mouseSpeed += (Math.min(3, speed * 0.6) - this.mouseSpeed) * Math.min(1, dt * 6);
     this.ray.setFromCamera(this.ndc, this.camera);
     const galaxyish = s.uMix.value > 0.5;
+    // pointer velocity in world space, measured on a plane at the orbit target's distance
+    const dist = this.camera.position.distanceTo(this.controls.target) || 5;
+    this.ray.ray.at(dist, this.mp);
+    if (this.mouseOn && this.mpOk) P.mouse.uMouseVel.value.lerp(this.mv.subVectors(this.mp, this.mpPrev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, this.reduced ? 1.5 : 6), Math.min(1, dt * 8));
+    else P.mouse.uMouseVel.value.multiplyScalar(Math.max(0, 1 - dt * 6));
+    this.mpPrev.copy(this.mp); this.mpOk = this.mouseOn;
     P.mouse.uRayO.value.copy(this.ray.ray.origin);
     P.mouse.uRayD.value.copy(this.ray.ray.direction);
     P.mouse.uMouseOn.value += ((this.mouseOn ? 1 : 0) - P.mouse.uMouseOn.value) * Math.min(1, dt * 5);
@@ -365,32 +421,44 @@ export class World {
     this.bh.update(this.time, this.camera, this.hoverAmt.bh);
     P.render.uBH.value.set(0, 0, 0);
 
-    this.nodes.update(this.time, dt, this.camera, this.reveal, this.renderer.getPixelRatio());
+    this.nodes.update(this.time, dt, this.camera, this.reveal, this.renderer.getPixelRatio(), this.reduced);
     this.nodes.root.visible = this.phase !== "about";
+    this.nodes.nodes.forEach((n, i) => P.render.uProj.value[i]?.set(n.pos.x, n.pos.y, n.pos.z, this.reveal));
     P.step(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
 
     // project name tags
     if (this.reveal > 0.3) {
+      // names sit just under each icon's projected size, so they never cover the silhouette
+      const focalPx = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       this.on.tags(this.nodes.nodes.map(n => {
-        const sc = this.screen(n.pos.clone().add(new THREE.Vector3(0, -0.55, 0)));
-        return { id: n.placed.project.id, x: sc.x, y: sc.y, visible: sc.z < 1 && this.phase !== "about" && this.focused !== n.placed.project.id, hover: n.hover };
-      }));
+        const sc = this.screen(n.pos), below = (0.78 * n.group.scale.x * focalPx) / sc.depth + 6;
+        return { id: n.placed.project.id, x: sc.x, y: sc.y + below, visible: sc.z < 1 && this.phase !== "about" && this.focused !== n.placed.project.id, hover: n.hover };
+      }).concat((() => {
+        // touch screens have no hover, so the black hole keeps a visible name
+        const sc = this.screen(ORIGIN), below = (0.7 * focalPx) / sc.depth + 6;
+        return { id: "about", x: sc.x, y: sc.y + below, visible: this.coarse && sc.z < 1 && this.phase === "galaxy", hover: this.hoverAmt.bh };
+      })()));
     } else this.on.tags([]);
 
     this.autoQuality(dt);
   }
 
+  /** Auto mode: 3 s windows. Slower than 40 fps: lower the resolution, then the particle count.
+   *  Faster than 56 fps: win resolution back. The gap between the two thresholds stops flip-flopping. */
   private autoQuality(dt: number) {
-    if (this.setting !== "auto" || this.level === "low") return;
+    if (this.setting !== "auto") return;
     const p = this.perf;
     p.t += dt;
     if (p.t < 0) return;
     p.frames++; p.sum += dt;
-    if (p.t < 2.5) return;
+    if (p.t < 3) return;
     const avg = p.sum / p.frames;
-    if (avg > 1 / 38) { this.level = this.level === "high" ? "medium" : "low"; this.build(); this.on.quality(this.level, this.setting); }
-    else p.t = -1e9;    // fast enough: stop measuring
+    this.perf = { t: 0, frames: 0, sum: 0 };
+    if (avg > 1 / 40) {
+      if (this.dprScale > 0.62) { this.dprScale *= 0.8; this.applyDpr(); }
+      else if (this.level !== "low") { this.level = this.level === "high" ? "medium" : "low"; this.build(); this.on.quality(this.level, this.setting); }
+    } else if (avg < 1 / 56 && this.dprScale < 1) { this.dprScale = Math.min(1, this.dprScale * 1.15); this.applyDpr(); }
   }
 
   private resize() {
@@ -399,6 +467,7 @@ export class World {
     this.applyShift();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h);
   }
 
   /** measured average frame time over `ms` (for tests / the HUD) */

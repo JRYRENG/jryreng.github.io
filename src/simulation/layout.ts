@@ -21,10 +21,16 @@ const hex = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };
-const C = {
-  white: hex("#e5e7eb"), blue: hex("#6384ff"), violet: hex("#9875da"), green: hex("#75e6a4"),
-  amber: hex("#f4b66a"), red: hex("#cf5a5a"), ice: hex("#b9ccff"), warm: hex("#ffe3c0"),
-};
+/** sRGB -> linear light: particles are blended additively in linear space, then tone mapped and encoded once. */
+const lin = (c: number[]) => c.map(v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+
+/** Colour anchors: where each project sits in the galaxy (t = 0) and its palette. */
+export interface ColorAnchor { x: number; z: number; colors: string[] }
+/** Defaults mirror src/design/palette.json (kept here so this module stays free of imports for unit tests). */
+const FIELD = ["#C4B5E5", "#AEBFEA", "#B7D9EA", "#BCE3CD", "#E8BACB", "#EDC5AD", "#E8DDAE"].map(hex);
+const WARM_WHITE = hex("#E8E6DE"), BUTTER = hex("#E8DDAE"), PEACH = hex("#EDC5AD");
+/** suggested art-direction weights: neutral, project, secondary, highlight */
+export const COLOR_WEIGHTS = { neutral: 0.45, project: 0.35, secondary: 0.15, highlight: 0.05 };
 
 export interface ParticleData {
   size: number;      // texture side; count = size * size
@@ -38,7 +44,7 @@ export interface ParticleData {
 /** Logarithmic spiral r = a·e^(bθ)  →  θ = ln(r/a)/b */
 export const spiralTheta = (r: number) => Math.log(r / GALAXY.a) / GALAXY.b;
 
-export function generateParticles(requested: number, seed = 1): ParticleData {
+export function generateParticles(requested: number, seed = 1, anchors: ColorAnchor[] = []): ParticleData {
   const size = Math.ceil(Math.sqrt(requested));
   const count = size * size;
   const R = rng(seed);
@@ -48,6 +54,23 @@ export function generateParticles(requested: number, seed = 1): ParticleData {
   // a few tilted orbital rings inside the sphere
   const rings = Array.from({ length: 4 }, (_, k) => ({ n: unit(), r: 0.55 + k * 0.32 }));
   const mixc = (a: number[], b: number[], t: number) => [0, 1, 2].map(i => a[i] * (1 - t) + b[i] * t);
+  const anc = anchors.map(a => ({ x: a.x, z: a.z, c: a.colors.map(hex) }));
+  // smooth, low-frequency colour field over the disk: neighbouring stars share hues, no hard boundaries
+  const field = (x: number, z: number) => {
+    const v = 0.5 + 0.25 * Math.sin(x * 0.31 + z * 0.17 + 1.3) + 0.25 * Math.sin(z * 0.27 - x * 0.11 + Math.sin(x * 0.2) * 1.5);
+    const f = v * (FIELD.length - 1), i = Math.min(FIELD.length - 2, Math.floor(f));
+    return mixc(FIELD[i], FIELD[i + 1], f - i);
+  };
+  const paint = (x: number, z: number, warm: boolean): [number[], number] => {
+    const u = R(), W = COLOR_WEIGHTS;
+    // nearby project: chosen with a soft gaussian weight so its colour fades into the field
+    let best: (typeof anc)[number] | undefined, bw = 0;
+    for (const a of anc) { const w = Math.exp(-((x - a.x) ** 2 + (z - a.z) ** 2) / 9) * (0.5 + R()); if (w > bw) { bw = w; best = a; } }
+    if (u < W.highlight) return [best && bw > 0.3 ? best.c[1] : WARM_WHITE, 1.15 + R() * 0.35];
+    if (u < W.highlight + W.neutral) return [mixc(warm ? mixc(WARM_WHITE, BUTTER, 0.35) : WARM_WHITE, field(x, z), R() * 0.2), 0.45 + R() * 0.5];
+    if (u < W.highlight + W.neutral + W.project && best && bw > 0.25 + R() * 0.25) return [mixc(best.c[0], best.c[2], R() * 0.6), 0.55 + R() * 0.5];
+    return [mixc(field(x, z), warm ? PEACH : field(x * 0.5, z * 0.5), R() * 0.3), 0.45 + R() * 0.5];
+  };
 
   for (let i = 0; i < count; i++) {
     const o = i * 4, u = R();
@@ -73,10 +96,10 @@ export function generateParticles(requested: number, seed = 1): ParticleData {
 
     // ---- galaxy ----
     const g = R();
-    let r: number, th: number, y: number, kind: number, col: number[], bright: number;
+    let r: number, th: number, y: number, kind: number;
     if (g < 0.13) {                      // bulge
       r = Math.abs(gauss()) * 0.75 + 0.25; th = R() * Math.PI * 2; y = gauss() * 0.22 * Math.max(0.2, 1 - r / 1.6);
-      kind = 2; col = mixc(C.amber, C.warm, R()); bright = 0.75 + R() * 0.5;
+      kind = 2;
     } else if (g < 0.7) {                // spiral arms
       r = GALAXY.rMin + (GALAXY.rMax - GALAXY.rMin) * Math.pow(R(), 1.35);
       const arm = Math.floor(R() * GALAXY.arms);
@@ -85,24 +108,24 @@ export function generateParticles(requested: number, seed = 1): ParticleData {
       r += gauss() * 0.12 * (1 + r * 0.06);
       y = gauss() * (0.06 + 0.02 * r);
       kind = 1;
-      const t = r / GALAXY.rMax;
-      col = R() < 0.55 ? mixc(C.white, C.ice, R()) : mixc(C.blue, C.violet, R());
-      if (t < 0.25) col = mixc(col, C.warm, 0.6);
-      bright = 0.55 + R() * 0.6;
     } else if (g < 0.74) {               // star-forming knots along the arms (red / green)
       r = GALAXY.rMin + 1 + (GALAXY.rMax - GALAXY.rMin - 2) * R();
       const arm = Math.floor(R() * GALAXY.arms);
       th = arm * (Math.PI * 2 / GALAXY.arms) + spiralTheta(r) + gauss() * 0.08 + 0.15;
-      y = gauss() * 0.05; kind = 4; col = R() < 0.7 ? C.red : C.green; bright = 0.7 + R() * 0.5;
+      y = gauss() * 0.05; kind = 4;
     } else if (g < 0.93) {               // thin exponential disk between the arms
       r = Math.min(GALAXY.rMax * 1.1, -Math.log(1 - R() * 0.97) * 2.6 + 0.4); th = R() * Math.PI * 2; y = gauss() * 0.1;
-      kind = 0; col = mixc(C.white, C.violet, R() * 0.5); bright = 0.25 + R() * 0.35;
+      kind = 0;
     } else {                             // surrounding field stars
       r = 11 + R() * 26; th = R() * Math.PI * 2; y = gauss() * 9;
-      kind = 3; col = mixc(C.white, R() < 0.5 ? C.ice : C.warm, R() * 0.6); bright = 0.25 + R() * 0.5;
+      kind = 3;
     }
     galaxy.set([Math.max(0.05, r), th, y, kind], o);
-    color.set([col[0], col[1], col[2], bright], o);
+    let [col, bright] = paint(r * Math.cos(th), r * Math.sin(th), kind === 2 || r < 1.8);
+    if (kind === 0 || kind === 3) bright *= 0.55;          // inter-arm disk and field stars stay quiet
+    if (kind === 4) bright *= 1.25;                        // knots along the arms
+    const c = lin(col);
+    color.set([c[0], c[1], c[2], bright], o);
   }
   return { size, count, sphere, axis, galaxy, color };
 }

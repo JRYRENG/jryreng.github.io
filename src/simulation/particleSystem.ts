@@ -8,7 +8,9 @@ import simVel from "../shaders/simVelocity.glsl?raw";
 import simDisp from "../shaders/simDisplacement.glsl?raw";
 import vert from "../shaders/particles.vert?raw";
 import frag from "../shaders/particles.frag?raw";
-import { generateParticles, PATTERN_SPEED } from "./layout.ts";
+import { generateParticles, PATTERN_SPEED, type ColorAnchor } from "./layout.ts";
+
+const MAX_PROJ = 8;   // must match particles.vert
 
 const dataTex = (arr: Float32Array, size: number) => {
   const t = new THREE.DataTexture(arr, size, size, THREE.RGBAFormat, THREE.FloatType);
@@ -26,17 +28,21 @@ export class ParticleSystem {
   };
   readonly mouse = {
     uRayO: { value: new THREE.Vector3() }, uRayD: { value: new THREE.Vector3(0, 0, -1) }, uMouseOn: { value: 0 },
-    uMouseSpeed: { value: 0 }, uPush: { value: 0.9 }, uRadius: { value: 0.45 }, uFocus: { value: new THREE.Vector4() },
+    uMouseSpeed: { value: 0 }, uMouseVel: { value: new THREE.Vector3() }, uPush: { value: 0.9 }, uRadius: { value: 0.45 }, uFocus: { value: new THREE.Vector4() },
   };
-  readonly render: { uBH: { value: THREE.Vector3 }; uLens: { value: number }; uPixelRatio: { value: number }; uSize: { value: number }; uGain: { value: number } };
+  readonly render: {
+    uBH: { value: THREE.Vector3 }; uLens: { value: number }; uPixelRatio: { value: number }; uSize: { value: number }; uGain: { value: number };
+    /** live project positions (w = influence) and colours: stars near a project take on its hue as it moves */
+    uProj: { value: THREE.Vector4[] }; uProjCol: { value: THREE.Color[] };
+  };
   private gpu?: GPUComputationRenderer;
   private vVel?: Variable;
   private vDisp?: Variable;
   private textures: THREE.Texture[] = [];
   private zero?: THREE.DataTexture;
 
-  constructor(renderer: THREE.WebGLRenderer, requested: number) {
-    const data = generateParticles(requested, 7);
+  constructor(renderer: THREE.WebGLRenderer, requested: number, anchors: ColorAnchor[] = []) {
+    const data = generateParticles(requested, 7, anchors);
     this.count = data.count;
     const S = data.size;
     const tSphere = dataTex(data.sphere, S), tAxis = dataTex(data.axis, S), tGal = dataTex(data.galaxy, S), tCol = dataTex(data.color, S);
@@ -72,7 +78,10 @@ export class ParticleSystem {
     geo.setAttribute("ref", new THREE.BufferAttribute(ref, 2));
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.count * 3), 3));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 60);   // positions come from textures; never cull
-    this.render = { uBH: { value: new THREE.Vector3() }, uLens: { value: 0 }, uPixelRatio: { value: 1 }, uSize: { value: 1 }, uGain: { value: 0.75 * Math.sqrt(6000 / this.count) } };
+    this.render = { uBH: { value: new THREE.Vector3() }, uLens: { value: 0 }, uPixelRatio: { value: 1 }, uSize: { value: 1 }, uGain: { value: 1.0 * Math.sqrt(6000 / this.count) },
+      uProj: { value: Array.from({ length: MAX_PROJ }, () => new THREE.Vector4()) },
+      uProjCol: { value: Array.from({ length: MAX_PROJ }, (_, i) => new THREE.Color(anchors[i]?.colors[0] ?? "#000000")) },
+    };
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...statics, ...this.shared, ...this.render, uFocus: this.mouse.uFocus, tCol: { value: tCol }, tDisp: dispUniform },
       vertexShader: common + vert,

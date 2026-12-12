@@ -1,10 +1,16 @@
 # JRYRENG — Junior Year Engineering
 
-An interactive particle universe that works as a portfolio. It opens on a living origin sphere, expands into a spiral galaxy, and each project in progress sits in that galaxy as a symbol you can click. The black hole at the centre opens About / Contact.
+**Live site: https://jryreng.github.io/**
 
-Built with Vite, TypeScript and plain Three.js (WebGL2 with GPU particle physics). No framework, no backend required.
+An interactive particle universe that works as a portfolio. It opens on a living origin sphere that expands into a pastel spiral galaxy. Each project in progress orbits in that galaxy as its own filled icon, and the black hole at the centre opens About / Contact.
 
-## Run it
+Built with Vite, TypeScript and plain Three.js (WebGL 2, GPU particle physics). No framework and no server needed.
+
+Design rules, palette and icon methodology: [`docs/JRYRENG_DESIGN_SYSTEM.md`](docs/JRYRENG_DESIGN_SYSTEM.md).
+
+## Run it locally
+
+You need Node.js 20 or newer.
 
 ```bash
 npm install
@@ -23,68 +29,83 @@ npm run preview    # serve dist/ on http://localhost:4173
 ```
 
 ```bash
-npm test           # unit tests (layout, collision avoidance, contact validation)
+npm test           # unit tests: particle layout, project registry and spacing, contact validation
 ```
 
 ```bash
-npm run test:e2e   # after npm run build: runs Playwright against `vite preview`, writes screenshots
+npm run test:e2e   # after npm run build: drives Chromium against vite preview, writes screenshots
 ```
 
 `npm run test:e2e` needs Playwright, which is not a project dependency. Install it once with `npm i -D playwright` and `npx playwright install chromium`.
 
 ## How to use the site
 
-| Where | What to do |
-| --- | --- |
-| Origin | Move the mouse through the sphere and the particles part and spring back. Hover the bright core and the sphere tightens. Click it, or press Enter on it, to expand. |
-| Expansion | 3–5 s. **Skip** (or Esc) jumps straight to the galaxy. |
-| Galaxy | Drag to orbit, scroll or pinch to zoom, **Reset view** to return. Hover a symbol for its name; click it to open its panel. |
-| Black hole | Hover shows "About / Contact"; click opens the About page. |
-| Keyboard | Tab reaches every control. **Index** lists every project and About. Esc closes panels. `?` shows help. |
-| URLs | `#/` origin, `#/galaxy`, `#/project/<slug>`, `#/about`. Direct links and back / forward work. |
+| Where | Mouse / keyboard | Touch |
+| --- | --- | --- |
+| Origin | Move through the sphere to stir it; hover the bright core to gather it; click or press Enter to expand. | Drag to stir; tap the core to expand. |
+| Expansion | **Skip** or Esc jumps to the galaxy. | **Skip**. |
+| Galaxy | Drag to orbit, scroll to zoom, **Reset view**. Hover an icon for its name and tagline, click to open it. | Drag to orbit, pinch to zoom, tap an icon. A second finger never counts as a tap. |
+| Black hole | Hover shows "About / Contact"; click opens it. | Always labelled; tap opens it. |
+| Anywhere | **Index** lists every project and About. Esc steps back. `?` shows help. | Same buttons, sized for fingers. |
+| URLs | `#/` origin, `#/galaxy`, `#/project/<slug>`, `#/about`. Direct links, refresh and back / forward work. | |
 
-## Adding a project
+## Projects
 
-Edit `src/config/projects.ts` and add an entry to `projects`:
+Four placeholders, all *In development* with Launch disabled and no source links:
+
+| Project | Slug | Icon motion |
+| --- | --- | --- |
+| MathType | `mathtype` | the equals bars drift out of line and slide back into exact alignment |
+| Triviature | `triviature` | the question mark floats and tilts; the sparkle twinkles |
+| This Slime Has No Brain | `this-slime-has-no-brain` | slow fluid morphing, stretching and contracting |
+| FreeRange | `freerange` | cells breathe and divide; small colonies detach and rejoin |
+
+### Adding a project
+
+1. Draw a **filled** SVG in a 180×140 viewBox (see the design system) and save it as `src/design/icons/<name>.svg`.
+2. Add its colours under `projects` in `src/design/palette.json` (`primary`, `highlight`, `secondary`).
+3. Add an entry to `projects` in `src/config/projects.ts`:
 
 ```ts
 {
   id: "my-project",
   slug: "my-project",            // URL: #/project/my-project
   title: "My Project",
-  category: "Tool",
-  summary: "One line shown under the title.",
+  category: "Discipline / Discipline",
+  summary: "One-line tagline.",
   description: "A paragraph or two.",
   status: "in-development",      // "in-development" | "prototype" | "available" | "archived"
-  palette: { primary: "#88ccff", secondary: "#ffffff" },
-  symbol: "generic",             // "ford" | "triviature" | "slime" | "generic"
-  tags: ["webgl", "math"],
+  palette: P["my-project"],      // from palette.json
+  icon: "my-project",            // src/design/icons/my-project.svg
+  motion: "float",               // "align" | "float" | "morph" | "cells" | "still"
+  tags: ["tag"],
   featured: false,
   available: false,              // true enables the Launch button
   visible: true,                 // false removes it from the galaxy and Index
   // url: "https://…",           // Launch target, used when available is true
   // sourceUrl: "https://…",     // the Source button is hidden without it
-  // Optional fixed orbit. Leave it out to let the site place the project:
-  // orbit: { radius: 5.8, angle: 1.2, speed: 0.02, y: 0.6 },
+  // orbit: { radius: 5.8, angle: 1.2, speed: 0.02, y: 0.6 },   // optional; omit for automatic placement
 }
 ```
 
-- **Placement.** Projects without an `orbit` are placed automatically on rings spaced around the galaxy, at golden-angle steps, at least 2.2 units from every other symbol. Fixed orbits are kept as written. `tests/unit/layout.test.ts` checks the gap with 25 projects.
-- **Speed.** Keep `speed: 0.02`. That is the galaxy's arm pattern speed, so symbols stay on their arm instead of drifting across it.
-- **Symbol.** `generic` draws a hexagon with spokes in the project's colours. A custom symbol is a builder function in `src/scene/ProjectNodes.ts` plus a new `SymbolKind`.
-- Do not set `available: true` or status `available` until it really is.
+- **Placement.** Without an `orbit`, the project is placed on rings at golden-angle steps, at least 2.2 units from every other icon. Fixed orbits are kept as written. Unit tests check the spacing.
+- **Speed.** Keep `speed: 0.02`, the arm pattern speed, so icons stay on their arm and never drift into each other.
+- No rendering code changes for a new project.
+- Do not set `available: true` until it really is.
 
 ## Social links
 
-Edit `src/config/socials.ts`. Each platform starts with `url: ""`. An empty link is shown as "· soon" and is not clickable, so no username is ever invented. Fill in the full URL to turn it on:
+Edit `src/config/socials.ts` and put the full profile URL in `url`:
 
 ```ts
-{ id: "github", label: "GitHub", url: "https://github.com/your-name" }
+{ id: "instagram", label: "Instagram", url: "https://www.instagram.com/your-handle/" }
 ```
+
+Links with an empty `url` are not shown at all, and while none are set, the "Elsewhere" heading is hidden too. No profile is ever guessed.
 
 ## Contact form and email delivery
 
-The contact address is `cookingimcooking@gmail.com` (in `src/config/site.ts`).
+The contact address is `JRYRENG@gmail.com` (in `src/config/site.ts`).
 
 **With no backend (the default)** the form validates the input, then the button reads "Open in email app". It opens a `mailto:` draft prefilled with the message. The page says plainly that nothing has been sent yet. The user sends the email themselves.
 
@@ -94,10 +115,10 @@ The contact address is `cookingimcooking@gmail.com` (in `src/config/site.ts`).
 2. Create a [Resend](https://resend.com) account and verify a sending domain.
 3. Set these **server-side** environment variables on the function host (see `.env.example`):
    - `RESEND_API_KEY`: your Resend key
-   - `CONTACT_TO`: where messages go, e.g. `cookingimcooking@gmail.com`
+   - `CONTACT_TO`: where messages go, e.g. `JRYRENG@gmail.com`
    - `CONTACT_FROM`: a verified sender, e.g. `JRYRENG <contact@your-domain>`
-   - `ALLOWED_ORIGIN`: your site's origin, e.g. `https://jryreng.example`
-4. Set `VITE_CONTACT_ENDPOINT` to the function's URL at **build** time, then rebuild the site.
+   - `ALLOWED_ORIGIN`: `https://jryreng.github.io`
+4. Set `VITE_CONTACT_ENDPOINT` to the function's URL at **build** time. On GitHub: Settings → Secrets and variables → Actions → **Variables** → New repository variable `VITE_CONTACT_ENDPOINT`, then re-run the deploy workflow. (It is a public URL, not a secret.)
 
 Never give a secret a `VITE_` prefix: Vite copies those into the public JavaScript.
 
@@ -111,82 +132,57 @@ What the handler does:
 
 The form reports success only on a 2xx response. On any failure it offers the `mailto:` link instead. Nobody is added to a mailing list.
 
-## Deploying
+GitHub Pages only serves static files, so it cannot run `api/contact.ts` itself; the live site uses the `mailto:` fallback until an endpoint is configured.
 
-`npm run build` writes a fully static site to `dist/`. Upload that folder to any static host: GitHub Pages, Netlify, Vercel, Cloudflare Pages, S3, or a plain web server.
+## Publishing (GitHub Pages)
 
-- `base: "./"` makes every asset path relative, so the site also works from a sub-folder.
-- Routes are hash-based (`#/about`), so the host needs no rewrite rules.
-- `dist/index.html` must be served over HTTP(S). Opening it as a `file://` path may fail because browsers restrict module scripts there.
+The site is published from the repository `JRYRENG/jryreng.github.io` by the workflow in `.github/workflows/deploy.yml`. On every push to `main` it installs with the lockfile (`npm ci`), runs the unit tests, builds `dist/`, and deploys it to Pages.
+
+**One-time setup:** repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+To publish a change: commit, then push to `main`. The new version is live a minute or two later; progress shows under the repository's **Actions** tab.
+
+Hosting notes:
+- `base: "./"` makes every asset path relative, and routes are hash-based (`#/about`), so deep links and refresh work without rewrite rules on any static host.
+- For another host (Netlify, Cloudflare Pages, Vercel), use build command `npm run build` and output folder `dist`.
+- If you move to a custom domain, update `canonical`, `og:url` and the `og:image` / `twitter:image` URLs in `index.html`.
 
 ## Architecture
 
 ```
 src/
   main.ts                 router, UI wiring, panels, Index, quality menu
-  config/                 projects, socials, site, quality presets  ← edit these
-  simulation/layout.ts    deterministic particle data, spiral maths, project placement (pure, tested)
+  config/                 projects, socials, site, quality presets   <- edit these
+  design/                 palette.json and the SVG icon masters       <- brand source of truth
+  assets/fonts/           BIZ UDMincho WOFF2 subsets (licence: public/fonts/OFL.txt)
+  simulation/layout.ts    deterministic particle data, pastel colour field, project placement (pure, tested)
   simulation/particleSystem.ts   GPU simulation + render material
-  shaders/                GLSL: common.glsl (shared motion), sim*.glsl (physics), particles.vert/frag
-  scene/World.ts          renderer, camera, phases, tweens, picking, adaptive quality
+  shaders/                common.glsl (shared motion), sim*.glsl (physics), particles.vert/frag
+  scene/World.ts          renderer, camera, phases, picking, adaptive quality, context-loss recovery
   scene/BlackHole.ts      horizon, accretion disk, photon ring
-  scene/ProjectNodes.ts   procedural project symbols + orbiting halos
+  scene/ProjectNodes.ts   SVG icons as filled meshes, per-project motion, halos
   ui/contact*.ts          form validation and submission
-api/contact.ts            optional serverless email endpoint
+api/contact.ts            optional serverless email endpoint (not run by GitHub Pages)
 ```
 
 ### Particle system
 
-One particle set lives for the whole visit. The origin sphere, the expansion and the galaxy are the same particles. Nothing is swapped.
+One particle set lives for the whole visit. The origin sphere, the expansion and the galaxy are the same particles.
 
-**Per-particle data** is created once by `generateParticles` with a seeded RNG, so every visitor sees the same universe. It is packed into float textures:
+- **Data.** `generateParticles` (seeded, so everyone sees the same universe) packs each particle into float textures: sphere rest position, orbit axis, galaxy coordinates and kind, and colour.
+- **Base motion** is analytic, in `basePos()` (`common.glsl`). The sphere is individual orbits plus turbulence. The galaxy is two logarithmic arms, θ = ln(r/a)/b, riding a pattern speed so they never wind up. The expansion blends the two in cylindrical coordinates with a curl, an outward burst and flattening.
+- **Physics** runs on the GPU. A ping-pong pass integrates a displacement around the base position with a damped spring (k = 6, c = 4, damping ratio ≈ 0.8, so it returns smoothly with almost no overshoot). Forces are bounded and the displacement is clamped, so nothing tears or drifts permanently.
+- **Pointer and touch forces:**
+  - Gaussian repulsion from the pointer ray;
+  - a small vortex while moving;
+  - a **wake** that drags particles along the stroke (from the pointer's world-space velocity);
+  - a pull toward the hovered icon or black hole.
+- **Colour.** The palette is converted to linear light. The scene renders into a half-float buffer, then one output pass applies neutral tone mapping and sRGB encoding, so dense pastel stars glow instead of clipping white.
+  - The colour mix starts at 45% warm white, 35% project colours, 15% secondary pastels and 5% highlights.
+  - Secondary pastels come from a smooth spatial field.
+  - In the shader, stars near each project take on its colour as the project moves.
 
-| Texture | Contents |
-| --- | --- |
-| `tSphere` | rest position on the sphere + orbit speed |
-| `tAxis` | each particle's own orbit axis + random seed |
-| `tGal` | galaxy coordinates (r, θ₀, height) + kind (disk, arm, core, halo, knot) |
-| `tCol` | colour + brightness |
-
-**Base motion** is analytic, computed in `basePos()` in `common.glsl`. Every shader shares this one function.
-
-- *Sphere:* each particle orbits on its own axis (Rodrigues rotation). Curl-like turbulence is added, and the sphere contracts when the core is hovered.
-- *Galaxy:* two logarithmic arms, θ = ln(r/a)/b. Arm stars move with the arm pattern speed (`PATTERN_SPEED`) and stream along the arm. The arms therefore keep their shape instead of winding up. Disk and bulge stars rotate differentially. A slow "swallow" term pulls particles in near the black hole.
-- *Expansion:* `uMix` blends sphere → galaxy in cylindrical coordinates. Each particle starts at a slightly different time. A curl term (`2.2·e(1−e)`) makes the blend swirl, there is an outward burst, and the shape flattens into the disk.
-
-**Physics on the GPU.** `GPUComputationRenderer` ping-pongs two textures, `tVel` and `tDisp`. Each particle has a displacement from its base position, held by a damped spring (k = 7, c = 3.2, two half-steps per frame, clamped).
-
-The forces pushing it:
-- repulsion from the mouse ray, with a Gaussian falloff that grows with mouse speed;
-- a swirl around the ray;
-- a pull toward the hovered object;
-- a little noise.
-
-The springs bring everything back to rest. Picking a point on the ray rather than the screen keeps the force correct in 3D at any camera angle.
-
-Float render targets are used if available, then half-float. If neither works, the displacement is a static zero texture: the scene still renders, without interaction.
-
-**Rendering.** Points use additive blending. Point size falls off with depth^0.55. Brightness is scaled by `sqrt(6000/count)`, so every quality level reads the same.
-
-Arm stars get a brightness boost while the galaxy forms. A screen-space bend around the black hole fakes gravitational lensing.
-
-The black hole has four layers:
-- a dark horizon;
-- an accretion disk with Keplerian streaks and Doppler brightening;
-- a photon ring;
-- a soft glow.
-
-**Project symbols** are procedural line art made in `ProjectNodes.ts`. They always face the camera and are revealed by a draw-on ramp. Each has a small halo of orbiting particles.
-
-- *Ford Math:* Ford circles with Stern–Brocot links.
-- *Triviature:* a question mark of three parallel strokes over a ring of seven nodes.
-- *This Slime Has No Brain:* a wobbly blob with a branching, cross-linked network, in the sketch's green and yellow.
-
-Picking uses screen-space distance with generous radii (22 px, 34 px on touch), so symbols are easy to hit on phones.
-
-### Quality, motion and fallbacks
-
-**Quality presets:**
+### Quality, mobile and fallbacks
 
 | Preset | Particles | Max pixel ratio |
 | --- | --- | --- |
@@ -194,74 +190,88 @@ Picking uses screen-space distance with generous radii (22 px, 34 px on touch), 
 | Medium | 6,000 | 1.5 |
 | High | 12,000 | 2 |
 
-- **Auto** picks a preset from the device: low on touch devices or ≤ 2 cores, high on ≥ 8 cores. It steps down if frames average slower than ~38 fps. A choice made in the menu is remembered.
-- **Reduced motion** (`prefers-reduced-motion`): the expansion takes under a second, time runs slower, and mouse forces are softer.
-- **No WebGL:** a message appears, and the Index, About and contact still work.
-- **Hidden tab:** the simulation pauses.
+- **Auto** starts low on touch devices and on ≤ 2 CPU cores, and high on ≥ 8 cores. It then measures 3-second windows of frames:
+  - Slower than 40 fps: it lowers the resolution, and then the particle count.
+  - Faster than 56 fps: it wins the resolution back.
+  - The gap between those two thresholds stops it flip-flopping.
+- **Mobile layout:**
+  - **Safe areas** and the dynamic viewport height (`dvh`) are respected.
+  - **Layouts** cover portrait phones and landscape phones (little height).
+  - **Panels** become bottom sheets on narrow screens.
+  - **Navigation** uses short labels and fits one row down to 320 px.
+  - **Controls** are at least 40–44 px tall for touch.
+  - **Form fields** use 16 px text, so iOS doesn't zoom into them.
+- The simulation pauses in hidden tabs. If the GPU context is lost, rendering stops, then the particle system is rebuilt when the context returns.
+- **Reduced motion:** short transitions, slower time, softer forces, and icon motion cut to a quarter.
+- **No WebGL 2:** a message, and the Index, project panels, About and contact still work.
 
 ## Tests
 
-**Unit tests (`npm test`): 7 passing.**
-- Particle data is deterministic.
-- Over 50% of stars are on arms, and over 85% of those lie on the spiral.
-- With 25 projects, fixed orbits are kept and no two symbols are closer than 2.2.
-- Hidden projects are left out.
+**Unit tests (`npm test`): 8 passing.**
+- Particle data is deterministic and the arms follow the spiral.
+- Fixed orbits are kept and automatic placement keeps 2.2 units between 25 projects.
+- The registry holds exactly the four placeholders, none launchable or linked, each with a real SVG icon, safely spaced and clear of the black hole.
 - Contact validation, the honeypot and `mailto:` encoding work.
 
-**Browser tests (`npm run test:e2e`): 35 checks, all passing.** Playwright drives Chromium against the production build. The checks cover:
-- **Origin:** the sphere is 3D, the mouse force moves particles, and hovering the core contracts the sphere.
-- **Expansion:** it starts, completes and can be skipped.
-- **Galaxy:** it keeps moving; drag, zoom (capped) and reset work.
-- **Projects:** all three open and are labelled unfinished; Esc closes them.
-- **Black hole:** the label appears and the About page opens.
-- **Routes:** back / forward, and direct URLs for a project and for About.
-- **Contact form:** errors show and the `mailto:` fallback works; unset social links are disabled.
-- **Origin replay:** returning to the origin works.
-- **Keyboard:** Tab reaches the core, and the Index leads to a project.
-- **Reduced motion:** the expansion is short.
-- **Quality:** switching rebuilds the particles.
-- **Mobile:** tap and the bottom sheet work.
-- **Fallback:** the no-WebGL page appears.
+**Browser tests (`npm run test:e2e`): 49 checks, all passing.** Playwright drives Chromium against the production build. The checks cover:
+- **Fonts:** BIZ UDMincho Regular and Bold load and are used.
+- **Origin:** the sphere is alive and 3D, the pointer force works, and hovering gathers the sphere.
+- **Expansion and galaxy:** the expansion starts, morphs continuously and completes; the galaxy keeps moving.
+- **Projects:** the four icons are filled meshes and there is no Ford Math; each project opens and is marked unfinished.
+- **Camera:** Esc steps back; drag, capped zoom and reset work.
+- **Black hole and About:** the label appears and About opens; back and forward work.
+- **Contact:** errors show, and the `mailto:` fallback works without claiming delivery. Unset socials are hidden.
+- **Origin replay, direct links, keyboard and reduced motion:** all work.
+- **Skip and quality:** skip works and quality switching rebuilds the particles.
+- **GPU context loss:** rendering recovers.
+- **Size matrix:** 320×568, 375×667, 390×844, 430×932, 844×390 landscape, 820×1180 and 1180×820 tablet, and 1440×900 desktop. At each size the nav is one row, nothing is off-screen, the project panel fits and the form is reachable.
+- **iPhone 13 emulation:** tap to expand, the project sheet, the labelled black hole, and tap to open About.
+- **No WebGL:** the fallback works.
 - **Console:** no errors.
-
-Results are written to `docs/e2e-results.json`.
 
 ### Measured performance
 
-Measured by the e2e run in headless Chromium using **SwiftShader (software rendering on the CPU)**, in a 4-core cloud container with no GPU:
+Measured in headless Chromium with **SwiftShader** (software rendering on the CPU), in a 4-core cloud container with **no GPU**:
 
 | Preset | Particles | Avg frame time |
 | --- | --- | --- |
-| Low | 2,500 | 16.6 ms |
-| Medium | 6,084 | 16.6 ms |
-| High | 12,100 | 16.6 ms |
+| Low | 2,500 | 24.7 ms |
+| Medium | 6,084 | 25.0 ms |
+| High | 12,100 | 27.1 ms |
 
-16.6 ms is the 60 fps frame cap, so every preset held 60 fps. These are the only measurements taken. No real-GPU, phone or Safari numbers exist yet. On a real GPU the site should run faster than this, but that has not been measured.
+The near-flat times show that this CPU renderer is limited by the full-screen passes (tone mapping and the 1280×760 canvas), not by particle count. The previous version, without the linear-light pass, measured 16.6 ms on the same machine. No measurements exist on real GPUs, phones or Safari, so there are no device numbers.
+
+**Sizes:**
+
+| File | Size |
+| --- | --- |
+| JavaScript | 678 kB (179 kB gzipped), mostly Three.js |
+| CSS | 12 kB |
+| Fonts | 18.5 kB + 22.0 kB (WOFF2), down from 12.7 MB of TTF |
 
 ## Screenshots
 
-In `docs/screenshots/` (taken by the e2e run):
+`docs/screenshots/` (written by `npm run test:e2e`):
 
 | File | Shows |
 | --- | --- |
-| `01-origin.png` | origin sphere |
-| `02-origin-hover.png` | core hovered, sphere contracting |
+| `01-origin.png`, `02-origin-hover.png` | origin sphere, then gathering under the pointer |
 | `03-expansion.png` | mid-expansion |
-| `04-galaxy.png` | galaxy with symbols |
-| `05-project.png` | a project panel |
-| `06-about.png` | About page |
-| `07-contact.png` | contact status after validation |
-| `08-galaxy-low.png` | galaxy on Low quality |
-| `09-mobile-origin.png` | phone, origin |
-| `10-mobile-project.png` | phone, project sheet |
+| `04-galaxy.png` | galaxy with the four icons |
+| `05-project.png` | MathType selected |
+| `06-about.png`, `07-contact.png` | About page and contact status |
+| `08-galaxy-low.png` | Low quality |
+| `09-mobile-origin.png`, `10-mobile-project.png`, `11-mobile-galaxy.png`, `12-mobile-about.png` | iPhone 13 emulation |
+| `m-<size>-project.png` | every size in the layout matrix, with a project open |
+| `docs/before/` | the previous version, for comparison |
 
-## Limitations and next steps
+## Limitations
 
-- **No projects are finished.** Ford Math, Triviature and This Slime Has No Brain are placeholders marked *in development*, with Launch disabled and no source links.
-- **Social links are empty** until you fill in `socials.ts`.
-- **Email needs your setup.** Without a deployed backend, the form hands off to the visitor's email app.
-- **The rate limit is per server instance and kept in memory.** It resets on cold start and is not shared between instances. Use a shared store (e.g. Upstash Redis) if spam becomes a problem.
-- **Performance has only been measured with software rendering.** Real GPUs, phones and Safari are untested.
-- **Bundle size.** The JS bundle is ~607 kB (155 kB gzipped), mostly Three.js. Splitting it is possible but not done.
+- **No project is built yet.** All four are placeholders.
+- **No social links** are configured.
+- **Email** uses the `mailto:` fallback until an endpoint is configured. GitHub Pages can't run `api/contact.ts`.
+- **The API's rate limit** is per instance and kept in memory (marked `shortcut:` in the code).
+- **Testing was emulated.** Phones and tablets were Chromium emulation with software rendering (SwiftShader), not real devices. WebKit (Safari) could not be downloaded in the build environment, so Safari and in-app browsers are untested.
+- **Speed hasn't been measured on hardware.** Performance on real GPUs and phones is unmeasured.
+- **The bundle is mostly Three.js** (see the size figures in Tests).
 - **No sound.**
-- **Visual tuning was done in software rendering.** Brightness and point size may look slightly different on real hardware and HDR screens.

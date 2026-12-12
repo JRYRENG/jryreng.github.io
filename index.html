@@ -4,8 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#030407" />
-    <meta name="description" content="JRYRENG — Junior Year Engineering. An interactive universe of independently built experiments in mathematics, biology, computation, engineering and art." />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="description" content="JRYRENG — Junior Year Engineering. An interactive particle universe of creative coding projects at the intersection of mathematics, science and art." />
+    <link rel="canonical" href="https://jryreng.github.io/" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JRYRENG" />
+    <meta property="og:title" content="JRYRENG — Junior Year Engineering" />
+    <meta property="og:description" content="An interactive particle universe of creative coding projects at the intersection of mathematics, science and art." />
+    <meta property="og:url" content="https://jryreng.github.io/" />
+    <meta property="og:image" content="https://jryreng.github.io/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A pastel spiral galaxy of particles around a black hole, with the JRYRENG project icons." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="JRYRENG — Junior Year Engineering" />
+    <meta name="twitter:description" content="An interactive particle universe of creative coding projects at the intersection of mathematics, science and art." />
+    <meta name="twitter:image" content="https://jryreng.github.io/og-image.png" />
     <title>JRYRENG — Junior Year Engineering</title>
   </head>
   <body>
@@ -22,8 +37,8 @@
 
     <nav id="nav" aria-label="Universe controls">
       <button type="button" data-action="index" aria-haspopup="dialog">Index</button>
-      <button type="button" data-action="about">About / Contact</button>
-      <button type="button" data-action="reset" data-galaxy-only>Reset view</button>
+      <button type="button" data-action="about" aria-label="About / Contact">About<span class="long"> / Contact</span></button>
+      <button type="button" data-action="reset" data-galaxy-only aria-label="Reset view">Reset<span class="long"> view</span></button>
       <button type="button" data-action="origin" data-galaxy-only>Origin</button>
       <label class="quality"><span class="sr-only">Rendering quality</span>
         <select id="quality" aria-label="Rendering quality">
@@ -79,9 +94,9 @@
         <button type="button" class="btn back" data-action="galaxy">← Back to the galaxy</button>
         <h1 class="about-mark">JRYRENG</h1>
         <p class="about-expanded">Junior Year Engineering</p>
-        <p class="lede">An independent space for building, experimenting, and exploring the intersection of engineering, science, mathematics, computation, and art.</p>
-        <p>JRYRENG is a growing collection of ideas turned into interactive experiences.</p>
-        <p>Some projects are practical. Some are experimental. Some exist simply to answer an interesting question.</p>
+        <p class="lede">We are an independent group of engineering students interested in building, experimenting, and exploring the intersection of mathematics, science, and art by means of creative coding.</p>
+        <p>With projects spanning a wide range of disciplines, JRYRENG is a continually growing collection of interactive ideas.</p>
+        <p>If you are interested in speaking with or joining our team, send us an email at the contact down below.</p>
 
         <h2 id="contact-title">Contact</h2>
         <p class="muted">Official contact email: <a id="contact-email"></a></p>
@@ -95,15 +110,17 @@
           <p id="c-status" role="status" aria-live="polite"></p>
         </form>
 
-        <h2>Elsewhere</h2>
-        <ul id="socials" class="socials"></ul>
+        <div id="elsewhere">
+          <h2>Elsewhere</h2>
+          <ul id="socials" class="socials"></ul>
+        </div>
       </div>
     </main>
 
     <div id="fallback" hidden>
       <p>This universe needs WebGL 2, which isn't available in this browser. Every project is still listed in the <button type="button" class="linklike" data-action="index">index</button>, and <a href="#/about">about and contact</a> work as normal.</p>
     </div>
-    <noscript><p class="noscript">JRYRENG is an interactive WebGL experience and needs JavaScript. Contact: cookingimcooking@gmail.com</p></noscript>
+    <noscript><p class="noscript">JRYRENG is an interactive WebGL experience and needs JavaScript. Contact: JRYRENG@gmail.com</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

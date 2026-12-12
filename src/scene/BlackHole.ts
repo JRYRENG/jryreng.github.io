@@ -30,7 +30,8 @@ void main() {
   vec3 view = normalize(cameraPosition - vWorld);
   vec3 tang = normalize(vec3(-vPos.y, 0.0, vPos.x));
   float doppler = 1.0 + 0.65 * dot(normalize(vec3(tang.x, 0.0, -tang.z)), normalize(vec3(view.x, 0.0, view.z)));
-  vec3 hot = vec3(1.0, 0.93, 0.82), warm = vec3(0.96, 0.6, 0.3), cool = vec3(0.8, 0.27, 0.25);
+  // pastel palette (warm white -> peach -> rose), authored in sRGB, blended in linear light
+  vec3 hot = pow(vec3(0.97, 0.95, 0.89), vec3(2.2)), warm = pow(vec3(0.93, 0.77, 0.68), vec3(2.2)), cool = pow(vec3(0.85, 0.66, 0.74), vec3(2.2));
   vec3 col = mix(hot, warm, smoothstep(0.0, 0.35, x));
   col = mix(col, cool, smoothstep(0.35, 1.0, x));
   float I = edge * (0.3 + bands) * doppler * (0.55 + 0.45 * uHover);
@@ -47,7 +48,7 @@ void main() {
   float arcY = p.y - sqrt(max(0.0, uR * uR * 1.9 - p.x * p.x)) * 0.62;
   float arc = exp(-pow(arcY / 0.035, 2.0)) * smoothstep(uR * 1.5, uR * 0.2, abs(p.x)) * step(0.0, p.y) * 0.55;
   float flick = 0.92 + 0.08 * sin(uTime * 3.0 + atan(p.y, p.x) * 5.0);
-  vec3 col = mix(vec3(1.0, 0.82, 0.6), vec3(1.0, 0.95, 0.88), ring);
+  vec3 col = pow(mix(vec3(0.93, 0.84, 0.72), vec3(0.97, 0.95, 0.89), ring), vec3(2.2));
   gl_FragColor = vec4(col * (ring + arc) * flick * (0.8 + 0.6 * uHover) * uOpacity, 1.0);
 }`;
 
@@ -58,7 +59,7 @@ export class BlackHole {
   private disk: THREE.Mesh;
   private ring: THREE.Mesh;
   readonly u = {
-    glow: { uIntensity: { value: 1 }, uColor: { value: new THREE.Color("#ffe6c4") } },
+    glow: { uIntensity: { value: 1 }, uColor: { value: new THREE.Color("#F3E9D6") } },
     disk: { uTime: { value: 0 }, uHover: { value: 0 }, uOpacity: { value: 0 }, uInner: { value: 0.3 }, uOuter: { value: 1.3 } },
     ring: { uR: { value: 0.32 }, uHover: { value: 0 }, uOpacity: { value: 0 }, uTime: { value: 0 } },
   };
