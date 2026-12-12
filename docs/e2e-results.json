@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-12T00:25:50.224Z",
+  "date": "2026-12-12T03:06:12.265Z",
   "renderer": "headless Chromium + SwiftShader (software GL)",
   "perf": {
     "low": {
       "particles": 2500,
-      "msPerFrame": 24.7
+      "msPerFrame": 20.6
     },
     "medium": {
       "particles": 6084,
-      "msPerFrame": 25
+      "msPerFrame": 22.7
     },
     "high": {
       "particles": 12100,
-      "msPerFrame": 27.1
+      "msPerFrame": 26.3
     }
   },
   "results": [
@@ -39,7 +39,7 @@
     {
       "name": "origin: mouse force field active while the pointer moves",
       "ok": true,
-      "detail": "uMouseOn=0.87"
+      "detail": "uMouseOn=0.85"
     },
     {
       "name": "origin: hovering the focal point gathers the sphere",
@@ -54,7 +54,7 @@
     {
       "name": "expansion: same particles morph continuously (0 < uMix < 1 mid-way)",
       "ok": true,
-      "detail": "uMix=0.23"
+      "detail": "uMix=0.22"
     },
     {
       "name": "expansion: arrives at the galaxy",
@@ -142,9 +142,9 @@
       "detail": ""
     },
     {
-      "name": "socials: unconfigured accounts are hidden, none invented",
+      "name": "socials: the four supplied links shown (new tab, noopener); unconfigured GitHub hidden",
       "ok": true,
-      "detail": ""
+      "detail": "YouTube|https://www.youtube.com/channel/UCVJKCtPLCGRzAD_T_bMwa5Q|noopener me|_blank , Instagram|https://www.instagram.com/jnryrengineering/|noopener me|_blank , TikTok|https://www.tiktok.com/@junioryreng?lang=en|noopener me|_blank , Discord|https://discord.gg/hwxcDuFvC|noopener me|_blank"
     },
     {
       "name": "replay: Origin collapses the galaxy back into the sphere",
@@ -169,7 +169,7 @@
     {
       "name": "reduced motion: expansion is shortened",
       "ok": true,
-      "detail": "798 ms"
+      "detail": "770 ms"
     },
     {
       "name": "keyboard: index -> project works",
@@ -184,7 +184,7 @@
     {
       "name": "quality levels rebuild the particle system",
       "ok": true,
-      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":24.7},\"medium\":{\"particles\":6084,\"msPerFrame\":25},\"high\":{\"particles\":12100,\"msPerFrame\":27.1}}"
+      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":20.6},\"medium\":{\"particles\":6084,\"msPerFrame\":22.7},\"high\":{\"particles\":12100,\"msPerFrame\":26.3}}"
     },
     {
       "name": "GPU context loss: rendering recovers",

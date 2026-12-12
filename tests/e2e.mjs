@@ -70,8 +70,9 @@ try {
   for (let i = 0; i < 4; i++) {
     const s = await screenOf(p, i);
     await p.mouse.move(s.x - 5, s.y - 5); await p.mouse.click(s.x, s.y); await sleep(2200);
-    const st = await p.evaluate(() => ({ hash: location.hash, open: !document.getElementById("panel").hidden, title: document.getElementById("panel-title").textContent, launch: document.getElementById("panel-launch").textContent, status: document.getElementById("panel-status").textContent }));
-    check(`project ${s.id}: selectable, panel opens, marked unfinished`, st.open && st.hash.startsWith("#/project/") && /not yet/i.test(st.launch) && /in development/i.test(st.status), `${st.title} · ${st.status}`);
+    const st = await p.evaluate(() => ({ hash: location.hash, open: !document.getElementById("panel").hidden, title: document.getElementById("panel-title").textContent, launch: document.getElementById("panel-launch").textContent, href: document.getElementById("panel-launch").getAttribute("href"), status: document.getElementById("panel-status").textContent }));
+    if (s.id === "slime" && st.href) check("project slime: panel opens with a working Launch link to the app", st.open && /launch/i.test(st.launch) && st.href === "./apps/slime/", `${st.launch} → ${st.href}`);
+    else check(`project ${s.id}: selectable, panel opens, marked unfinished`, st.open && st.hash.startsWith("#/project/") && /not yet/i.test(st.launch) && /in development/i.test(st.status), `${st.title} · ${st.status}`);
     if (i === 0) await p.screenshot({ path: SHOTS + "05-project.png" });
     await p.keyboard.press("Escape"); await sleep(1700);
   }
@@ -115,8 +116,9 @@ try {
   check("contact: mailto fallback opens, never claims delivery", mailto.startsWith("mailto:JRYRENG@gmail.com") && /nothing has been sent/i.test(status));
   await p.evaluate(() => document.getElementById("c-status").scrollIntoView());
   await p.screenshot({ path: SHOTS + "07-contact.png" });
-  const soc = await p.evaluate(() => ({ anchors: document.querySelectorAll("#socials a").length, hidden: document.getElementById("elsewhere").hidden }));
-  check("socials: unconfigured accounts are hidden, none invented", soc.anchors === 0 && soc.hidden);
+  const soc = await p.evaluate(() => ({ links: [...document.querySelectorAll("#socials a")].map(a => [a.textContent, a.href, a.rel, a.target].join("|")), hidden: document.getElementById("elsewhere").hidden }));
+  const want = ["YouTube|https://www.youtube.com/channel/UCVJKCtPLCGRzAD_T_bMwa5Q", "Instagram|https://www.instagram.com/jnryrengineering/", "TikTok|https://www.tiktok.com/@junioryreng?lang=en", "Discord|https://discord.gg/hwxcDuFvC"];
+  check("socials: the four supplied links shown (new tab, noopener); unconfigured GitHub hidden", !soc.hidden && soc.links.length === 4 && want.every((w, i) => soc.links[i].startsWith(w + "|") && /noopener/.test(soc.links[i]) && soc.links[i].endsWith("_blank")), soc.links.join(" , "));
 
   // replay origin
   await p.click('[data-action="galaxy"].back'); await sleep(1800);

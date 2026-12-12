@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050506" />
+    <meta name="description" content="This Slime Has No Brain: a living Physarum-style simulation, generative art installation and network-design competition. By JRYRENG." />
+    <link rel="canonical" href="https://jryreng.github.io/apps/slime/" />
+    <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JRYRENG" />
+    <meta property="og:title" content="This Slime Has No Brain — JRYRENG" />
+    <meta property="og:description" content="Thousands of brainless agents, one diffusing chemical field, and a transport network that grows itself." />
+    <meta property="og:url" content="https://jryreng.github.io/apps/slime/" />
+    <meta property="og:image" content="https://jryreng.github.io/apps/slime/og-slime.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>This Slime Has No Brain — JRYRENG</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body data-mode="landing">
+    <canvas id="art" role="img" aria-label="Live simulation of a slime-mould-like colony: agents, chemical fields, biomass and transport veins."></canvas>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+    <div id="crop" aria-hidden="true"></div>
+
+    <header id="top">
+      <a class="back" href="../../#/project/this-slime-has-no-brain">← JRYRENG</a>
+      <h1 class="title"><span>This Slime</span> <span>Has No Brain</span></h1>
+      <div class="top-actions">
+        <button type="button" data-act="help" aria-haspopup="dialog" title="Help and science (?)">?</button>
+        <button type="button" data-act="hide" title="Hide controls (H)" aria-label="Hide controls">◐</button>
+        <button type="button" data-act="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">⤢</button>
+      </div>
+    </header>
+
+    <section id="landing" aria-labelledby="landing-title">
+      <p class="kicker">JRYRENG · engineering art installation</p>
+      <h2 id="landing-title">This Slime Has No Brain</h2>
+      <p class="lede">Thousands of simple agents. No leader, no map, no plan. Each one only smells the chemical left by the others, and a transport network grows anyway.</p>
+      <div class="entries">
+        <button type="button" data-go="compete"><b>Competition</b><span>Design a network. Then let the slime try.</span></button>
+        <button type="button" data-go="lab"><b>Laboratory</b><span>Edit the world, measure the organism.</span></button>
+        <button type="button" data-go="canvas"><b>Living Canvas</b><span>Fullscreen generative art. Export it.</span></button>
+      </div>
+      <button type="button" class="play-motion" data-act="play" hidden>Play the simulation</button>
+      <a class="video-link" id="video-link" hidden target="_blank" rel="noopener">Watch the video</a>
+    </section>
+
+    <nav id="dock" aria-label="Simulation">
+      <div class="modes" role="tablist">
+        <button type="button" role="tab" data-go="canvas">Canvas</button>
+        <button type="button" role="tab" data-go="lab">Lab</button>
+        <button type="button" role="tab" data-go="compete">Compete</button>
+      </div>
+      <div class="transport">
+        <button type="button" data-act="toggle" aria-label="Pause (Space)" title="Play / pause (Space)">❚❚</button>
+        <button type="button" data-act="step" aria-label="Step one tick (S)" title="Step (S)">›</button>
+        <button type="button" data-act="reset" aria-label="Reset" title="Reset">↺</button>
+        <label class="speed"><span class="sr">Speed</span><select data-ctl="rate" aria-label="Ticks per second"><option value="15">¼×</option><option value="30">½×</option><option value="60" selected>1×</option><option value="120">2×</option><option value="240">4×</option></select></label>
+        <span class="readout" id="readout" aria-live="off"></span>
+      </div>
+      <button type="button" class="panel-toggle" data-act="panel" aria-expanded="true" aria-controls="panel">Controls</button>
+    </nav>
+
+    <aside id="panel" aria-label="Controls"></aside>
+    <div id="legend" hidden></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <dialog id="help">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>What you are looking at</h2>
+      <p>Each point is an agent with no memory and no brain. Every tick it samples the chemical field at three spots ahead of it (left, centre, right), turns toward the strongest, moves one step and deposits a little more chemical. The chemical spreads by real numerical diffusion and slowly decays. Food releases its own diffusing attractant. That is the whole model.</p>
+      <p>Four layers are drawn from the simulation's actual numbers:</p>
+      <ul>
+        <li><b>Chemical clouds</b>: the trail concentration and the food attractant. Brighter means more concentrated. It spreads beyond the organism.</li>
+        <li><b>Biomass</b>: how much time agents have recently spent in each place. The bright dense regions are colony cores: concentrated biomass, not a nucleus making decisions.</li>
+        <li><b>Veins</b>: routes used for a long time. They thicken while used and fade when abandoned.</li>
+        <li><b>Particles</b>: the agents themselves, with a short trace of their recent positions.</li>
+      </ul>
+      <p>Agents can multiply on food and starve on bare ground, so successful routes reinforce and dead-end branches retract. It is a model in the family of Jones (2010) Physarum agent simulations: a sketch of how real <i>Physarum polycephalum</i> behaves, not a measurement of it. Units are grid cells and ticks.</p>
+      <h3>Competition fairness</h3>
+      <p>Your drawing and the slime's network are turned into the same kind of graph and scored with the same terrain costs. The slime is never shown a shortest path: no route-finding algorithm guides it. The slime does not always win.</p>
+      <h3>Keys</h3>
+      <p><kbd>Space</kbd> play/pause · <kbd>S</kbd> step · <kbd>H</kbd> hide controls · <kbd>F</kbd> fullscreen · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> modes · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>?</kbd> help. Drag to pan, wheel or pinch to zoom (in the Lab, use two fingers or hold <kbd>Shift</kbd> to pan).</p>
+    </dialog>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

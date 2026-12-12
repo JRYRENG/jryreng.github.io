@@ -1,0 +1,239 @@
+{
+ "when": "2026-12-12T03:09:34.228Z",
+ "base": "http://localhost:4174/apps/slime/",
+ "environment": "Chromium (Playwright) with SwiftShader software WebGL2 in a Linux container; not a physical device",
+ "results": [
+  {
+   "name": "landing: live colony runs behind the title",
+   "ok": true,
+   "detail": "ticks 0→189"
+  },
+  {
+   "name": "landing: BIZ UDMincho loaded; three entries; back link to the hub",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "landing: no video link while no URL is supplied",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "renderer: WebGL2 in use",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "landing: no console errors or failed requests",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "canvas: opens from the hash with the art panel",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "canvas: five view presets incl. combined, eight palettes, five art presets",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "canvas: art preset thumbnails rendered from the live run",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "canvas: palette change is visual only (physics untouched)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "canvas: 1080p 16:9 PNG export has the right size",
+   "ok": true,
+   "detail": "1920×1080, 2044 ms, 3.3 MB"
+  },
+  {
+   "name": "canvas: 4K 9:16 PNG export has the right size",
+   "ok": true,
+   "detail": "2160×3840, 2668 ms, 11.9 MB"
+  },
+  {
+   "name": "canvas: cancelling a recording saves nothing",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "canvas: live recording produces a video file",
+   "ok": true,
+   "detail": "slime-live.mp4"
+  },
+  {
+   "name": "canvas: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lab: wall tool paints; undo and redo restore",
+   "ok": true,
+   "detail": "0→569→0→569"
+  },
+  {
+   "name": "lab: no agent stands inside a wall after painting",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "lab: scientific mode shows every model parameter with units",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lab: concentration heatmap with legend",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lab: CSV time series export",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lab: checkpoint saved on device and resumed at the saved tick",
+   "ok": true,
+   "detail": "saved 1099, resumed 1099"
+  },
+  {
+   "name": "lab: Tokyo map labelled as a schematic reconstruction, not surveyed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lab: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "compete: human network drawn by clicking terminals connects all pairs",
+   "ok": true,
+   "detail": "K 100, L 827.5"
+  },
+  {
+   "name": "compete: slime run finishes, both scored with the same formula, verdict shown",
+   "ok": true,
+   "detail": "You win; you S 68.49 K 100; slime S 50.29 K 66.66666666666667; tick 1534 (cap)"
+  },
+  {
+   "name": "compete: results JSON export",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "compete: damage and recovery scored separately",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "compete: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: pinch zooms the canvas",
+   "ok": true,
+   "detail": "1.00→2.80"
+  },
+  {
+   "name": "mobile: landscape resize keeps the dock on screen and the run alive",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced motion: starts paused with an explicit play button",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced motion: play starts the simulation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "keyboard: 2 opens the Lab",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "keyboard: Space pauses",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "keyboard: S steps one tick",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "keyboard: ? opens help with the science explanation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced motion: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no WebGL: Canvas2D fallback renders and the run continues",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "metrics": {
+  "landing": {
+   "ticksPerSecond": 61.7,
+   "rafPerSecond": 6.7,
+   "agents": 6210,
+   "jsHeapMB": 86.4,
+   "target": "60 ticks/s at 1×"
+  },
+  "export_1080p_16:9": {
+   "width": 1920,
+   "height": 1080,
+   "ms": 2044,
+   "bytes": 3318423
+  },
+  "export_4K_9:16": {
+   "width": 2160,
+   "height": 3840,
+   "ms": 2668,
+   "bytes": 11900856
+  },
+  "competitionSeconds": 17,
+  "competition": {
+   "verdict": "You win",
+   "human": {
+    "S": 68.48551320638964,
+    "K": 100,
+    "L": 827.4972379931525
+   },
+   "slime": {
+    "S": 50.29377358521077,
+    "K": 66.66666666666667,
+    "L": 959.3449200000658
+   },
+   "tick": 1534,
+   "timedOut": true
+  },
+  "bundle": {
+   "slime-Asz3NZnN.js": 88430,
+   "slime-eKc-0cqK.css": 10588,
+   "worker-B4x-GwM8.js": 21501
+  }
+ }
+}
