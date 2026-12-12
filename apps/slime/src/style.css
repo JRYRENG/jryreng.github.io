@@ -151,15 +151,21 @@ body.exp-capturing .top-actions .exp-btn::after { content: " ●"; color: var(--
 #exp.collapsed .exp-body { display: none; }
 #exp h3 { font-weight: 400; font-size: 0.68rem; letter-spacing: 0.18em; text-transform: lowercase; color: var(--mint-d); margin: 16px 0 6px; }
 #exp p.note { color: var(--dim); font-size: 0.72rem; line-height: 1.5; margin: 4px 0 8px; }
-#exp .meters { width: 100%; height: 60px; display: block; margin: 6px 0; }
+#exp .meters { position: static; inset: auto; width: 100%; height: 60px; display: block; margin: 6px 0; }
 #exp .row.text { grid-template-columns: 1fr; } #exp .row.text input { width: 100%; background: transparent; border: 1px solid var(--line); padding: 5px 7px; }
 #exp select, #exp input[type="number"] { background: #0b0c0e; border: 1px solid var(--line); padding: 2px 3px; font-size: 0.68rem; min-width: 0; }
 #exp .routes { display: flex; flex-direction: column; gap: 4px; }
 #exp .route { display: grid; grid-template-columns: 1.3fr auto 1.2fr 0.9fr 0.9fr 0.8fr 0.8fr 0.8fr 1fr 1.1fr 0.8fr auto auto; gap: 3px; align-items: center; font-size: 0.66rem; }
 #exp .route.head { color: var(--dim); } #exp .route.phys select:nth-of-type(2) { color: var(--mint); } #exp .route.vis select:nth-of-type(2) { color: var(--human); }
 #exp .route .mute { display: flex; align-items: center; gap: 2px; color: var(--dim); }
-#exp details[open] { width: 100%; }
-#exp:has(details[open]) { width: min(720px, calc(100vw - 28px)); }
+#exp details.adv[open] { width: 100%; }
+#exp:has(details.adv[open]) { width: min(720px, calc(100vw - 28px)); }
+#exp details.sec { border-top: 1px solid var(--line); padding: 2px 0 6px; }
+#exp details.sec:first-child { border-top: 0; }
+#exp details.sec > summary { cursor: pointer; font-size: 0.68rem; letter-spacing: 0.18em; text-transform: lowercase; color: var(--mint-d); padding: 10px 0 6px; list-style-position: inside; }
+#exp details.sub { margin: 6px 0 2px; }
+#exp details.sub > summary { cursor: pointer; font-size: 0.72rem; color: var(--dim); padding: 4px 0; }
+#exp summary:focus-visible { outline: 1px solid var(--mint); outline-offset: 2px; }
 #exp pre.formula { white-space: pre-wrap; }
 @media (max-width: 760px) {
   #exp { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto !important; max-height: 62dvh; border-radius: 14px 14px 0 0; z-index: 8; }

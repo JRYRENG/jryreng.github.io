@@ -99,15 +99,18 @@ export const currentFrame = () => frame;
 export function loadMap(m: MapData, seed = S.seed, fit = true) {
   S.map = m; S.seed = seed; S.series = []; S.graph = null; S.mask = null;
   send("load", { map: { ...m, env: m.env.slice() }, seed, params: S.params });
-  send("run", { running: S.running, rate: S.rate });
+  send("run", { running: S.running, rate: runRate() });
   if (fit) fitView(); else dirty = true;
 }
 /** Living Canvas runs get a new seed each time, so the same spores grow a different network; the seed is shown so a run can be repeated (Advanced). Competition keeps its fixed seed. */
 const freshSeed = () => 1 + Math.floor(Math.random() * 999998);
 export const storyRate = () => (STORY_TICKS / (S.duration * 60)) * S.speed;
+/** While experiments run in Living Canvas, "fast response" keeps the simulation at ≥ 32 ticks/s so it can answer the music. */
+const runRate = () => (S.mode === "control" && exp.active && exp.s.fast ? Math.max(S.rate, 32) : S.rate);
+let sentRate = 0;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function setRunning(r: boolean) {
-  S.running = r; send("run", { running: r, rate: S.rate });
+  S.running = r; send("run", { running: r, rate: runRate() });
   document.querySelectorAll<HTMLButtonElement>('[data-act="toggle"]').forEach(b => {
     if (b.classList.contains("btn")) b.textContent = r ? "Pause" : frame?.tick ? "Resume" : "Start growing";
     else { b.textContent = r ? "❚❚" : "▶"; b.setAttribute("aria-label", r ? "Pause (Space)" : "Play (Space)"); }
@@ -140,11 +143,12 @@ function loop() {
   const canvasEl = document.getElementById("art") as HTMLCanvasElement;
   if (canvasEl !== art && !(R instanceof CanvasRenderer)) { R = new CanvasRenderer(canvasEl); if (frame) R.setFrame(frame); }
   if (S.mode === "control") exp.tick(performance.now());
+  if (S.running && runRate() !== sentRate) { sentRate = runRate(); send("run", { running: true, rate: sentRate }); }
   if (fresh && frame) { exp.onFrame(frame); R.setFrame(frame, S.look.particleHistory); fresh = false; dirty = true; send("ack", { wantVel: S.overlays.velocity }); }
   const lerp = Math.min(1, (performance.now() - frameAt) / frameDt);
   if (!dirty && !(S.running && lerp < 1)) return;   // keep drawing between ticks so motion stays smooth at the display rate
   dirty = false;
-  R.render(S.mode === "control" ? exp.look(S.look) : S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp });
+  R.render(S.mode === "control" ? exp.look(S.look) : S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp, speaker: S.mode === "control" ? exp.speaker() : null });
   drawOverlay();
   fpsN++;
   const now = performance.now();
@@ -343,11 +347,11 @@ function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 function controlPanel() {
   const L = S.look;
   panel.append(...section("Growth", "How long one full story takes: the spore explores, branches, links food, then prunes and reshapes its network. It keeps living after that."),
-    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["2", "5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); buildPanel(); }, v => `${v} min`)),
+    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["2", "5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: runRate() }); buildPanel(); }, v => `${v} min`)),
     h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-act": "toggle" }, S.running ? "Pause" : frame?.tick ? "Resume" : "Start growing"),
       h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now"),
       h("button", { class: "btn", type: "button", "data-act": "exp", "aria-pressed": String(expPanel.open), title: "Audio morphogenesis and symbolic growth (X)" }, "Experimental features")),
-    h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
+    h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: runRate() }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
     h("div", { class: "row" }, h("label", {}, "Skip ahead"), h("div", { class: "btns" }, ...[100, 500, 2000].map(n => h("button", { class: "btn", type: "button", onclick: (ev: Event) => skip(n, ev.currentTarget as HTMLButtonElement) }, `+${n} ticks`)))),
     seedRow(),
     h("div", { class: "row" }, h("label", {}, `Regrow every ${S.duration} min`), chips(["on", "off"], S.reseed ? "on" : "off", v => { S.reseed = v === "on"; }, v => (v === "on" ? "On" : "Off"))));
@@ -466,13 +470,13 @@ async function offline(file: File, opts: { res: 720 | 1080 | 2160; fps: number; 
   const wasRunning = S.running; setRunning(false); offCancel = false; offBusy = true; exp.resetForOffline();
   try {
     await renderOffline(file, opts, {
-      exp, rate: () => S.rate, maxSize: R.maxSize,
+      exp, rate: () => runRate(), maxSize: R.maxSize,
       advance: async (n, now) => {
         const r = await call("step", { n }); let f: FrameData;
         do f = await nextFrame(); while (f.tick !== r.tick);
         exp.onFrame(f, now); R.setFrame(f, S.look.particleHistory); fresh = false; send("ack", {}); return f;
       },
-      render: (w, hh) => R.render(exp.look(S.look), { ...S.view, fit: "cover" }, w, hh, { out: "export", seed: 1 })!,
+      render: (w, hh, now) => R.render(exp.look(S.look), { ...S.view, fit: "cover" }, w, hh, { out: "export", seed: 1, speaker: exp.speaker(now) })!,
     }, t => (status.textContent = t), () => offCancel);
   } catch (e) { status.textContent = `Offline render stopped: ${(e as Error).message}`; }
   finally { offBusy = false; dirty = true; setRunning(wasRunning); }

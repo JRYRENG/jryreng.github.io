@@ -5,7 +5,16 @@
 // Disabled by default. No audio is captured before the person asks; nothing is stored except settings.
 import { AudioInput } from "./audio.ts";
 import { FeatureExtractor, follow, type AudioEvent, type FeatureFrame } from "./features.ts";
-import { Modulator, toSimMod, DEFAULT_SETTINGS, GW, GH, G, type ModSettings, type ModOutput } from "./modulate.ts";
+import { Modulator, toSimMod, DEFAULT_SETTINGS, FAMILIES, GW, GH, G, type ModSettings, type ModOutput, type Family } from "./modulate.ts";
+
+// How each family drives the speaker under the dish: plate vibration, outward thump on hits, cone bulge, buzz, ripple rings.
+const SPEAKER: Record<Family, { vib: number; thump: number; bulge: number; jit: number; ring: number }> = {
+  pulse: { vib: 1, thump: 0.8, bulge: 1, jit: 0.15, ring: 0.6 }, fracture: { vib: 0.8, thump: 0.4, bulge: 0.4, jit: 1, ring: 0.3 },
+  bloom: { vib: 0.5, thump: 0.2, bulge: 0.8, jit: 0.1, ring: 0.4 }, chop: { vib: 0.6, thump: 1.2, bulge: 0.5, jit: 0.2, ring: 1 },
+  atmosphere: { vib: 0.35, thump: 0, bulge: 0.6, jit: 0.05, ring: 0.2 }, percussion: { vib: 0.9, thump: 1, bulge: 0.5, jit: 0.4, ring: 1 },
+};
+const MODES: [number, number][] = [[1, 2], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5], [4, 5], [1, 6], [5, 6]];
+export interface Speaker { bulge: number; jit: number; rings: [number, number][]; t: number }
 import { lifeStage, compose, place, proceduralMask, transformMask, recognise, templateOf, CueClock, PROCEDURAL, DEFAULT_LIFE, type Cue, type Glyph, type Life, type Mask, type Match, type Method, type Content, type Proc } from "./symbols.ts";
 import { textMask } from "./glyphs.ts";
 import { layerColors, type Look } from "../render/look.ts";
@@ -23,11 +32,11 @@ export interface SymSettings {
 }
 export const DEFAULT_SYM: SymSettings = {
   enabled: false, method: "guidance", content: "random", allowed: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", text: "SLIME HAS NO BRAIN", proc: "any",
-  influence: 0.8, visual: 0, life: { ...DEFAULT_LIFE }, size: 70, regenerate: true, maxActive: 3,
+  influence: 1, visual: 0.5, life: { ...DEFAULT_LIFE }, size: 110, regenerate: true, maxActive: 3,
   trigger: "interval", interval: 20, audioReactive: false, debug: false,
 };
-export interface ExpSettings { version: number; audioOn: boolean; mod: ModSettings; volume: number; recordAudio: boolean; sym: SymSettings }
-export const DEFAULT_EXP = (): ExpSettings => ({ version: EXP_VERSION, audioOn: false, mod: { ...DEFAULT_SETTINGS, routes: DEFAULT_SETTINGS.routes.map(r => ({ ...r })) }, volume: 0.8, recordAudio: false, sym: { ...DEFAULT_SYM, life: { ...DEFAULT_LIFE } } });
+export interface ExpSettings { version: number; audioOn: boolean; mod: ModSettings; volume: number; recordAudio: boolean; fast: boolean; sym: SymSettings }
+export const DEFAULT_EXP = (): ExpSettings => ({ version: EXP_VERSION, audioOn: false, mod: { ...DEFAULT_SETTINGS, routes: DEFAULT_SETTINGS.routes.map(r => ({ ...r })) }, volume: 0.8, recordAudio: false, fast: true, sym: { ...DEFAULT_SYM, life: { ...DEFAULT_LIFE } } });
 const KEY = "slime-exp-v1";
 /** Validates a stored or imported settings object against the current schema; unknown or wrong-typed values fall back to defaults. */
 export function migrate(o: unknown): ExpSettings {
@@ -75,6 +84,8 @@ export class Experimental {
   private tpl: { key: string; v: { label: string; v: Float32Array }[] } | null = null;
   private bioAt = 0;
   private audioLevel = 0;
+  // speaker state, updated per feature frame (~86 Hz), independent of the simulation tick rate
+  private spk = { lvl: 0, bass: 0, rough: 0, thump: 0, mode: 1, modeAt: -1e9, rings: [] as { t: number; s: number }[] };
 
   constructor(host: Host) {
     this.host = host; this.rng = (host.seed() * 747796405 + 1) >>> 0 || 1;
@@ -103,6 +114,11 @@ export class Experimental {
     this.audioLevel = follow(this.audioLevel, f.rms, 0.0116, 0.05, 0.4);
     this.mod.update(f, events);
     this.pendingEvents.push(...events);
+    const k = this.spk, dt = 0.0116, now = this.lastNow / 1000, silent = f.silence > 0;
+    k.lvl = follow(k.lvl, silent ? 0 : f.rms, dt, 0.01, 0.15); k.bass = follow(k.bass, silent ? 0 : f.low, dt, 0.008, 0.12); k.rough = follow(k.rough, silent ? 0 : f.rough * f.high, dt, 0.01, 0.1);
+    for (const e of events) { k.thump = Math.max(k.thump, e.strength); if (k.rings.length < 6) k.rings.push({ t: now, s: e.strength }); }
+    const want = Math.min(MODES.length - 1, Math.floor(f.centroid * MODES.length));   // brighter sound → finer plate pattern, at most every 1.5 s
+    if (want !== k.mode && now - k.modeAt > 1.5) { k.mode = want; k.modeAt = now; }
     const st = this.s.sym;
     if (st.enabled) {
       const beat = f.beatConf > 0.4 && f.beatPhase < this.lastPhase - 0.5, section = f.section > 0.82 && this.lastSection <= 0.82 && f.build > 0.15;
@@ -238,13 +254,31 @@ export class Experimental {
     // simulation adapter (≤ 30 Hz): null when everything is at baseline
     if (now - this.sentAt > 33) {
       this.sentAt = now;
-      const sm = this.active ? toSimMod(this.out, this.fieldOn ? this.field : null, 0.35) : null;
+      const k = this.spk, mix = this.spkMix(), live = this.s.audioOn && !!this.input.kind, gp2 = gp * (this.s.mod.reduced ? 0.5 : 1);
+      const spk = live ? { vib: Math.min(1, k.lvl * 1.3) * mix.vib * gp2, mode: MODES[k.mode], thump: k.thump * mix.thump * 2.5 * gp2 } : null; k.thump = 0;
+      const sm = this.active ? toSimMod(this.out, this.fieldOn ? this.field : null, 18, spk) : null;
       if (sm) { const { field, ...rest } = sm; this.host.send("mod", { mod: rest, field: this.fieldChanged ? (this.fieldOn ? field!.slice() : null) : undefined }); this.fieldChanged = false; this.sentNull = false; }
       else if (!this.sentNull) { this.host.send("mod", { mod: null, field: null }); this.sentNull = true; }
     }
     if (this.active) this.host.dirty();
   }
   private fieldChanged = false;
+
+  /** Family weights for the speaker: the chosen family, or Auto's live blend. */
+  private famW() {
+    const p = this.s.mod.preset; if (p !== "auto" && p !== "custom") return { [p]: 1 } as Partial<Record<Family, number>>;
+    if (p === "custom") return Object.fromEntries(FAMILIES.map(f => [f, 1 / 6])) as Record<Family, number>;
+    const a = this.mod.autoWeights(), t = FAMILIES.reduce((s, f) => s + a[f], 0) || 1; return Object.fromEntries(FAMILIES.map(f => [f, a[f] / t])) as Record<Family, number>;
+  }
+  private spkMix() { const w = this.famW(), m = { vib: 0, thump: 0, bulge: 0, jit: 0, ring: 0 }; for (const [f, v] of Object.entries(w)) for (const k in m) (m as Record<string, number>)[k] += (v ?? 0) * SPEAKER[f as Family][k as keyof typeof m]; return m; }
+  /** Render-side speaker for this display frame (visual influence only). Null when quiet: the picture is then untouched. */
+  speaker(now = performance.now()): Speaker | null {
+    if (!this.s.audioOn || !this.input.kind) return null;
+    const t = now / 1000, k = this.spk, g = this.s.mod.master * this.s.mod.visual * (this.s.mod.reduced ? 0.5 : 1), m = this.spkMix();
+    k.rings = k.rings.filter(r => t - r.t < 0.9);
+    const out: Speaker = { bulge: Math.min(1, Math.max(k.bass * 1.4, k.lvl * 0.9)) * m.bulge * g, jit: Math.min(1, k.rough * 3) * m.jit * g, rings: k.rings.map(r => [(t - r.t) * 0.9, r.s * (1 - (t - r.t) / 0.9) * m.ring * g]), t };
+    return out.bulge > 0.003 || out.jit > 0.003 || out.rings.length ? out : null;
+  }
 
   /** Biomass per region for the matrix (twice a second). */
   onFrame(f: FrameData, now = performance.now()) {
@@ -255,8 +289,14 @@ export class Experimental {
       this.mod.setWorld(f.w, f.h); this.mod.setBiomass(g);
     }
     // visual influence of symbols: show the actual diffused guidance field (simulation data) as a translucent chemical layer
-    if (this.s.sym.enabled && this.s.sym.visual > 0 && f.fields.E) f.fields.A = f.fields.E;
+    // (scaled into the food layer's range: it is drawn log-compressed for food levels up to 50)
+    const E = f.fields.E;
+    if (this.s.sym.enabled && this.s.sym.visual > 0 && E) {
+      if (this.ghost?.length !== E.length) this.ghost = new Float32Array(E.length);
+      const d = this.ghost; for (let i = 0; i < E.length; i++) d[i] = Math.min(50, E[i] * 45); f.fields.A = d;
+    }
   }
+  private ghost: Float32Array | null = null;
 
   /** Render adapter: a modulated copy of the look. The base look (and every slider) is left as it is. */
   look(L: Look): Look {
@@ -264,14 +304,14 @@ export class Experimental {
     if (!this.active || (!v && !sv)) return L;
     const o: Look = { ...L };
     if (v) {
-      o.trailThickness = L.trailThickness * (1 + 0.9 * v.width);
+      o.trailThickness = L.trailThickness * (1 + 0.45 * Math.max(-1, Math.min(1, v.width)));   // keep silhouettes clean: the speaker supplies the motion
       o.biomassOpacity = Math.min(1, Math.max(0.1, L.biomassOpacity * (1 + 0.35 * v.opacity)));
       o.veinContrast = L.veinContrast * (1 + 0.5 * v.contrast);
       o.bloom = Math.min(L.bloom + 0.3, Math.max(0, L.bloom + 0.3 * v.glow));
       if (v.field > 0.02) { o.chemOn = true; o.chemOpacity = L.chemOn ? Math.min(1, L.chemOpacity * (1 + 0.5 * v.field)) : 0.45 * v.field; }
       if (Math.abs(v.hue) > 0.01) { const c = layerColors(L); o.biomassColor = hue(c.biomass, 14 * v.hue); o.veinColor = hue(c.vein, 10 * v.hue); o.chemColor = hue(c.chem, 18 * v.hue); }
     }
-    if (sv > 0) { o.foodChemOn = true; o.foodChemOpacity = 0.7 * sv; o.foodChemColor = layerColors(L).stops[0]; }
+    if (sv > 0) { const c = layerColors(L); o.foodChemOn = true; o.foodChemOpacity = Math.min(1, 1.1 * sv); o.foodChemColor = c.stops[Math.max(0, c.stops.length - 2)]; }   // a pale pastel ghost of the guide
     return o;
   }
 

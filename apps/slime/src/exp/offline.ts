@@ -11,7 +11,7 @@ export interface OfflineHost {
   exp: Experimental;
   rate: () => number;                                  // simulation ticks per second of video (the Living Canvas tempo)
   advance: (ticks: number, now: number) => Promise<FrameData>;   // step exactly `ticks` and return the resulting frame (now: render clock, ms)
-  render: (w: number, h: number) => Uint8Array;       // RGBA top-down, controls never included
+  render: (w: number, h: number, now: number) => Uint8Array;     // RGBA top-down, controls never included
   maxSize: number;
 }
 export interface OfflineOpts { res: 720 | 1080 | 2160; fps: number; maxSec: number; markers: boolean }
@@ -76,7 +76,7 @@ export async function renderOffline(file: File, o: OfflineOpts, host: OfflineHos
       carry += host.rate() / o.fps; const n = Math.floor(carry); carry -= n;
       const fr = await host.advance(n, t * 1000);
       if (tick0 < 0) tick0 = fr.tick - n;
-      const px = host.render(W, H);
+      const px = host.render(W, H, t * 1000);
       if (o.markers && evs.length) for (let y = H - 44; y < H - 12; y++) for (let xx = 12; xx < 44; xx++) { const p = (y * W + xx) * 4; px[p] = px[p + 1] = px[p + 2] = px[p + 3] = 255; }
       timeline.push({ frame: k, t: k / o.fps, tick: fr.tick - tick0, events: evs });
       if (venc) {

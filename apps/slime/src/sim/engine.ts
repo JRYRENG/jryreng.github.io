@@ -137,7 +137,9 @@ export class Engine {
   mod: SimMod | null = null;
   E: Float32Array | null = null;  // scaffold attractant (symbols, bloom petals): allocated only while a module uses it, freed once it decays
   private eW = 0;                // its sensing weight
-  private kick: Float32Array | null = null;   // pending sharp-turn probabilities: the peak since the last tick, used once
+  private kick: Float32Array | null = null;
+  private thump = 0;   // latched outward shove from the "speaker" (cells), used once per tick
+  private plate: { key: string; a: Float32Array } | null = null;   // vibrating-plate amplitude per cell for the current mode   // pending sharp-turn probabilities: the peak since the last tick, used once
   private rAlive = true;         // repellent field still non-zero (skip its diffusion once it has decayed away)          // waterBlocked value the mask was built for
 
   constructor(w: number, h: number, seed = 42, params: Partial<Params> = {}) {
@@ -188,7 +190,8 @@ export class Engine {
   }
   /** Sets (or clears, with null) the experimental modulation. Kicks are latched until the next tick so no event is lost between ticks. */
   setMod(m: SimMod | null) {
-    if (!m) { this.mod = null; this.kick = null; return; }
+    if (!m) { this.mod = null; this.kick = null; this.thump = 0; this.plate = null; return; }
+    this.thump = Math.max(this.thump, m.thump ?? 0);
     if (m.kick) { if (this.kick) for (let i = 0; i < m.kick.length; i++) this.kick[i] = Math.max(this.kick[i], m.kick[i]); else this.kick = m.kick.slice(); }
     if (m.field) this.eW = m.fieldWeight;
     this.mod = m;
@@ -268,8 +271,19 @@ export class Engine {
     if (ex) { own.fill(0); for (let i = 0; i < this.n; i++) own[this.idx(this.ax[i], this.ay[i])]++; }
     // ---- agents ----
     const every = p.explorers > 0 ? Math.max(1, Math.round(1 / p.explorers)) : Infinity;   // shortcut: role comes from the slot index, so compaction can swap an agent's role; the fraction stays fixed
-    const M = this.mod, kick = this.kick; this.kick = null;
-    if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += F[i] * dt; }
+    const M = this.mod, kick = this.kick, thump = this.thump; this.kick = null; this.thump = 0;
+    // speaker under the dish: a vibrating plate (Chladni modes). Agents are shaken where it moves most and settle on still nodal lines.
+    let plate: Float32Array | null = null; const vib = M?.vib ?? 0;
+    if (M && vib > 0) {
+      const [n, mm] = M.mode ?? [2, 3], key = `${n},${mm},${w},${h}`;
+      if (this.plate?.key !== key) {
+        const a = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (Math.PI * x) / w, v = (Math.PI * y) / h; a[y * w + x] = Math.abs(Math.cos(n * u) * Math.cos(mm * v) - Math.cos(mm * u) * Math.cos(n * v)) / 2; }
+        this.plate = { key, a };
+      }
+      plate = this.plate.a;
+    }
+    if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += (2 * F[i] - E[i]) * Math.min(1, 0.25 * dt); }   // relaxes toward the shape: never piles up
     for (let i = 0; i < this.n; i++) {
       let x = this.ax[i], y = this.ay[i], hd = this.ah[i], rg = -1;
       const role = p.explorerPeriod > 0 ? i + Math.floor((this.tick + ((i * 2654435761) >>> 20)) / p.explorerPeriod) : i;   // staggered per agent
@@ -290,10 +304,13 @@ export class Engine {
           let d = Math.atan2(cy - y, cx - x) - hd; d = Math.atan2(Math.sin(d), Math.cos(d)); hd += d * M.pull[rg] * dt;
         }
       }
-      const dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
+      let dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
+      if (plate) { const amp = vib * plate[this.idx(x, y)] * 1.6, th = this.random() * Math.PI * 2; dx += Math.cos(th) * amp; dy += Math.sin(th) * amp; }
+      if (thump > 0) { const ox = x - w / 2, oy = y - h / 2, d = Math.hypot(ox, oy) || 1, k = thump * (0.4 + 0.6 * Math.min(1, d / (Math.min(w, h) * 0.5))); dx += (ox / d) * k; dy += (oy / d) * k; }
+      const len = Math.hypot(dx, dy);
       // sub-stepped collision so fast agents never tunnel through thin walls
       let ok = true;
-      for (let j = 1, m = Math.max(1, Math.ceil(s * 2)); j <= m; j++) {
+      for (let j = 1, m = Math.max(1, Math.ceil(len * 2)); j <= m; j++) {
         const tx = x + (dx * j) / m, ty = y + (dy * j) / m;
         if (tx < 1 || tx >= w - 1 || ty < 1 || ty >= h - 1 || this.isBlocked(this.idx(tx, ty))) { ok = false; break; }
       }
@@ -333,8 +350,8 @@ export class Engine {
     }
     // ---- fields: no-flux diffusion, then exponential decay ----
     this.C = this.diffuse(this.C, M ? Math.min(1, p.diffusion * M.diffusion) : p.diffusion, p.persistence, p.trailMax);
-    if (this.E) {   // scaffold attractant: diffuses and decays like the food chemical; freed once it has faded with no source
-      this.E = this.diffuse(this.E, p.foodDiffusion, p.foodPersistence, 50);
+    if (this.E) {   // scaffold attractant: a little diffusion and fast decay, so it keeps the shape (a soft halo, not a dish-wide wash); freed once faded
+      this.E = this.diffuse(this.E, 0.1, 0.93, 8);
       if (!M?.field && this.tick % 30 === 0 && !this.E.some(v => v > 1e-4)) this.E = null;
     }
     this.A = this.diffuse(this.A, p.foodDiffusion, p.foodPersistence, 50);

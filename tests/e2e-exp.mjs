@@ -36,7 +36,8 @@ async function page(opts = {}, hash = "#control", grown = true) {
   return { p, ctx, errors };
 }
 const X = (p, fn, arg) => p.evaluate(fn, arg);
-const pick = async (p, selector, file) => { const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(selector)]); await fc.setFiles(file); };
+const openAll = p => p.evaluate(() => document.querySelectorAll("#exp details").forEach(d => { if (!d.open) d.open = true; }));   // the panel folds its sections
+const pick = async (p, selector, file) => { await openAll(p); const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(selector)]); await fc.setFiles(file); };
 const loadAudio = async (p, name) => { await pick(p, btn("Local file"), FIX + name + ".wav"); await p.waitForFunction(n => window.__slime.exp.input.el && window.__slime.exp.input.status.includes(n), name, { timeout: 15000 }); await p.evaluate(() => { const el = window.__slime.exp.input.el; el.loop = true; return el.play(); }); };
 const btn = t => `#exp button:text-is("${t}")`;
 const TMP = mkdtempSync(join(tmpdir(), "slime-exp-"));
@@ -100,6 +101,9 @@ try {
     check("bloom: growth/petal scaffold on build-ups", sigs.bloom.growth > 0.1, `growth ${sigs.bloom.growth.toFixed(2)}, field ${(sigs.bloom.vis?.field ?? 0).toFixed(2)}`);
     check("atmosphere: slow diffusion/field change, no kicks", sigs.atmosphere.diffusion > 0.03 && sigs.atmosphere.kick < 0.02, `diff ${sigs.atmosphere.diffusion.toFixed(2)}`);
     check("percussion: kicks on hits", sigs.percussion.kick > 0.05, `kick ${sigs.percussion.kick.toFixed(2)}`);
+    // speaker under the dish: the picture moves every display frame (bulge, ripples, buzz), not only at simulation ticks
+    { let hits = 0, peak = 0; for (let i = 0; i < 30; i++) { const sp = await X(p, () => window.__slime.exp.speaker()); if (sp) { hits++; peak = Math.max(peak, sp.bulge, ...sp.rings.map(r => r[1])); } await sleep(60); }
+      check("speaker: real-time cone/ripple displacement follows the audio", hits > 10 && peak > 0.05, `${hits}/30 frames, peak ${peak.toFixed(2)}`); }
     // auto
     await loadAudio(p, "crunchy");
     await p.click('#exp .chips button:text-is("Auto")'); await sleep(5000);
@@ -161,11 +165,12 @@ try {
     const { p, ctx, errors } = await page();
     await p.click('#panel .chips button:text-is("2 min")');
     await p.click('[data-act="exp"]:visible'); await sleep(200);
-    const set = (o) => X(p, o => { const e = window.__slime.exp; Object.assign(e.s.sym, o); e.apply(); window.__slime.expPanel.build(); }, o);
+    const set = async (o) => { await X(p, o => { const e = window.__slime.exp; Object.assign(e.s.sym, o); e.apply(); window.__slime.expPanel.build(); }, o); await openAll(p); };
     await set({ enabled: true, method: "guidance", content: "text", text: "SLIME", size: 90, visual: 0.6, trigger: "manual" });
     await p.keyboard.press("g"); await sleep(4000);
     const g1 = await X(p, () => ({ n: window.__slime.exp.glyphs.length, label: window.__slime.exp.glyphs[0]?.mask.label, E: !!window.__slime.currentFrame().fields.E }));
     check("symbols: G grows a user word as a chemical guidance field (simulation field E present)", g1.n === 1 && g1.label === "SLIME" && g1.E, JSON.stringify(g1));
+    check("symbols: the guide is drawn as a visible pale field", (await X(p, () => { const g = window.__slime.exp.ghost; let m = 0; if (g) for (const v of g) m = Math.max(m, v); return m; })) > 10);
     await sleep(20000); await p.screenshot({ path: OUT + "03-symbol-guidance-word.png" });
     await set({ method: "scaffold", content: "procedural", proc: "spiral" }); await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow now (G)")); await sleep(3000);
     const g2 = await X(p, () => window.__slime.exp.glyphs.map(g => g.method + ":" + g.mask.label));
@@ -211,7 +216,7 @@ try {
     const { p, ctx, errors } = await page();
     await p.click('#panel .chips button:text-is("2 min")');
     await p.click('[data-act="exp"]:visible'); await X(p, () => { const e = window.__slime.exp; e.s.audioOn = true; e.s.mod.preset = "pulse"; e.apply(); window.__slime.expPanel.build(); });
-    await p.click('#exp .chips button:text-is("720p")');
+    await openAll(p); await p.click('#exp .chips button:text-is("720p")');
     await p.getByLabel("Burn in sync markers (testing)").check();
     const t0 = Date.now();
     const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click('#exp button:text-is("Render from audio file…")')]);

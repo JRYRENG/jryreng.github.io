@@ -17,6 +17,7 @@ export class ExpPanel {
   private x: Experimental;
   private hooks: PanelHooks;
   private raf = 0;
+  private folds = new Map<string, boolean>();
   open = false;
   constructor(x: Experimental, hooks: PanelHooks) {
     this.x = x; this.hooks = hooks;
@@ -83,59 +84,69 @@ export class ExpPanel {
   build() {
     const x = this.x, s = x.s, b = this.body, sup = support();
     b.replaceChildren();
-    const sec = (title: string, note?: string) => { b.append(h("h3", {}, title)); if (note) b.append(h("p", { class: "note" }, note)); };
+    // folding: top sections and nested "more" folds; which ones are open survives rebuilds
+    let cur: HTMLElement = b, top: HTMLElement = b;
+    const fold = (title: string, def: boolean, parent: HTMLElement, cls: string, note?: string) => {
+      const d = h("details", { class: cls, title: note ?? "" }, h("summary", {}, title)) as HTMLDetailsElement; d.open = this.folds.get(title) ?? def;
+      d.addEventListener("toggle", () => this.folds.set(title, d.open)); parent.append(d); return d;
+    };
+    const sec = (title: string, note?: string, open = true) => { top = cur = fold(title, open, b, "sec", note); };
+    const sub = (title: string) => { cur = fold(title, false, top, "sub"); };
     const change = () => { x.apply(); };
 
     // ---------------- Audio Morphogenesis ----------------
-    sec("Audio morphogenesis", "Music shapes growth through bounded local changes. Off by default; nothing is captured until you choose a source. All analysis stays on this device.");
-    b.append(toggle("Enable audio", s.audioOn, v => { s.audioOn = v; if (!v) x.input.stop(); change(); this.build(); }));
+    sec("Audio morphogenesis", "The dish sits on a speaker: music shakes, pulses and reshapes the colony. Nothing is captured until you choose a source; analysis stays on this device.");
+    cur.append(toggle("Enable audio", s.audioOn, v => { s.audioOn = v; if (!v) x.input.stop(); change(); this.build(); }));
     if (s.audioOn) {
       const srcBtns = h("div", { class: "btns" },
         h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac,.opus"); if (!f) return; try { await x.input.useFile(f, s.volume); } catch (e) { toast((e as Error).message, 5000); } this.build(); } }, "Local file"),
         sup.mic ? h("button", { class: "btn", type: "button", onclick: async () => { try { await x.input.useMic(); } catch (e) { toast((e as Error).message, 5000); } this.build(); } }, "Microphone") : null,
         sup.tab ? h("button", { class: "btn", type: "button", title: "Share a browser tab with its audio, or a screen with system audio where your browser and OS support it", onclick: async () => { try { await x.input.useTab(); } catch (e) { toast((e as Error).message, 7000); } this.build(); } }, "Tab / system audio") : null,
         x.input.kind ? h("button", { class: "btn", type: "button", onclick: async () => { await x.input.stop(); this.build(); } }, "Stop capture") : null);
-      b.append(srcBtns, h("p", { class: "note", "data-status": "" }, x.input.status));
-      if (!sup.tab) b.append(h("p", { class: "note" }, "Tab and system audio capture is not available in this browser; use a local file or the microphone."));
-      b.append(h("p", { class: "note" }, "Tab/system audio depends on your browser and OS (desktop Chrome and Edge share tab audio; system audio varies). It never works for DRM-protected apps, and nothing here connects to streaming services."));
+      cur.append(srcBtns, h("p", { class: "note", "data-status": "", title: "Tab/system audio depends on your browser and OS (desktop Chrome and Edge share tab audio; system audio varies). DRM-protected apps may block it; nothing here connects to streaming services." }, x.input.status));
+      if (!sup.tab) cur.append(h("p", { class: "note" }, "Tab/system audio is not available in this browser: use a file or the microphone."));
       if (x.input.kind === "file" && x.input.el) {
         const el = x.input.el, seek = h("input", { type: "range", min: 0, max: 1000, value: "0", "aria-label": "Seek", oninput: () => { if (el.duration) el.currentTime = (+seek.value / 1000) * el.duration; } }) as HTMLInputElement;
         const upd = () => { if (!seek.isConnected) return el.removeEventListener("timeupdate", upd); if (el.duration) seek.value = String(Math.round((el.currentTime / el.duration) * 1000)); };
         el.addEventListener("timeupdate", upd);
-        b.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => (el.paused ? el.play() : el.pause()) }, "Play / pause"),
+        cur.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => (el.paused ? el.play() : el.pause()) }, "Play / pause"),
           h("button", { class: "btn", type: "button", "aria-pressed": String(el.loop), onclick: (e: Event) => { el.loop = !el.loop; (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(el.loop)); } }, "Loop")),
           h("div", { class: "row" }, h("label", {}, "Position"), h("span"), seek),
           slider("Monitor volume (not analysis)", s.volume, 0, 1, 0.01, v => { s.volume = v; x.input.setVolume(v); change(); }, v => `${Math.round(v * 100)}%`));
       }
-      this.meters = h("canvas", { class: "meters", width: 560, height: 120, "aria-label": "Live audio feature meters" }); b.append(this.meters);
-      b.append(h("div", { class: "row" }, h("label", {}, "Response")),
+      this.meters = h("canvas", { class: "meters", width: 560, height: 120, "aria-label": "Live audio feature meters" }); cur.append(this.meters);
+      cur.append(h("div", { class: "row" }, h("label", {}, "Response")),
         chips(["auto", ...FAMILIES, "custom"] as const, s.mod.preset, v => { s.mod.preset = v as Family | "auto" | "custom"; if (v !== "auto" && v !== "custom") s.mod.routes = presetRoutes(v as Family); change(); this.build(); }, v => (v === "auto" ? "Auto" : v === "custom" ? "Custom" : FAMILY_LABEL[v as Family])),
-        slider("Master intensity", s.mod.master, 0, 1, 0.01, v => { s.mod.master = v; change(); }, pct),
-        slider("Physical influence (simulation)", s.mod.physical, 0, 1, 0.01, v => { s.mod.physical = v; change(); }, pct),
+        slider("Intensity", s.mod.master, 0, 1, 0.01, v => { s.mod.master = v; change(); }, pct),
+        toggle("Fast response (simulation ≥ 4× while on)", s.fast, v => { s.fast = v; change(); }));
+      sub("Fine tuning and modulation matrix");
+      cur.append(slider("Physical influence (simulation)", s.mod.physical, 0, 1, 0.01, v => { s.mod.physical = v; change(); }, pct),
         slider("Visual influence (render only)", s.mod.visual, 0, 1, 0.01, v => { s.mod.visual = v; change(); }, pct),
         slider("Attack", s.mod.attackScale, 0.25, 4, 0.05, v => { s.mod.attackScale = v; change(); }, v => `×${v.toFixed(2)}`),
         slider("Release", s.mod.releaseScale, 0.25, 4, 0.05, v => { s.mod.releaseScale = v; change(); }, v => `×${v.toFixed(2)}`),
-        slider("Return to baseline after silence", s.mod.silenceReturn, 0.3, 10, 0.1, v => { s.mod.silenceReturn = v; change(); }, v => `${v.toFixed(1)} s`),
-        h("p", { class: "note" }, "Tip: audio changes act on simulation ticks. At 2-minute duration or 2–4× speed the organism answers the music much more closely."));
-      b.append(this.matrix());
+        slider("Return to baseline after silence", s.mod.silenceReturn, 0.3, 10, 0.1, v => { s.mod.silenceReturn = v; change(); }, v => `${v.toFixed(1)} s`));
+      cur.append(this.matrix());
     }
 
     // ---------------- Symbolic Growth ----------------
-    sec("Symbolic growth", "Letters, words and shapes become an attractant the agents sense locally: the biomass has to grow into them, then they dissolve back. Artistic, not biological.");
+    sec("Symbolic growth", "Letters, words and shapes become an attractant the agents sense locally: the biomass grows into them, then they dissolve back. Artistic, not biological.");
     const st = s.sym;
-    b.append(toggle("Enable symbols", st.enabled, v => { st.enabled = v; x.resetCueClock(); change(); this.build(); }));
+    cur.append(toggle("Enable symbols", st.enabled, v => { st.enabled = v; x.resetCueClock(); if (v) x.request(null); change(); this.build(); }));
     if (st.enabled) {
-      b.append(h("div", { class: "row" }, h("label", {}, "Method")), chips(["guidance", "scaffold", "emergence"] as Method[], st.method, v => { st.method = v; change(); this.build(); }, v => ({ guidance: "Chemical guidance", scaffold: "Scaffold", emergence: "Pure emergence" })[v]),
-        h("p", { class: "note" }, { guidance: "The whole revealed shape emits a soft attractant.", scaffold: "A short moving segment of the stroke emits: a temporary guide the agents must colonise.", emergence: "Experimental: no guidance at all. The biomass is compared with templates every 2 s and the closest match is reported, or no match." }[st.method]),
+      cur.append(h("div", { class: "row" }, h("label", {}, "Method")), chips(["guidance", "scaffold", "emergence"] as Method[], st.method, v => { st.method = v; change(); this.build(); }, v => ({ guidance: "Chemical guidance", scaffold: "Scaffold", emergence: "Pure emergence" })[v]),
+        h("p", { class: "note" }, { guidance: "The whole shape emits an attractant.", scaffold: "A moving segment of the stroke guides the agents.", emergence: "No guidance: the colony is compared with letters and shapes; the closest match is reported." }[st.method]),
         h("div", { class: "row" }, h("label", {}, "Content")), chips(["random", "text", "procedural", "custom", "collage"] as Content[], st.content, v => { st.content = v; change(); this.build(); }, v => ({ random: "Random letters", text: "Words", procedural: "Procedural", custom: "Custom shape", collage: "Collage" })[v]));
-      if (st.content === "random" || st.method === "emergence") b.append(textRow("Allowed characters", st.allowed, 60, v => { st.allowed = v; change(); }));
-      if (st.content === "text") b.append(textRow("Words (one per symbol)", st.text, 120, v => { st.text = v; change(); }));
-      if (st.content === "procedural" || st.content === "collage") b.append(h("div", { class: "row" }, h("label", {}, "Motif"), h("select", { "aria-label": "Motif", onchange: (e: Event) => { st.proc = (e.target as HTMLSelectElement).value as Proc | "any"; change(); } }, ...["any", ...PROCEDURAL].map(p => h("option", { value: p, selected: st.proc === p }, p)))));
-      if (st.content === "custom") b.append(h("div", { class: "btns" },
+      if (st.content === "random" || st.method === "emergence") cur.append(textRow("Allowed characters", st.allowed, 60, v => { st.allowed = v; change(); }));
+      if (st.content === "text") cur.append(textRow("Words (one per symbol)", st.text, 120, v => { st.text = v; change(); }));
+      if (st.content === "procedural" || st.content === "collage") cur.append(h("div", { class: "row" }, h("label", {}, "Motif"), h("select", { "aria-label": "Motif", onchange: (e: Event) => { st.proc = (e.target as HTMLSelectElement).value as Proc | "any"; change(); } }, ...["any", ...PROCEDURAL].map(p => h("option", { value: p, selected: st.proc === p }, p)))));
+      if (st.content === "custom") cur.append(h("div", { class: "btns" },
         h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".svg,image/svg+xml"); if (!f) return; try { if (f.size > 200_000) throw new Error("SVG is larger than 200 kB"); x.customMask = svgMask(await f.text(), st.size); toast("Shape loaded (geometry only; scripts and links are refused)"); } catch (e) { toast(`Shape refused: ${(e as Error).message}`, 5000); } } }, "Load SVG"),
         h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("image/png,image/jpeg,image/webp"); if (!f) return; try { x.customMask = await imageMask(f, st.size); toast("Image mask loaded"); } catch (e) { toast(`Image refused: ${(e as Error).message}`, 5000); } } }, "Load image mask")),
         h("p", { class: "note" }, x.customMask ? `Loaded: ${x.customMask.label} (${x.customMask.w}×${x.customMask.h} cells)` : "SVG ≤ 200 kB (paths and basic shapes only) or an image ≤ 4 MB."));
-      b.append(slider("Physical influence (attractant)", st.influence, 0, 2, 0.01, v => { st.influence = v; change(); }, v => v.toFixed(2)),
+      cur.append(h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", title: "Grow a symbol now (G)", onclick: () => x.request(null) }, "Grow now (G)"), h("button", { class: "btn", type: "button", onclick: () => x.clearSymbols() }, "Clear symbols")),
+        h("p", { class: "note", "data-symstatus": "" }, ""));
+      sub("More symbol settings");
+      cur.append(slider("Physical influence (attractant)", st.influence, 0, 2, 0.01, v => { st.influence = v; change(); }, v => v.toFixed(2)),
         slider("Visual influence (guidance field shown)", st.visual, 0, 1, 0.01, v => { st.visual = v; change(); }, pct),
         slider("Size", st.size, 30, 160, 1, v => { st.size = v; change(); }, v => `${v} cells`),
         slider("Grow", st.life.grow, 2, 60, 0.5, v => { st.life.grow = v; change(); }, sec1), slider("Hold", st.life.hold, 0, 90, 0.5, v => { st.life.hold = v; change(); }, sec1),
@@ -144,24 +155,23 @@ export class ExpPanel {
         toggle("Regenerate when one dissolves", st.regenerate, v => { st.regenerate = v; change(); }),
         h("div", { class: "row" }, h("label", {}, "Trigger")),
         chips(["manual", "interval", "random", "onset", "beat", "section", "chop", "cues"] as SymTrigger[], st.trigger, v => { st.trigger = v; x.resetCueClock(); change(); this.build(); }, v => ({ manual: "Manual", interval: "Interval", random: "Random", onset: "Onset", beat: "Beat", section: "Section", chop: "Chop", cues: "Cue sheet" })[v]));
-      if (st.trigger === "interval" || st.trigger === "random") b.append(slider(st.trigger === "interval" ? "Every" : "About every", st.interval, 2, 120, 1, v => { st.interval = v; change(); }, sec1));
-      if (["onset", "beat", "section", "chop"].includes(st.trigger) && !s.audioOn) b.append(h("p", { class: "note" }, "This trigger listens to Audio morphogenesis: enable audio above."));
-      if (st.trigger === "cues") b.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: async () => {
+      if (st.trigger === "interval" || st.trigger === "random") cur.append(slider(st.trigger === "interval" ? "Every" : "About every", st.interval, 2, 120, 1, v => { st.interval = v; change(); }, sec1));
+      if (["onset", "beat", "section", "chop"].includes(st.trigger) && !s.audioOn) cur.append(h("p", { class: "note" }, "This trigger listens to Audio morphogenesis: enable audio above."));
+      if (st.trigger === "cues") cur.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: async () => {
         const f = await pickFile(".json,.csv,.txt,application/json,text/csv"); if (!f) return;
         try { if (f.size > 500_000) throw new Error("Cue file is larger than 500 kB"); x.setCues(parseCues(await f.text()), f.name); toast(`${x.cues.length} cues loaded`); this.build(); } catch (e) { toast(`Cue file refused: ${(e as Error).message}`, 5000); }
       } }, "Load cue sheet")), h("p", { class: "note" }, x.cues.length ? `${x.cueName}: ${x.cues.length} cues, timed to the local audio file (or to when symbols were enabled).` : "JSON [{\"t\":12.5,\"text\":\"BLOOM\",\"dur\":20}] or CSV lines t,text,dur. Your own words only; no lyrics are fetched."));
-      b.append(toggle("Audio-reactive strength", st.audioReactive, v => { st.audioReactive = v; change(); }),
-        toggle("Debug overlay (marked, never exported)", st.debug, v => { st.debug = v; change(); }),
-        h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", title: "Grow a symbol now (G)", onclick: () => x.request(null) }, "Grow now (G)"), h("button", { class: "btn", type: "button", onclick: () => x.clearSymbols() }, "Clear symbols")),
-        h("p", { class: "note", "data-symstatus": "" }, ""));
+      cur.append(toggle("Audio-reactive strength", st.audioReactive, v => { st.audioReactive = v; change(); }),
+        toggle("Debug overlay (marked, never exported)", st.debug, v => { st.debug = v; change(); }));
     }
 
     // ---------------- recording / offline ----------------
-    sec("Recording", "● Rec (top right) records the canvas without controls. Audio is added only if you opt in, and only from the source you chose.");
-    b.append(toggle("Include the audio source in ● Rec", s.recordAudio, v => { s.recordAudio = v; change(); }));
+    sec("Recording", "● Rec (top right) records the canvas without controls. Audio is added only if you opt in, and only from the source you chose.", false);
+    cur.append(toggle("Include the audio source in ● Rec", s.recordAudio, v => { s.recordAudio = v; change(); }));
     const ostat = h("p", { class: "progress", "aria-live": "polite" });
     const opt = { res: 1080 as 720 | 1080 | 2160, fps: 30, maxSec: 120, markers: false };
-    b.append(h("p", { class: "note" }, "Offline render: pick a local audio file; it is decoded once, analysed into timestamped features and rendered tick-exact at the chosen frame rate (not in real time), then muxed with the original audio where this browser can encode it."),
+    sub("Offline render from an audio file");
+    cur.append(h("p", { class: "note" }, "Rendered frame by frame in sync with the file (not in real time), then saved with the original audio."),
       h("div", { class: "row" }, h("label", {}, "Resolution"), chips(["720", "1080", "2160"], "1080", v => (opt.res = +v as 720 | 1080 | 2160), v => (v === "2160" ? "4K" : `${v}p`))),
       h("div", { class: "row" }, h("label", {}, "Frame rate"), chips(["24", "30", "60"], "30", v => (opt.fps = +v))),
       slider("Duration cap", opt.maxSec, 5, 600, 5, v => (opt.maxSec = v), v => `${v} s`),
@@ -170,12 +180,12 @@ export class ExpPanel {
         h("button", { class: "btn", type: "button", onclick: () => this.hooks.cancelOffline() }, "Cancel")), ostat);
 
     // ---------------- presets ----------------
-    sec("Presets", "Settings only (no audio). Saved on this device, versioned.");
+    sec("Presets", "Settings only (no audio). Saved on this device, versioned.", false);
     const list = h("div", { class: "chips" });
     const presets = (): Record<string, unknown> => { try { return JSON.parse(localStorage.getItem(PRESETS_KEY) ?? "{}"); } catch { return {}; } };
     for (const name of Object.keys(presets())) list.append(h("button", { type: "button", onclick: () => { Object.assign(x.s, migrate(presets()[name])); change(); this.build(); toast(`Loaded ${name}`); } }, name),
       h("button", { type: "button", "aria-label": `Delete ${name}`, onclick: () => { const p = presets(); delete p[name]; localStorage.setItem(PRESETS_KEY, JSON.stringify(p)); this.build(); } }, "×"));
-    b.append(h("div", { class: "btns" },
+    cur.append(h("div", { class: "btns" },
       h("button", { class: "btn", type: "button", onclick: () => { const n = prompt("Preset name", "My experiment"); if (!n) return; const p = presets(); p[n.slice(0, 40)] = x.s; localStorage.setItem(PRESETS_KEY, JSON.stringify(p)); this.build(); } }, "Save preset"),
       h("button", { class: "btn", type: "button", onclick: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(x.s, null, 1)], { type: "application/json" })); a.download = "slime-experimental-preset.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } }, "Export"),
       h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".json,application/json"); if (!f) return; try { if (f.size > 200_000) throw new Error("too large"); const was = { a: x.s.audioOn, s: x.s.sym.enabled }; Object.assign(x.s, migrate(JSON.parse(await f.text()))); x.s.audioOn = was.a; x.s.sym.enabled = was.s; change(); this.build(); toast("Preset imported"); } catch (e) { toast(`Not a preset: ${(e as Error).message}`); } } }, "Import"),

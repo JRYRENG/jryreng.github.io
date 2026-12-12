@@ -217,12 +217,14 @@ export interface SimMod {
   noise: Float32Array; jag: Float32Array; pull: Float32Array;         // additive rad/tick, probability, steering share
   kick: Float32Array | null;                                          // probability of a sharp heading change; the engine keeps the peak until a tick uses it
   diffusion: number;                                                  // global trail diffusion multiplier
-  field: Float32Array | null; fieldWeight: number;                    // scaffold attractant source (symbols, blooms) and its sensing weight
+  field: Float32Array | null; fieldWeight: number;
+  vib?: number; mode?: [number, number]; thump?: number;              // speaker under the dish: plate vibration 0..1, Chladni mode, outward shove (cells)                    // scaffold attractant source (symbols, blooms) and its sensing weight
 }
-export function toSimMod(o: ModOutput, field: Float32Array | null, fieldWeight: number): SimMod | null {
+export function toSimMod(o: ModOutput, field: Float32Array | null, fieldWeight: number, spk: { vib: number; mode: [number, number]; thump: number } | null = null): SimMod | null {
   const P = o.phys, R = RANGE;
   const mk = (a: Float32Array, f: (v: number) => number) => { const b = new Float32Array(G); for (let i = 0; i < G; i++) b[i] = f(a[i]); return b; };
-  let any = !!field && fieldWeight > 0;
+  const vib = spk ? Math.max(0, Math.min(1, spk.vib)) : 0, thump = spk ? Math.max(0, Math.min(3, spk.thump)) : 0;
+  let any = (!!field && fieldWeight > 0) || vib > 0.01 || thump > 0.05;
   for (const d of PHYS) if (d !== "petal") for (const v of P[d]) if (Math.abs(v) > 1e-4) { any = true; break; }
   if (!any) return null;
   const kickAny = P.kick.some(v => Math.abs(v) > 1e-3);
@@ -233,5 +235,6 @@ export function toSimMod(o: ModOutput, field: Float32Array | null, fieldWeight: 
     kick: kickAny ? mk(P.kick, v => Math.max(0, Math.min(0.9, 0.9 * Math.abs(v)))) : null,
     diffusion: Math.max(0.5, Math.min(1.5, 1 + R.diffusion * (P.diffusion.reduce((s, v) => s + v, 0) / G))),
     field: field && fieldWeight > 0 ? field : null, fieldWeight,
+    vib: vib > 0.01 ? vib : 0, mode: spk?.mode ?? [2, 3], thump: thump > 0.05 ? thump : 0,
   };
 }
