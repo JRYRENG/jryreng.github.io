@@ -173,7 +173,7 @@ export class Experimental {
   private cueLife = 0;
   /** Offline rendering drives cues from the render clock instead of the audio element. */
   offlineCues(t: number) { if (this.s.sym.enabled && this.s.sym.trigger === "cues" && this.cueClock) for (const c of this.cueClock.advance(t)) this.queueCue(c); }
-  resetCueClock() { this.cueClock = this.cues.length ? new CueClock(this.cues) : null; this.symClock = 0; this.nextAuto = 0; }
+  resetCueClock() { this.cueClock = this.cues.length ? new CueClock(this.cues) : null; this.symClock = 0; this.nextAuto = 0; this.lastSpawn = -1e9; }   // the spawn cooldown shares this clock
 
   // ---------------- blooms (petal scaffolds around live junctions) ----------------
   private addBloom(x: number, y: number, now: number, f: FrameData) {
