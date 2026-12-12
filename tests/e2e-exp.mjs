@@ -27,12 +27,12 @@ if (!process.env.BASE) {
 }
 const browser = await chromium.launch({ args: ARGS, proxy: process.env.BASE && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined });
 
-async function page(opts = {}, hash = "#control") {
+async function page(opts = {}, hash = "#control", grown = true) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, permissions: ["microphone"], ...opts });
   const p = await ctx.newPage(), errors = [];
   p.on("console", m => m.type() === "error" && errors.push(m.text())); p.on("pageerror", e => errors.push(String(e)));
   p.on("response", r => r.status() >= 400 && !/ClashDisplay/.test(r.url()) && errors.push(`${r.status()} ${r.url()}`));   // the licensed font is not in git
-  await p.goto(BASE + hash); await p.waitForFunction(() => window.__slime?.currentFrame()?.n > 0, null, { timeout: 30000 });
+  await p.goto(BASE + hash); await p.waitForFunction(g => window.__slime?.currentFrame() && (!g || window.__slime.currentFrame().n > 0), grown, { timeout: 30000 });
   return { p, ctx, errors };
 }
 const X = (p, fn, arg) => p.evaluate(fn, arg);
@@ -189,17 +189,17 @@ try {
     await X(p, () => window.__slime.exp.clearSymbols());
     writeFileSync(TMP + "/cues.json", JSON.stringify([{ t: 1, text: "HI", dur: 12 }, { t: 3, text: "YOU", dur: 12 }]));
     await set({ content: "text", trigger: "cues" });
-    await pick(p, btn("Load cue sheet"), TMP + "/cues.json"); await X(p, () => window.__slime.exp.resetCueClock()); await sleep(5500);
+    await pick(p, btn("Load cue sheet"), TMP + "/cues.json"); await X(p, () => window.__slime.exp.resetCueClock()); await p.waitForFunction(() => window.__slime.exp.glyphs.length >= 2, null, { timeout: 15000 }).catch(() => { }); await sleep(2000);
     const cues = await X(p, () => window.__slime.exp.glyphs.map(g => g.mask.label));
-    check("symbols: timed cue sheet grows its words in order, once each", cues.join() === "HI,YOU", cues.join());
+    check("symbols: timed cue sheet grows its words in order, once each", cues.join() === "HI,YOU", `${cues.join()} · ${await X(p, () => window.__slime.exp.status)}`);
     // emergence
     await set({ method: "emergence", trigger: "manual" }); await X(p, () => window.__slime.exp.clearSymbols()); await sleep(4500);
     const em = await p.textContent("#exp [data-symstatus]");
     check("emergence: reports a similarity score or no match (never claims the slime spells)", /similarity|No match/.test(em) && !(await X(p, () => !!window.__slime.currentFrame().fields.E && window.__slime.exp.glyphs.length)), em);
     // lifetime/regeneration
     await set({ method: "guidance", content: "random", allowed: "AOX", life: { seed: 0.5, grow: 2, hold: 1, dissolve: 1, refractory: 0.5 }, regenerate: true, trigger: "manual" });
-    await p.keyboard.press("g"); await sleep(3000); const id1 = await X(p, () => window.__slime.exp.glyphs[0]?.id); await sleep(5000); const id2 = await X(p, () => window.__slime.exp.glyphs[0]?.id);
-    check("symbols: short lifetime dissolves and regenerates a new symbol", id1 && id2 && id2 !== id1, `${id1} → ${id2}`);
+    await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow now (G)")); await sleep(3000); const id1 = await X(p, () => window.__slime.exp.glyphs[0]?.id); await sleep(5000); const id2 = await X(p, () => window.__slime.exp.glyphs[0]?.id);
+    check("symbols: short lifetime dissolves and regenerates a new symbol", id1 && id2 && id2 !== id1, `${id1} → ${id2} · ${await X(p, () => window.__slime.exp.status)}`);
     await set({ enabled: false }); await sleep(3000);
     check("symbols: disabling frees the scaffold field", !(await X(p, () => window.__slime.exp.glyphs.length)) && !(await sig(p)));
     check("symbols: no console errors", errors.length === 0, errors.join(" | "));
@@ -222,7 +222,7 @@ try {
     metrics.offline = { ms, meta, video: v && `${v.codec_name} ${v.width}x${v.height}`, audio: a?.codec_name ?? null, duration: +pr.format.duration };
     check("offline: WebM 1280×720 with the original audio muxed", v && v.width === 1280 && v.height === 720 && !!a, JSON.stringify(metrics.offline));
     // marker frames vs fixture onsets
-    const raw = execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", "crop=24:24:16:692,scale=1:1", "-f", "rawvideo", "-pix_fmt", "gray", "-"]);
+    const raw = execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", "crop=32:32:12:676,scale=1:1", "-f", "rawvideo", "-pix_fmt", "gray", "-"]);
     const lit = [...raw].map((v, i) => [i, v]).filter(([, v]) => v > 200).map(([i]) => i);
     const ev = JSON.parse(readFileSync(FIX + "events.json", "utf8")), onsets = ev.onsetsSeconds.regular;
     const errs = onsets.map(t => { const k = lit.length ? lit.reduce((b, i) => (Math.abs(i / 30 - t) < Math.abs(b / 30 - t) ? i : b), lit[0]) : -1; return k < 0 ? 99 : Math.abs(k / 30 - t); });
@@ -241,7 +241,7 @@ try {
     check("mobile: control center is a bottom sheet with a close button", b && Math.abs(b.y + b.height - vh) < 4 && b.width > p.viewportSize().width * 0.9 && await p.isVisible('#exp [aria-label="Close experimental features"]'), JSON.stringify(b));
     await p.screenshot({ path: OUT + "06-mobile-sheet.png" });
     await ctx.close();
-    const r = await page({ reducedMotion: "reduce" });
+    const r = await page({ reducedMotion: "reduce" }, "#control", false);
     await X(r.p, () => { const e = window.__slime.exp; e.s.audioOn = true; e.apply(); });
     check("reduced motion: modulation depth halved", await X(r.p, () => window.__slime.exp.mod.settings.reduced === true));
     await r.ctx.close();

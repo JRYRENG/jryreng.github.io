@@ -89,7 +89,7 @@ test("matrix: chopped onsets land in stable, local regions; silence returns to b
   const kicks = r.outs.map(o => o.phys.kick).filter(k => k.some(v => v > 0.2));
   assert.ok(kicks.length > 0);
   for (const k of kicks) assert.ok(k.filter(v => v > 0.05 * Math.max(...k)).length < G / 2, "a chop touches a region, not the whole map");
-  const m = r.m; for (let i = 0; i < 400; i++) m.idle(0.05);
+  const m = r.m; const ret = m.settings.silenceReturn; for (let t = 0; t < ret + 0.1; t += 0.05) m.idle(0.05);   // within the silence-return time, not asymptotically
   assert.equal(toSimMod(m.output(), null, 0), null, "back to baseline after silence");
   assert.deepEqual(Array.from(regionMask(9, 1)), Array.from(regionMask(9, 1)), "seeded masks are stable");
   assert.ok(regionMask(9, 1).some((v, i) => v !== regionMask(10, 1)[i]));

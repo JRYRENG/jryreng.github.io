@@ -161,8 +161,9 @@ export class Modulator {
     const sectionHit = !!f && f.section > 0.82 && (this.last?.section ?? 0.5) <= 0.82 && f.build > 0.15;
     routes.forEach((ro, k) => {
       const env = this.env[k], tg = this.target[k];
-      const att = ro.attack * s.attackScale, rel = Math.max(ro.release * s.releaseScale, silent ? s.silenceReturn : 0);
-      if (ro.mute || !f) { for (let i = 0; i < G; i++) { tg[i] = 0; env[i] = follow(env[i], 0, dt, att, rel); } return; }
+      // in silence every route returns to baseline within the silence-return time (5 time constants, then snapped to 0)
+      const att = ro.attack * s.attackScale, rel = silent ? s.silenceReturn / 5 : ro.release * s.releaseScale;
+      if (ro.mute || !f) { for (let i = 0; i < G; i++) { tg[i] = 0; env[i] = follow(env[i], 0, dt, att, rel); if (Math.abs(env[i]) < 0.01) env[i] = 0; } return; }
       if (ro.trigger === "continuous") {
         const x = ro.src === "manual" ? s.manual : f[ro.src as keyof FeatureFrame] as number;
         const v = curveOf(ro.curve, silent && ro.src !== "manual" ? 0 : x, ro.threshold);
@@ -184,7 +185,7 @@ export class Modulator {
         if (ro.trigger === "manual" && this.manualFire) fire(1, null);
         for (let i = 0; i < G; i++) tg[i] = follow(tg[i], 0, dt, 1e-3, Math.max(0.02, rel * 0.5));
       }
-      for (let i = 0; i < G; i++) env[i] = follow(env[i], tg[i], dt, att, rel);
+      for (let i = 0; i < G; i++) { env[i] = follow(env[i], tg[i], dt, att, rel); if (silent && Math.abs(env[i]) < 0.01) env[i] = 0; }
     });
     this.manualFire = false;
     if (f) this.last = f;

@@ -299,7 +299,7 @@ export class Experimental {
   async shutdown(close = true) {
     if (close) await this.input.close(); else await this.input.stop();
     this.s.audioOn = false; this.s.sym.enabled = false; this.glyphs = []; this.blooms = []; this.queue = []; this.fx = null; this.pendingEvents = [];
-    this.fieldOn = false; this.field = null; this.match = null;
+    this.fieldOn = false; this.field = null; this.match = null; this.out = null; this.mod = new Modulator(this.host.seed(), this.s.mod);   // no stale envelopes on return
     this.host.send("mod", { mod: null, field: null }); this.sentNull = true;
     this.onChange();
   }
