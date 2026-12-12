@@ -94,10 +94,15 @@ try {
     check("control: 10-minute pace ≈ 8 ticks/s, 5-minute ≈ 16 ticks/s", Math.abs(tps10 - 8) < 1.5 && Math.abs(tps5 - 16) < 2.5, `${tps10.toFixed(1)} / ${tps5.toFixed(1)} ticks/s`);
     const n = await p.evaluate(() => window.__slime.currentFrame().n);
     check("control: the spore releases agents and the colony grows", n > 100, `${n} agents`);
+    const tk0 = await tick(p); await p.click('#panel button:text-is("+500 ticks")'); await sleep(8000);
+    check("control: skip ahead fast-forwards the run", (await tick(p)) - tk0 >= 500, `${tk0} → ${await tick(p)}`);
+    await p.click('#panel .chips button:text-is("2×")'); const tps2x = await ticksPerSecond(p, 3000); await p.click('#panel .chips button:text-is("1×")');
+    check("control: 2× speed doubles the pace", Math.abs(tps2x - 16) < 3, `${tps2x.toFixed(1)} ticks/s`);
+    check("control: 2-minute duration and regrow toggle are offered", await p.isVisible('#panel .chips button:text-is("2 min")') && await p.isVisible('#panel .chips button:text-is("On")') && await p.isVisible('#panel button:text-is("New seed now")'));
     const before = await p.evaluate(() => JSON.stringify(window.__slime.S.params));
     await p.locator('.swatches button:has-text("Lavender")').click();
     check("control: palette change is visual only (physics untouched)", before === await p.evaluate(() => JSON.stringify(window.__slime.S.params)));
-    check("control: six view presets, five art presets and eight palettes", (await p.locator('#panel .chips').nth(1).locator("button").count()) === 6 && (await p.locator(".swatches button").count()) === 13);
+    check("control: six view presets, five art presets and eight palettes", (await p.locator('#panel .chips').nth(3).locator("button").count()) === 6 && (await p.locator(".swatches button").count()) === 13);
     await p.locator('.swatches button:has-text("Mint")').click();
     await sleep(20000);
     await p.screenshot({ path: SHOTS + "03-control.png" });
@@ -175,21 +180,33 @@ try {
     await p.click('button:text-is("Start the race")'); await sleep(1000);
     await p.click('[data-act="panel"]'); await sleep(300);
     const terms = await p.evaluate(() => window.__slime.compete.terminals);
-    const t0 = Date.now(); let k = 1, shot = false, slimeTurnTicks = [];
+    // a line that does not grow from the spore network is refused
+    await gridClick(p, terms[0].x, terms[0].y); await gridClick(p, terms[1].x, terms[1].y); await p.keyboard.press("Enter");
+    check("compete: lines must grow from the spore (food-to-food first line refused)", (await p.evaluate(() => window.__slime.compete.human.edges.length)) === 0);
+    const t0 = Date.now(); let shot = false, turns = 0, sawSlime = false, budgetOk = null;
     while (Date.now() - t0 < 300000) {
-      const c = await p.evaluate(() => ({ phase: window.__slime.compete.phase, turn: window.__slime.compete.turn }));
+      const c = await p.evaluate(() => { const c = window.__slime.compete; return { phase: c.phase, turn: c.turn, round: c.round }; });
       if (c.phase !== "race") break;
-      if (c.turn === "human" && k < terms.length) {
-        await gridClick(p, terms[k - 1].x, terms[k - 1].y); await gridClick(p, terms[k].x, terms[k].y); await p.keyboard.press("Enter"); k++;
+      if (c.turn === "human") {
+        // simple player: from the newest point of its network, head for the nearest unclaimed food
+        const st = await p.evaluate(() => { const c = window.__slime.compete, n = c.human.nodes; const from = c.human.edges.length ? c.human.edges.at(-1).b : c.home; return { from: n[from], terms: c.terminals, owner: c.owner, round: c.round }; });
+        const open = st.terms.map((t, i) => ({ ...t, i })).filter(t => st.owner[t.i] === null).sort((a, b) => Math.hypot(a.x - st.from.x, a.y - st.from.y) - Math.hypot(b.x - st.from.x, b.y - st.from.y));
+        if (!open.length) { await sleep(500); continue; }
+        await gridClick(p, st.from.x, st.from.y); await gridClick(p, open[0].x, open[0].y); await p.keyboard.press("Enter");
+        if (budgetOk === null) budgetOk = await p.evaluate(() => { const c = window.__slime.compete; return c.human.edges.length === 1 && (c.turn === "slime" ? true : c.spent <= 100.5); });
         if (!shot) { await p.screenshot({ path: SHOTS + "11-compete-turn.png" }); shot = true; }
-      } else await sleep(800);
+        await sleep(300);
+        if ((await p.evaluate(() => window.__slime.compete.turn)) === "human") await p.click('#panel button:text-is("Pass turn")').catch(() => {});
+        turns++;
+      } else { sawSlime = true; await sleep(800); }
     }
     metrics.competitionSeconds = Math.round((Date.now() - t0) / 1000);
+    check("compete: one line per turn grows from the spore within the line budget", budgetOk === true);
     await p.click('[data-act="panel"]'); await sleep(300);
-    const r = await p.evaluate(() => { const c = window.__slime.compete; return { phase: c.phase, v: c.verdict(), h: c.humanScore, s: c.slimeScore, log: c.log, hd: c.humanDone, sd: c.slimeDone, rounds: c.round }; });
-    check("compete: turns alternate (you, then the slime) and are logged per round", r.log.length >= 2 && /you/.test(r.log[0]) && /slime/.test(r.log[1]), r.log.join(" | "));
-    check("compete: race ends with a verdict; both networks scored with the same formula", r.phase === "results" && !!r.v && (await p.isVisible("table.scores")) && r.h.formula === r.s.formula, `${r.v}; you K ${r.h.K} S ${r.h.S.toFixed(2)}; slime K ${r.s.K} S ${r.s.S.toFixed(2)}`);
-    metrics.competition = { verdict: r.v, rounds: r.rounds, humanCompletedInRound: r.hd, slimeCompletedInRound: r.sd, log: r.log, human: { S: r.h.S, K: r.h.K, L: r.h.L }, slime: { S: r.s.S, K: r.s.K, L: r.s.L } };
+    const r = await p.evaluate(() => { const c = window.__slime.compete; return { phase: c.phase, v: c.verdict(), h: c.humanScore, s: c.slimeScore, log: c.log, you: c.count("you"), slime: c.count("slime"), open: c.count(null), rounds: c.round }; });
+    check("compete: turns alternate and claims are logged", turns >= 1 && sawSlime && r.log.some(l => /claimed/.test(l)), `${turns} turns; ${r.log.join(" | ")}`);
+    check("compete: race ends with a claim verdict; both networks scored with the same formula", r.phase === "results" && /claimed food|tie|quality/.test(r.v ?? "") && (await p.isVisible("table.scores")) && r.h.formula === r.s.formula, `${r.v}; you ${r.you}, slime ${r.slime}, open ${r.open}, rounds ${r.rounds}`);
+    metrics.competition = { verdict: r.v, rounds: r.rounds, claimed: { you: r.you, slime: r.slime, open: r.open }, log: r.log, human: { S: r.h.S, K: r.h.K, L: r.h.L }, slime: { S: r.s.S, K: r.s.K, L: r.s.L } };
     await p.click('button:text-is("Benchmark routes")'); await sleep(400);
     await p.screenshot({ path: SHOTS + "12-compete-results.png" });
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click('button:text-is("Export results JSON")')]);

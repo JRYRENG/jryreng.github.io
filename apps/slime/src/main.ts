@@ -23,7 +23,7 @@ export const S = {
   look: { ...DEFAULT_LOOK, ...(saved ?? {}) } as Look,
   params: { ...CANVAS_PARAMS } as Partial<Params>,
   map: PRESETS["Open dish"]() as MapData,
-  seed: 1, running: true, rate: 60, duration: 10, advOpen: false,
+  seed: 1, running: true, rate: 60, duration: 10, advOpen: false, reseed: true, speed: 1,
   view: { cx: 200, cy: 140, zoom: 1, fit: "cover" } as View,
   heat: "none" as HeatField, heatMax: 12,
   overlays: { graph: false, velocity: false, mask: false, labels: true },
@@ -47,12 +47,18 @@ export function call(type: string, payload: Record<string, unknown> = {}, prog?:
 export const send = (type: string, payload: Record<string, unknown> = {}) => worker.postMessage({ type, ...payload });
 let frame: FrameData | null = null, fresh = false, frameAt = 0, frameDt = 100;
 const frameWaiters: ((f: FrameData) => void)[] = [];
+let reseededAt = 0;
+/** Fast-forwards the simulation headlessly (same physics, just not drawn), then carries on at the chosen speed. */
+async function skip(n: number, b: HTMLButtonElement) { b.disabled = true; try { await call("fast", { ticks: n }); dirty = true; } finally { b.disabled = false; } }
+function regrow() { loadMap(S.map, freshSeed()); if (S.mode === "control") setRunning(true); toast(`Regrowing from the spores · seed ${S.seed}`); }
 worker.onmessage = ev => {
   const m = ev.data;
   if (m.type === "frame") {
     const now = performance.now();
     if (frame && m.tick > frame.tick) frameDt += (Math.min(1000, Math.max(8, now - frameAt)) - frameDt) * 0.3;   // typical gap between new ticks, for interpolation
     frame = m; fresh = true; frameAt = now;
+    // Living Canvas loop: when one story has played out, regrow from the same spores with a new seed (toggle in Control)
+    if (S.reseed && S.mode === "control" && S.running && m.tick >= STORY_TICKS && now - reseededAt > 3000) { reseededAt = now; regrow(); }
     if (!S.series.length || m.tick - S.series[S.series.length - 1].tick >= 20 || m.tick < S.series[S.series.length - 1].tick) {
       if (S.series.length && m.tick < S.series[S.series.length - 1].tick) S.series = [];
       S.series.push({ tick: m.tick, agents: m.stats.agents, coverage: m.stats.coverage, trail: m.stats.trailTotal, netSpeed: m.stats.netSpeed, foodLeft: m.stats.foodLeft });
@@ -74,7 +80,7 @@ export function loadMap(m: MapData, seed = S.seed, fit = true) {
 }
 /** Living Canvas runs get a new seed each time, so the same spores grow a different network; the seed is shown so a run can be repeated (Advanced). Competition keeps its fixed seed. */
 const freshSeed = () => 1 + Math.floor(Math.random() * 999998);
-export const storyRate = () => STORY_TICKS / (S.duration * 60);
+export const storyRate = () => (STORY_TICKS / (S.duration * 60)) * S.speed;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function setRunning(r: boolean) {
   S.running = r; send("run", { running: r, rate: S.rate });
@@ -310,9 +316,12 @@ function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 function controlPanel() {
   const L = S.look;
   panel.append(...section("Growth", "How long one full story takes: the spore explores, branches, links food, then prunes and reshapes its network. It keeps living after that."),
-    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => `${v} min`)),
+    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["2", "5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); buildPanel(); }, v => `${v} min`)),
     h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-act": "toggle" }, S.running ? "Pause" : frame?.tick ? "Resume" : "Start growing"),
-      h("button", { class: "btn", type: "button", "data-act": "reset" }, "Restart from spores")));
+      h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now")),
+    h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
+    h("div", { class: "row" }, h("label", {}, "Skip ahead"), h("div", { class: "btns" }, ...[100, 500, 2000].map(n => h("button", { class: "btn", type: "button", onclick: (ev: Event) => skip(n, ev.currentTarget as HTMLButtonElement) }, `+${n} ticks`)))),
+    h("div", { class: "row" }, h("label", {}, `Regrow every ${S.duration} min`), chips(["on", "off"], S.reseed ? "on" : "off", v => { S.reseed = v === "on"; }, v => (v === "on" ? "On" : "Off"))));
   if (!S.map.colonies.length) panel.append(h("p", { class: "note" }, "There is no spore on this map. Go to Build and place one."));
   panel.append(...section("View", "Which layers are drawn. Visual only."),
     chips(Object.keys(VIEW_PRESETS), "Organism", v => { setLook(VIEW_PRESETS[v]); buildPanel(); }));
@@ -374,8 +383,7 @@ function physicsChem() {
     slider("Chemical decay λ", -Math.log(p.persistence), 0.001, 0.2, 0.001, v => setParams({ persistence: Math.exp(-v) }), v => `${v.toFixed(3)} /tick`),
     slider("Deposition", p.deposit, 0, 5, 0.05, v => setParams({ deposit: v }), v => `${v} /agent/tick`),
     slider("Food attractant strength", p.foodWeight, 0, 10, 0.05, v => setParams({ foodWeight: v }), v => `×${v}`),
-    h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { resetModel(); buildPanel(); } }, "Default physics"),
-      h("button", { class: "btn", type: "button", onclick: () => { loadMap(S.map, S.seed + 1); toast(`New colony, seed ${S.seed}`); } }, "Regrow from a new seed")));
+    h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { resetModel(); buildPanel(); } }, "Default physics")));
 }
 function resetModel() { S.params = { ...CANVAS_PARAMS }; send("params", { params: { ...DEFAULT_PARAMS, ...CANVAS_PARAMS } }); }
 

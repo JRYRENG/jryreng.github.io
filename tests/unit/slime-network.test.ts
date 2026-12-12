@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Engine, CELL, DEFAULT_PARAMS } from "../../apps/slime/src/sim/engine.ts";
-import { costRaster, reference, score, compare, damageTrials, extract, thin, type Net, type Pt } from "../../apps/slime/src/graph/network.ts";
+import { costRaster, reference, score, compare, damageTrials, extract, thin, homeTerminals, type Net, type Pt } from "../../apps/slime/src/graph/network.ts";
 
 const W = 60, H = 40;
 const open = () => new Uint8Array(W * H);
@@ -94,4 +94,11 @@ test("resolution: same geometry at 2x grid gives the same E and K", () => {
   const T2 = T.map(p => ({ x: p.x * 2, y: p.y * 2 })), c2 = costRaster(new Uint8Array(W * H * 4), true), r2 = reference(T2, c2, W * 2, H * 2);
   const s2 = score(net(T2, [[0, 1]], [0, 1]), T2, c2, W * 2, H * 2, r2);
   assert.ok(Math.abs(s1.E - s2.E) < 1 && s1.K === s2.K && Math.abs(s1.C - s2.C) < 1);
+});
+
+test("homeTerminals: only food joined to the spore's component counts", () => {
+  const net = { nodes: [{ x: 0, y: 0 }, { x: 10, y: 0, terminal: 0 }, { x: 20, y: 0, terminal: 1 }, { x: 50, y: 0, terminal: 2 }, { x: 60, y: 0, terminal: 3 }],
+    edges: [{ a: 0, b: 1, pts: [] }, { a: 1, b: 2, pts: [] }, { a: 3, b: 4, pts: [] }] };
+  assert.deepEqual(homeTerminals(net, { x: 1, y: 0 }, 3).sort(), [0, 1]);
+  assert.deepEqual(homeTerminals(net, { x: 200, y: 0 }, 3), []);
 });

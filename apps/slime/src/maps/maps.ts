@@ -202,3 +202,13 @@ export async function mapFromHash(h: string) {
   const b = atob(h.replace(/-/g, "+").replace(/_/g, "/")), z = Uint8Array.from(b, c => c.charCodeAt(0));
   return mapFromJSON(new TextDecoder().decode(await pipe(z, new DecompressionStream("gzip"))));
 }
+
+/** The competition's single compact spore: the map's first colony, radius at most 15, centred on the nearest open cell
+ *  (maps like Maze seed the whole world, which would leave nothing to race for). Both players grow from it. */
+export function raceSpore(m: MapData) {
+  const c = m.colonies[0], r = Math.min(c.r, 15), x0 = Math.round(c.x), y0 = Math.round(c.y);
+  const open = (x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.env[y * m.w + x] !== CELL.WALL && m.env[y * m.w + x] !== CELL.WATER;
+  for (let d = 0; d < Math.max(m.w, m.h); d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === d && open(x0 + dx, y0 + dy)) return { x: x0 + dx + 0.5, y: y0 + dy + 0.5, r, n: Math.min(c.n, 5000) };
+  return { ...c, r };
+}

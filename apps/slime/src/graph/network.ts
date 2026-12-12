@@ -364,3 +364,11 @@ export function netStats(net: Net) {
   const deg = new Array(net.nodes.length).fill(0); for (const e of net.edges) { deg[e.a]++; deg[e.b]++; }
   return { segments: net.edges.length, junctions: deg.filter(d => d >= 3).length, endpoints: deg.filter((d, i) => d === 1 && net.nodes[i].terminal === undefined).length };
 }
+
+/** Food (terminal) indices joined to the spore: everything in a network component that has a node within `radius` of `from`. */
+export function homeTerminals(net: Net, from: Pt, radius: number): number[] {
+  const adj = net.nodes.map(() => [] as number[]); for (const e of net.edges) { adj[e.a].push(e.b); adj[e.b].push(e.a); }
+  const st = net.nodes.flatMap((n, i) => (Math.hypot(n.x - from.x, n.y - from.y) <= radius ? [i] : [])), seen = new Set(st), out: number[] = [];
+  while (st.length) { const u = st.pop()!; const t = net.nodes[u].terminal; if (t !== undefined) out.push(t); for (const v of adj[u]) if (!seen.has(v)) { seen.add(v); st.push(v); } }
+  return out;
+}
