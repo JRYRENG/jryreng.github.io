@@ -2,11 +2,29 @@
 
 **Live:** https://jryreng.github.io/apps/slime/
 
-This is a browser-based engineering art installation built around a *Physarum*-style agent simulation. It has three modes:
+This is a browser-based engineering art installation built around a *Physarum*-style agent simulation. It has two parts:
 
-- **Living Canvas** is fullscreen generative art. Layers, palettes, view presets and art presets are all adjustable, and you can export PNGs up to 4K, record video or make a timelapse.
-- **Lab** lets you edit maps (walls, food, colonies, water) and import images or GeoJSON. It also offers casual and scientific parameters, heatmaps, a time-series chart, CSV/JSON export, checkpoints and URL map sharing.
-- **Compete** pits your hand-drawn network against the slime on the same map, using the same scoring rules. Results are averaged over replicate seeds, followed by a damage/recovery challenge.
+**Living Canvas** is slow, fullscreen generative art.
+- **Build:** start from an empty dish and place a spore, food, walls and water. Nothing grows while you build. An **Advanced** section holds:
+  - map files, sharing and imports;
+  - more terrain tools;
+  - scientific parameters, heatmaps and the time-series chart with CSV/JSON export;
+  - checkpoints.
+- **Control:** press Start and watch the spore explore, branch, link food, then prune and reshape its network.
+  - One "story" is about 4,800 ticks. The duration picker spreads it over 5, 10 or 20 minutes (16, 8 or 4 ticks per second).
+  - Particles are interpolated between ticks, so the motion stays smooth at the display rate.
+  - The background is flat and still by default. The drifting chemical-cloud layers and grain are opt-in under Advanced.
+  - **● Rec** (top right) records the canvas for up to 25 minutes.
+  - You can also save PNGs up to 4K and make a timelapse.
+
+**Competition** is a turn-based race on the same map.
+- **Set up:** choose a map (a preset, or the world you built).
+- **Race:**
+  1. The slime's turn: it grows, sped up, until it makes a new connection, for at most 800 ticks.
+  2. Your turn: you get 45 s to connect as many new pairs as the slime just did. In the first round you connect one pair.
+- The slime grows in parallel, so one of its turns can link several food sources at once. The allowance keeps the race even.
+- Whoever connects every food source first wins. If both finish in the same round, the better network wins.
+- Both networks are scored with the same formula. A damage/recovery challenge follows.
 
 ## Model
 
@@ -56,7 +74,9 @@ The second command runs the Playwright end-to-end suite. It writes `docs/slime/s
 
 - The simulation runs on the CPU in a worker only. There is no GPU compute backend, so it handles about 6–30k agents.
 - Testing used Chromium with SwiftShader (software GL) and an emulated iPhone 13. It has not been tested in WebKit/Safari, Firefox or on physical devices.
-- The slime often fails to connect every food source on complex maps within the tick cap, especially the maze. Graph extraction is also weak along tight maze corners. The slime is not guaranteed to win.
+- The slime often fails to connect every food source on complex maps within the round limit, especially the maze. Graph extraction is also weak along tight maze corners. The slime is not guaranteed to win.
 - The Tokyo map uses rounded city coordinates and a hand-drawn bay outline. It is not a surveyed map.
 - There is no cloud sharing or leaderboard. Sharing works only by URL hash, up to 8000 characters.
+- Smoothness: particles are interpolated, but the biomass field still updates once per tick (it changes slowly, so steps are hard to see). A real GPU is needed for 60 fps; under software GL the test machine drew about 7 fps.
+- Long recordings are held in memory (about 1 MB/s), so the 25-minute cap keeps them near 1.5 GB.
 - The colony is rendered as glowing tubes. A thinner vein-centreline look is a possible future rework.

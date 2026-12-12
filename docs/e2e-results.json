@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-12T03:13:38.931Z",
+  "date": "2026-12-12T04:48:36.355Z",
   "renderer": "headless Chromium + SwiftShader (software GL)",
   "perf": {
     "low": {
       "particles": 2500,
-      "msPerFrame": 24.5
+      "msPerFrame": 20.7
     },
     "medium": {
       "particles": 6084,
-      "msPerFrame": 25.2
+      "msPerFrame": 23.7
     },
     "high": {
       "particles": 12100,
-      "msPerFrame": 27.5
+      "msPerFrame": 24.7
     }
   },
   "results": [
@@ -39,7 +39,7 @@
     {
       "name": "origin: mouse force field active while the pointer moves",
       "ok": true,
-      "detail": "uMouseOn=0.88"
+      "detail": "uMouseOn=0.85"
     },
     {
       "name": "origin: hovering the focal point gathers the sphere",
@@ -169,7 +169,7 @@
     {
       "name": "reduced motion: expansion is shortened",
       "ok": true,
-      "detail": "805 ms"
+      "detail": "742 ms"
     },
     {
       "name": "keyboard: index -> project works",
@@ -184,7 +184,7 @@
     {
       "name": "quality levels rebuild the particle system",
       "ok": true,
-      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":24.5},\"medium\":{\"particles\":6084,\"msPerFrame\":25.2},\"high\":{\"particles\":12100,\"msPerFrame\":27.5}}"
+      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":20.7},\"medium\":{\"particles\":6084,\"msPerFrame\":23.7},\"high\":{\"particles\":12100,\"msPerFrame\":24.7}}"
     },
     {
       "name": "GPU context loss: rendering recovers",

@@ -133,7 +133,7 @@ export class GLRenderer {
   gl: WebGL2RenderingContext; canvas: HTMLCanvasElement;
   private progs; private quad: WebGLBuffer; private pbuf: WebGLBuffer;
   private tex: Record<string, WebGLTexture> = {}; private grid = [0, 0];
-  private history: Float32Array[] = []; private hdr: boolean;
+  private history: Float32Array[] = []; private hdr: boolean; private lerpBufs: Float32Array[] = [];
   private targets = new Map<string, Target>();
   frame: FrameData | null = null; seed = 0;
 
@@ -181,7 +181,7 @@ export class GLRenderer {
     }
     if (fresh) this.history = [];
     this.history.unshift(f.agents);
-    this.history.length = Math.min(this.history.length, Math.max(1, historyLen));
+    this.history.length = Math.min(this.history.length, Math.max(1, historyLen) + 1);   // one extra snapshot to interpolate from
     this.frame = f;
   }
 
@@ -210,7 +210,22 @@ export class GLRenderer {
   private drawQuad() { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
   /** Renders to the canvas (out = null) or to an offscreen RGBA8 target of size W×H for export. */
-  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number } = {}) {
+  /** Agent positions part-way (t) from snapshot k+1 to snapshot k, so slow simulations still move smoothly at the display rate. */
+  private between(k: number, t: number) {
+    const a = this.history[k], b = this.history[k + 1];
+    if (t >= 1 || !b) return a;
+    let o = this.lerpBufs[k]; if (!o || o.length < a.length) o = this.lerpBufs[k] = new Float32Array(a.length * 1.5);
+    const n = Math.min(a.length, b.length);
+    for (let i = 0; i < n; i += 2) {
+      const dx = a[i] - b[i], dy = a[i + 1] - b[i + 1];
+      if (dx * dx + dy * dy > 16) { o[i] = a[i]; o[i + 1] = a[i + 1]; continue; }   // a different agent took this slot: no streak
+      o[i] = b[i] + dx * t; o[i + 1] = b[i + 1] + dy * t;
+    }
+    o.set(a.subarray(n), n);
+    return o.subarray(0, a.length);
+  }
+
+  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number } = {}) {
     const gl = this.gl, f = this.frame; if (!f || gl.isContextLost()) return;
     const [gw, gh] = this.grid, { scale, ox, oy } = GLRenderer.transform(gw, gh, W, H, view);
     const col = layerColors(look), L = (h: string) => hexToLinear(h);
@@ -250,10 +265,11 @@ export class GLRenderer {
       gl.uniform2f(Q.u("uOffset"), ox, oy); gl.uniform2f(Q.u("uRes"), W, H); gl.uniform1f(Q.u("uScale"), scale);
       gl.uniform1f(Q.u("uSize"), Math.max(1, look.particleSize * scale * 0.55)); gl.uniform3fv(Q.u("uColor"), L(col.particle));
       gl.bindBuffer(gl.ARRAY_BUFFER, this.pbuf); gl.enableVertexAttribArray(0);
-      for (let k = this.history.length - 1; k >= 0; k--) {
-        const a = this.history[k]; if (!a.length) continue;
+      const len = Math.max(1, Math.min(this.history.length, look.particleHistory));
+      for (let k = len - 1; k >= 0; k--) {
+        const a = this.between(k, opts.lerp ?? 1); if (!a.length) continue;
         gl.bufferData(gl.ARRAY_BUFFER, a, gl.STREAM_DRAW); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-        gl.uniform1f(Q.u("uAlpha"), look.particleOpacity * (1 - k / this.history.length) ** 1.6 * 0.6);
+        gl.uniform1f(Q.u("uAlpha"), look.particleOpacity * (1 - k / len) ** 1.6 * 0.6);
         gl.drawArrays(gl.POINTS, 0, a.length / 2);
       }
       gl.disable(gl.BLEND);

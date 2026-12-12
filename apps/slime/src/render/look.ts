@@ -32,15 +32,16 @@ export interface Look {
 export const DEFAULT_LOOK: Look = {
   palette: "Mint", chemColor: null, foodChemColor: null, biomassColor: null, veinColor: null, particleColor: null, coreColor: null,
   background: ROLE.background,
-  chemOn: true, chemOpacity: 0.55, foodChemOn: true, foodChemOpacity: 0.25,
+  chemOn: false, chemOpacity: 0.55, foodChemOn: false, foodChemOpacity: 0.25,   // clouds off: the slime grows over a flat, still background
   biomassOn: true, biomassOpacity: 0.8, veinsOn: true, veinContrast: 1.6, trailThickness: 1,
   particlesOn: true, particleSize: 1.2, particleOpacity: 0.5, particleHistory: 6,
-  edgeSoftness: 1.5, bloom: 0.35, grain: 0.04, vignette: 0.35, exposure: 1,
+  edgeSoftness: 1.5, bloom: 0.35, grain: 0, vignette: 0.35, exposure: 1,
   mapOn: true, markersOn: true,
 };
 
-/** Visualization presets: which layers are shown. Combined is the Living Canvas default. */
+/** Visualization presets: which layers are shown. Organism (no chemical clouds) is the Living Canvas default. */
 export const VIEW_PRESETS: Record<string, Partial<Look>> = {
+  Organism: { chemOn: false, foodChemOn: false, biomassOn: true, veinsOn: true, particlesOn: true },
   Combined: { chemOn: true, foodChemOn: true, biomassOn: true, veinsOn: true, particlesOn: true },
   "Chemical only": { chemOn: true, foodChemOn: true, biomassOn: false, veinsOn: false, particlesOn: false },
   "Biomass only": { chemOn: false, foodChemOn: false, biomassOn: true, veinsOn: false, particlesOn: false },
@@ -50,11 +51,11 @@ export const VIEW_PRESETS: Record<string, Partial<Look>> = {
 
 /** Art presets from ART.md: aesthetic starting points (visual + a few named physics suggestions kept separate). */
 export const ART_PRESETS: Record<string, Partial<Look>> = {
-  "Botanical Ink": { palette: "Mint", chemOpacity: 0.6, biomassOpacity: 0.75, veinContrast: 2.2, particleOpacity: 0.25, bloom: 0.2, edgeSoftness: 1.8, grain: 0.05 },
+  "Botanical Ink": { palette: "Mint", chemOpacity: 0.6, biomassOpacity: 0.75, veinContrast: 2.2, particleOpacity: 0.25, bloom: 0.2, edgeSoftness: 1.8, },
   "Soft Nebula": { palette: "Lavender", chemOpacity: 0.85, foodChemOpacity: 0.4, biomassOpacity: 0.55, veinContrast: 1.2, particleOpacity: 0.45, bloom: 0.6, edgeSoftness: 3 },
   "Petri Gold": { palette: "Biological Yellow", chemOpacity: 0.45, biomassOpacity: 0.9, veinContrast: 2, particleOpacity: 0.35, bloom: 0.3, edgeSoftness: 1.2, background: "#0B0904" },
   "Midnight Rose": { palette: "Rose", chemOpacity: 0.6, biomassOpacity: 0.7, veinContrast: 1.8, particleOpacity: 0.55, bloom: 0.45, edgeSoftness: 2, background: "#07040A" },
-  "Monochrome Lace": { palette: "Monochrome", chemOpacity: 0.3, biomassOpacity: 0.6, veinContrast: 2.8, particleOpacity: 0.7, particleSize: 0.9, bloom: 0.15, edgeSoftness: 0.8, grain: 0.06 },
+  "Monochrome Lace": { palette: "Monochrome", chemOpacity: 0.3, biomassOpacity: 0.6, veinContrast: 2.8, particleOpacity: 0.7, particleSize: 0.9, bloom: 0.15, edgeSoftness: 0.8, },
 };
 
 export function hexToLinear(hex: string): [number, number, number] {

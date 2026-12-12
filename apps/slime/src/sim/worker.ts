@@ -5,7 +5,7 @@ import { costRaster, extract, reference, score, type Pt, type Weights, type Dama
 import type { MapData } from "../maps/maps.ts";
 
 let e: Engine | null = null, running = false, rate = 60, carry = 0, last = 0, acked = true, wantVel = false, envVersion = 0, sentEnv = -1;
-let terminals: Pt[] = [];
+let terminals: Pt[] = [], sentTick = -1, poked = true;
 const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
 
 function load(map: MapData, seed: number, params: Partial<Params>) {
@@ -18,8 +18,8 @@ function load(map: MapData, seed: number, params: Partial<Params>) {
 }
 
 function frame() {
-  if (!e || !acked) return;
-  acked = false;
+  if (!e || !acked || (e.tick === sentTick && !poked)) return;   // nothing new: slow runs send one frame per tick, not per loop
+  acked = false; sentTick = e.tick; poked = false;
   const n = e.n, agents = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { agents[2 * i] = e.ax[i]; agents[2 * i + 1] = e.ay[i]; }
   const f = { C: e.C.slice(), A: e.A.slice(), R: e.R.slice(), occ: e.occ.slice(), vein: e.vein.slice() } as Record<string, Float32Array>;
@@ -52,6 +52,7 @@ function evaluate(opts: { weights?: Weights; trials?: DamageTrial[]; budget?: nu
 
 self.onmessage = (ev: MessageEvent) => {
   const m = ev.data, id = m.id;
+  if (m.type !== "ack") poked = true;
   try {
     switch (m.type) {
       case "load": load(m.map, m.seed, m.params); break;

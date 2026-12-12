@@ -106,7 +106,7 @@ export function syntheticCity(seed = 11): MapData {
   return m;
 }
 
-export const PRESETS: Record<string, () => MapData> = { "Open dish": openMap, "Procedural terrain": () => terrainMap(7), Maze: () => mazeMap(3), "Tokyo-inspired (schematic)": tokyoMap, "Sample city (synthetic)": () => syntheticCity(11) };
+export const PRESETS: Record<string, () => MapData> = { "Empty dish": () => ({ ...blank("Empty dish"), note: "Nothing here yet. Place a spore and some food." }), "Open dish": openMap, "Procedural terrain": () => terrainMap(7), Maze: () => mazeMap(3), "Tokyo-inspired (schematic)": tokyoMap, "Sample city (synthetic)": () => syntheticCity(11) };
 
 export function inPoly(x: number, y: number, poly: number[][]) {
   let inside = false;

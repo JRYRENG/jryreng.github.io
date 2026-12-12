@@ -27,7 +27,7 @@ export function recorderType() {
 export function record(stream: MediaStream, maxSeconds: number, maxBytes: number, onTick: (s: number, bytes: number) => void) {
   const type = recorderType();
   if (!type) throw new Error("Video recording is not supported in this browser");
-  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 16_000_000 }), chunks: Blob[] = [];
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 }), chunks: Blob[] = [];
   let bytes = 0, cancelled = false; const t0 = performance.now();
   const timer = setInterval(() => { const s = (performance.now() - t0) / 1000; onTick(s, bytes); if (s >= maxSeconds && rec.state === "recording") rec.stop(); }, 250);
   rec.ondataavailable = e => { if (e.data.size) { chunks.push(e.data); bytes += e.data.size; if (bytes > maxBytes && rec.state === "recording") rec.stop(); } };

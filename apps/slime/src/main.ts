@@ -11,19 +11,24 @@ import type { Net } from "./graph/network.ts";
 export const VIDEO_URL = "";   // shown on the landing page only once a real video link is supplied
 
 // ---------------- state ----------------
-type Mode = "landing" | "canvas" | "lab" | "compete";
-const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look") ?? "null"); } catch { return null; } })();
+type Mode = "landing" | "build" | "control" | "compete";
+/** One "story" (spore → exploration → pruned, reshaping network) is about this many ticks; the duration picker spreads it over 5, 10 or 20 minutes. */
+export const STORY_TICKS = 4800;
+/** Living Canvas releases spores slowly so the colony explores outward instead of blooming at once. */
+export const CANVAS_PARAMS: Partial<Params> = { emitRate: 25 };
+const SPORE = { r: 15, n: 5000 };
+const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-2") ?? "null"); } catch { return null; } })();
 export const S = {
   mode: "landing" as Mode,
   look: { ...DEFAULT_LOOK, ...(saved ?? {}) } as Look,
-  params: {} as Partial<Params>,
+  params: { ...CANVAS_PARAMS } as Partial<Params>,
   map: PRESETS["Open dish"]() as MapData,
-  seed: 1, running: true, rate: 60,
+  seed: 1, running: true, rate: 60, duration: 10, advOpen: false,
   view: { cx: 200, cy: 140, zoom: 1, fit: "cover" } as View,
   heat: "none" as HeatField, heatMax: 12,
   overlays: { graph: false, velocity: false, mask: false, labels: true },
   controls: "casual" as "casual" | "scientific",
-  tool: "food" as string, brush: 6, strength: 1,
+  tool: "colony" as string, brush: 6, strength: 1,
   exportRes: "1080p" as keyof typeof RESOLUTIONS, exportAspect: "16:9" as keyof typeof ASPECTS, exportFit: "cover" as "cover" | "contain",
   graph: null as Net | null, mask: null as Uint8Array | null,
   series: [] as { tick: number; agents: number; coverage: number; trail: number; netSpeed: number; foodLeft: number }[],
@@ -40,12 +45,14 @@ export function call(type: string, payload: Record<string, unknown> = {}, prog?:
   return new Promise((res, rej) => { pending.set(id, { res, rej, prog }); worker.postMessage({ type, id, ...payload }); });
 }
 export const send = (type: string, payload: Record<string, unknown> = {}) => worker.postMessage({ type, ...payload });
-let frame: FrameData | null = null, fresh = false;
+let frame: FrameData | null = null, fresh = false, frameAt = 0, frameDt = 100;
 const frameWaiters: ((f: FrameData) => void)[] = [];
 worker.onmessage = ev => {
   const m = ev.data;
   if (m.type === "frame") {
-    frame = m; fresh = true;
+    const now = performance.now();
+    if (frame && m.tick > frame.tick) frameDt += (Math.min(1000, Math.max(8, now - frameAt)) - frameDt) * 0.3;   // typical gap between new ticks, for interpolation
+    frame = m; fresh = true; frameAt = now;
     if (!S.series.length || m.tick - S.series[S.series.length - 1].tick >= 20 || m.tick < S.series[S.series.length - 1].tick) {
       if (S.series.length && m.tick < S.series[S.series.length - 1].tick) S.series = [];
       S.series.push({ tick: m.tick, agents: m.stats.agents, coverage: m.stats.coverage, trail: m.stats.trailTotal, netSpeed: m.stats.netSpeed, foodLeft: m.stats.foodLeft });
@@ -59,15 +66,20 @@ worker.onerror = e => toast(`Simulation error: ${e.message}`, 6000);
 export const nextFrame = () => new Promise<FrameData>(r => frameWaiters.push(r));
 export const currentFrame = () => frame;
 
-export function loadMap(m: MapData, seed = S.seed) {
+export function loadMap(m: MapData, seed = S.seed, fit = true) {
   S.map = m; S.seed = seed; S.series = []; S.graph = null; S.mask = null;
   send("load", { map: { ...m, env: m.env.slice() }, seed, params: S.params });
   send("run", { running: S.running, rate: S.rate });
-  fitView();
+  if (fit) fitView(); else dirty = true;
 }
+export const storyRate = () => STORY_TICKS / (S.duration * 60);
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function setRunning(r: boolean) {
   S.running = r; send("run", { running: r, rate: S.rate });
-  const b = document.querySelector<HTMLButtonElement>('[data-act="toggle"]')!; b.textContent = r ? "❚❚" : "▶"; b.setAttribute("aria-label", r ? "Pause (Space)" : "Play (Space)");
+  document.querySelectorAll<HTMLButtonElement>('[data-act="toggle"]').forEach(b => {
+    if (b.classList.contains("btn")) b.textContent = r ? "Pause" : frame?.tick ? "Resume" : "Start growing";
+    else { b.textContent = r ? "❚❚" : "▶"; b.setAttribute("aria-label", r ? "Pause (Space)" : "Play (Space)"); }
+  });
 }
 export function setParams(p: Partial<Params>) { Object.assign(S.params, p); send("params", { params: p }); }
 
@@ -96,14 +108,15 @@ function loop() {
   const canvasEl = document.getElementById("art") as HTMLCanvasElement;
   if (canvasEl !== art && !(R instanceof CanvasRenderer)) { R = new CanvasRenderer(canvasEl); if (frame) R.setFrame(frame); }
   if (fresh && frame) { R.setFrame(frame, S.look.particleHistory); fresh = false; dirty = true; send("ack", { wantVel: S.overlays.velocity }); }
-  if (!dirty) return;
+  const lerp = Math.min(1, (performance.now() - frameAt) / frameDt);
+  if (!dirty && !(S.running && lerp < 1)) return;   // keep drawing between ticks so motion stays smooth at the display rate
   dirty = false;
-  R.render(S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined });
+  R.render(S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp });
   drawOverlay();
   fpsN++;
   const now = performance.now();
   if (now - fpsT > 1000) { fps = (fpsN * 1000) / (now - fpsT); fpsN = 0; fpsT = now; }
-  if (frame) document.getElementById("readout")!.textContent = `t ${frame.tick} · ${frame.n} agents · ${fps.toFixed(0)} fps`;
+  if (frame) document.getElementById("readout")!.textContent = S.mode === "build" ? (frame.tick ? `paused at ${clock(frame.tick / S.rate)} for building` : "building · not started") : `${clock(frame.tick / S.rate)} / ${clock(S.duration * 60)} · ${frame.n} agents · ${fps.toFixed(0)} fps`;
 }
 
 export function toScreen(gx: number, gy: number) {
@@ -137,18 +150,23 @@ function drawOverlay() {
     }
   }
   if (S.mode === "compete") compete.draw(octx, toScreen, dpr, drawNet);
-  if (S.mode === "lab" && S.overlays.labels) {
+  if (S.mode === "build" || (S.mode === "control" && f.tick === 0)) {   // spores that have not grown yet
+    octx.strokeStyle = "rgba(188,227,205,0.8)"; octx.fillStyle = "rgba(188,227,205,0.12)"; octx.lineWidth = 1.5 * dpr; octx.setLineDash([3 * dpr, 3 * dpr]);
+    for (const c of S.map.colonies) { const [x, y, s] = toScreen(c.x, c.y); octx.beginPath(); octx.arc(x, y, Math.min(c.r, 40) * s, 0, 7); octx.fill(); octx.stroke(); }
+    octx.setLineDash([]);
+  }
+  if (S.mode === "build" && S.overlays.labels) {
     octx.font = `${11 * dpr}px "BIZ UDMincho", serif`; octx.fillStyle = "rgba(233,213,166,0.85)";
     for (const fo of S.map.food as MapFood[]) if (fo.label) { const [x, y] = toScreen(fo.x, fo.y); octx.fillText(fo.label, x + 7 * dpr, y - 6 * dpr); }
   }
-  if (cursor && S.mode === "lab") { const [x, y, s] = toScreen(cursor[0], cursor[1]); octx.strokeStyle = "rgba(232,230,222,0.5)"; octx.lineWidth = dpr; octx.beginPath(); octx.arc(x, y, S.brush * s, 0, 7); octx.stroke(); }
+  if (cursor && S.mode === "build") { const [x, y, s] = toScreen(cursor[0], cursor[1]); octx.strokeStyle = "rgba(232,230,222,0.5)"; octx.lineWidth = dpr; octx.beginPath(); octx.arc(x, y, S.brush * s, 0, 7); octx.stroke(); }
 }
 
 // ---------------- view & gestures ----------------
 export function fitView() {
   S.view = { ...S.view, cx: S.map.w / 2, cy: S.map.h / 2, zoom: 1 };
   // in the Lab and Competition on wide screens, fit the map into the space left of the control panel
-  const side = (S.mode === "lab" || S.mode === "compete") && innerWidth > 760 && !document.body.classList.contains("panel-closed") ? 360 : 0;
+  const side = S.mode !== "landing" && innerWidth > 760 && !document.body.classList.contains("panel-closed") ? 360 : 0;
   if (side) {
     const W = innerWidth, H = innerHeight - 70, s0 = Math.min(W / S.map.w, innerHeight / S.map.h), s1 = Math.min((W - side) / S.map.w, H / S.map.h);
     S.view.zoom = s1 / s0; S.view.cx = S.map.w / 2 + side / 2 / s1; S.view.cy = S.map.h / 2 + 10 / s1;
@@ -169,14 +187,14 @@ art.parentElement!.addEventListener("pointerdown", e => {
     return;
   }
   const [gx, gy] = toGrid(e.clientX, e.clientY);
-  if (e.shiftKey || e.button === 1 || S.mode === "canvas" || S.mode === "landing") return;
-  if (S.mode === "lab") { painting = true; beginStroke(); applyTool(gx, gy); }
+  if (e.shiftKey || e.button === 1 || S.mode === "control" || S.mode === "landing") return;
+  if (S.mode === "build") { painting = true; beginStroke(); applyTool(gx, gy); }
   else if (S.mode === "compete") compete.pointer("down", gx, gy, e);
 });
 window.addEventListener("pointermove", e => {
   const p = pts.get(e.pointerId);
   const [gx, gy] = toGrid(e.clientX, e.clientY);
-  if (S.mode === "lab") { cursor = [gx, gy]; dirty = true; }
+  if (S.mode === "build") { cursor = [gx, gy]; dirty = true; }
   if (!p) { if (S.mode === "compete") compete.pointer("hover", gx, gy, e); return; }
   if (pinch && pts.size === 2) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -208,7 +226,8 @@ const undoStack: string[] = [], redoStack: string[] = [];
 const snap = () => JSON.stringify({ env: Array.from(S.map.env), food: S.map.food, colonies: S.map.colonies });
 function restoreSnap(sn: string) {
   const o = JSON.parse(sn); S.map.env = Uint8Array.from(o.env); S.map.food = o.food; S.map.colonies = o.colonies;
-  send("setworld", { env: S.map.env, food: S.map.food });
+  if (!frame?.tick) loadMap(S.map, S.seed, false);   // not started yet: reload so spores match exactly
+  else send("setworld", { env: S.map.env, food: S.map.food });
 }
 let strokeStart: string | null = null;
 function beginStroke() { strokeStart = snap(); }
@@ -216,9 +235,10 @@ function endStroke() { if (strokeStart) { undoStack.push(strokeStart); if (undoS
 export function undo() { if (S.mode === "compete") return compete.undo(); const s = undoStack.pop(); if (!s) return toast("Nothing to undo"); redoStack.push(snap()); restoreSnap(s); }
 export function redo() { if (S.mode === "compete") return compete.redo(); const s = redoStack.pop(); if (!s) return toast("Nothing to redo"); undoStack.push(snap()); restoreSnap(s); }
 export const TOOLS: [string, string, string][] = [
-  ["food", "Food", ROLE.food], ["colony", "Colony", "#BCE3CD"], ["wall", "Wall", "#55575a"], ["hazard", "Light / hazard", ROLE.hazard], ["water", "Water", ROLE.water],
-  ["rough", "Difficult", "#8a7f6a"], ["fast", "Favourable", "#d5edce"], ["attract", "Attractant", "#F0DFB9"], ["repel", "Repellent", "#B87E9B"], ["damage", "Damage", "#ff9a9a"], ["erase", "Erase", "#777"],
+  ["colony", "Spore", "#BCE3CD"], ["food", "Food", ROLE.food], ["wall", "Wall", "#55575a"], ["water", "Water", ROLE.water], ["erase", "Erase", "#777"],
+  ["hazard", "Light / hazard", ROLE.hazard], ["rough", "Difficult", "#8a7f6a"], ["fast", "Favourable", "#d5edce"], ["attract", "Attractant", "#F0DFB9"], ["repel", "Repellent", "#B87E9B"], ["damage", "Damage", "#ff9a9a"],
 ];
+const BASIC_TOOLS = 5;   // the first five; the rest live under Advanced
 const CELL_OF: Record<string, number> = { wall: CELL.WALL, hazard: CELL.HAZARD, water: CELL.WATER, rough: CELL.ROUGH, fast: CELL.FAST, attract: CELL.ATTRACT, repel: CELL.REPEL, erase: CELL.OPEN };
 let lastApply = 0;
 function applyTool(gx: number, gy: number) {
@@ -231,7 +251,8 @@ function applyTool(gx: number, gy: number) {
     const fo: MapFood = { x: Math.floor(gx) + 0.5, y: Math.floor(gy) + 0.5, r: Math.max(2, Math.min(10, r * 0.7)), amount: S.strength, max: S.strength, consumable: S.strength < 1 };
     m.food.push(fo); send("setworld", { env: m.env, food: m.food });
   } else if (S.tool === "colony") {
-    const c = { x: gx, y: gy, r: Math.max(3, r), n: Math.round(2500 * S.strength) }; m.colonies.push(c); send("colony", c);
+    const c = { x: gx, y: gy, ...SPORE }; m.colonies.push(c);
+    if (frame?.tick) send("colony", c); else loadMap(m, S.seed, false);
   } else if (S.tool === "damage") send("damage", { x: gx, y: gy, r });
   else {
     const cell = CELL_OF[S.tool];
@@ -244,51 +265,73 @@ function applyTool(gx: number, gy: number) {
 
 // ---------------- modes & panel ----------------
 const panel = document.getElementById("panel")!;
+let canvasMap: MapData | null = null;
+/** The world built in the Living Canvas, if the person built one (offered as a competition map). */
+export const builtMap = () => canvasMap;
 export function go(mode: Mode) {
-  if (S.mode === "compete" && mode !== "compete") compete.leave();
+  const from = S.mode;
+  if (from === "compete" && mode !== "compete") compete.leave();
+  if (mode === "compete" && (from === "build" || from === "control")) canvasMap = S.map;   // keep the Living Canvas world while competing
   S.mode = mode; document.body.dataset.mode = mode;
   document.querySelectorAll<HTMLButtonElement>(".modes button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.go === mode)));
-  if (mode !== "lab") { S.heat = "none"; document.getElementById("legend")!.hidden = true; }
-  S.view.fit = mode === "canvas" || mode === "landing" ? "cover" : "contain";
+  if (mode !== "build") { S.heat = "none"; document.getElementById("legend")!.hidden = true; }
+  if (mode !== "compete") {
+    if (from === "compete" || from === "landing") { S.params = { ...CANVAS_PARAMS }; S.rate = storyRate(); }
+    if (from === "landing" && mode === "build") { S.running = false; loadMap(PRESETS["Empty dish"](), 1); }   // the Living Canvas starts from an empty dish
+    if (from === "compete") { S.running = false; loadMap(canvasMap ?? PRESETS["Empty dish"](), S.seed); }
+    if (mode === "build") setRunning(false);
+  }
+  S.view.fit = mode === "landing" ? "cover" : "contain";   // Build and Control show the whole world, so nothing placed is cropped
   fitView();
   if (mode !== "landing" && location.hash !== `#${mode}`) history.replaceState(null, "", `#${mode}`);
   buildPanel(); dirty = true;
 }
 export function buildPanel() {
   panel.replaceChildren();
-  if (S.mode === "canvas") canvasPanel();
-  else if (S.mode === "lab") labPanel();
+  if (S.mode === "control") controlPanel();
+  else if (S.mode === "build") buildTab();
   else if (S.mode === "compete") compete.panel(panel);
 }
-const saveLook = () => { localStorage.setItem("slime-look", JSON.stringify(S.look)); dirty = true; };
+/** Moves whatever `fill` appends to the panel into one collapsed "Advanced" section. */
+function advanced(fill: () => void, label = "Advanced") {
+  const n = panel.children.length; fill();
+  const d = h("details", { class: "adv", open: S.advOpen, ontoggle: () => (S.advOpen = d.open) }, h("summary", {}, label));
+  d.append(...[...panel.children].slice(n)); panel.append(d);
+}
+const saveLook = () => { localStorage.setItem("slime-look-2", JSON.stringify(S.look)); dirty = true; };
 function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 
-function canvasPanel() {
+function controlPanel() {
   const L = S.look;
-  panel.append(...section("View", "Which simulation layers are drawn. Visual only."),
-    chips(Object.keys(VIEW_PRESETS), "Combined", v => { setLook(VIEW_PRESETS[v]); buildPanel(); }));
-  // art presets with thumbnails rendered from the current run
-  const thumbs = h("div", { class: "thumbs" });
-  panel.append(...section("Art presets", undefined, "rendered from this run"), thumbs);
-  for (const [name, p] of Object.entries(ART_PRESETS)) {
-    const img = h("div", { class: "ph" });
-    thumbs.append(h("button", { type: "button", onclick: () => { setLook({ ...DEFAULT_LOOK, ...p }); buildPanel(); } }, img, h("span", {}, name)));
-    queueMicrotask(async () => { const url = await thumbnail({ ...DEFAULT_LOOK, ...p }); if (url) img.replaceWith(h("img", { src: url, alt: "" })); });
-  }
+  panel.append(...section("Growth", "How long one full story takes: the spore explores, branches, links food, then prunes and reshapes its network. It keeps living after that."),
+    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => `${v} min`)),
+    h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-act": "toggle" }, S.running ? "Pause" : frame?.tick ? "Resume" : "Start growing"),
+      h("button", { class: "btn", type: "button", "data-act": "reset" }, "Restart from spores")));
+  if (!S.map.colonies.length) panel.append(h("p", { class: "note" }, "There is no spore on this map. Go to Build and place one."));
+  panel.append(...section("View", "Which layers are drawn. Visual only."),
+    chips(Object.keys(VIEW_PRESETS), "Organism", v => { setLook(VIEW_PRESETS[v]); buildPanel(); }));
+  const sw = h("div", { class: "swatches" });
+  for (const [name, p] of Object.entries(ART_PRESETS)) sw.append(h("button", { type: "button", onclick: () => { setLook({ ...DEFAULT_LOOK, ...p }); buildPanel(); } },
+    h("i", { style: `background:${p.background ?? ROLE.background}` }, ...(PALETTES.find(x => x.name === p.palette) ?? PALETTES[0]).stops.map(c => h("b", { style: `background:${c}` }))), name));
+  panel.append(...section("Art presets"), sw);
+  const pal = h("div", { class: "swatches" });
+  for (const p of PALETTES) pal.append(h("button", { type: "button", "aria-pressed": String(p.name === L.palette), onclick: () => { setLook({ palette: p.name, chemColor: null, biomassColor: null, veinColor: null, particleColor: null, coreColor: null }); buildPanel(); } },
+    h("i", {}, ...p.stops.map(c => h("b", { style: `background:${c}` }))), p.name));
+  panel.append(...section("Palette"), pal);
+  const status = h("p", { class: "progress", "aria-live": "polite" });
+  panel.append(...section("Still image"), h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => savePNG(status) }, "Save PNG")), status);
+  advanced(() => { lookControls(); physicsChem(); exportSection(status); });
+}
+
+function lookControls() {
+  const L = S.look, col = layerColors(L);
   const customs = h("div", { class: "chips" });
   panel.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: async () => {
     const name = prompt("Name this preset", "My preset"); if (!name) return;
     await store.put("art", name, { ...S.look }, JSON.stringify(S.look).length); toast("Preset saved on this device"); buildPanel();
-  } }, "Save current as preset")), customs);
+  } }, "Save current look as preset")), customs);
   store.list<Look>("art").then(items => items.forEach(it => customs.append(h("button", { type: "button", onclick: () => { setLook(it.data); buildPanel(); } }, it.name),
     h("button", { type: "button", "aria-label": `Delete ${it.name}`, onclick: async () => { await store.remove("art", it.id); buildPanel(); } }, "×")))).catch(() => {});
-  // palettes
-  const sw = h("div", { class: "swatches" });
-  for (const p of PALETTES) sw.append(h("button", { type: "button", "aria-pressed": String(p.name === L.palette), onclick: () => { setLook({ palette: p.name, chemColor: null, biomassColor: null, veinColor: null, particleColor: null, coreColor: null }); buildPanel(); } },
-    h("i", {}, ...p.stops.map(c => h("b", { style: `background:${c}` }))), p.name));
-  panel.append(...section("Palette"), sw);
-  // layers
-  const col = layerColors(L);
   const layer = (label: string, on: keyof Look, op: keyof Look, color: keyof Look, cur: string) => {
     const cb = h("input", { type: "checkbox", checked: L[on] as boolean, "aria-label": `Show ${label}`, onchange: () => setLook({ [on]: cb.checked } as Partial<Look>) });
     const rng = h("input", { type: "range", min: 0, max: 1, step: 0.01, value: String(L[op]), "aria-label": `${label} opacity`, oninput: () => setLook({ [op]: +rng.value } as Partial<Look>) });
@@ -296,30 +339,28 @@ function canvasPanel() {
     return h("div", { class: "row layer" }, cb, h("label", {}, label), rng, cp);
   };
   panel.append(...section("Layers", "Visibility, opacity and colour of each layer. Never changes the simulation."),
-    layer("Chemical trail", "chemOn", "chemOpacity", "chemColor", col.chem),
-    layer("Food attractant", "foodChemOn", "foodChemOpacity", "foodChemColor", col.foodChem),
     layer("Biomass", "biomassOn", "biomassOpacity", "biomassColor", col.biomass),
     layer("Particles", "particlesOn", "particleOpacity", "particleColor", col.particle),
+    layer("Chemical trail (moving clouds)", "chemOn", "chemOpacity", "chemColor", col.chem),
+    layer("Food attractant (moving clouds)", "foodChemOn", "foodChemOpacity", "foodChemColor", col.foodChem),
     h("div", { class: "row layer" }, h("input", { type: "checkbox", checked: L.veinsOn, "aria-label": "Show veins", onchange: (e: Event) => setLook({ veinsOn: (e.target as HTMLInputElement).checked }) }), h("label", {}, "Veins"), h("span"),
       h("input", { type: "color", value: col.vein, "aria-label": "Vein colour", oninput: (e: Event) => setLook({ veinColor: (e.target as HTMLInputElement).value }) })),
     h("div", { class: "row layer" }, h("span"), h("label", {}, "Core glow / background"), h("input", { type: "color", value: col.core, "aria-label": "Core colour", oninput: (e: Event) => setLook({ coreColor: (e.target as HTMLInputElement).value }) }),
       h("input", { type: "color", value: L.background, "aria-label": "Background colour", oninput: (e: Event) => setLook({ background: (e.target as HTMLInputElement).value }) })));
   panel.append(...section("Rendering"),
     slider("Particle size", L.particleSize, 0.3, 4, 0.05, v => setLook({ particleSize: v })),
-    slider("Particle trace length", L.particleHistory, 1, 16, 1, v => setLook({ particleHistory: v }), v => `${v} frames`),
+    slider("Particle trace length", L.particleHistory, 1, 16, 1, v => setLook({ particleHistory: v }), v => `${v} ticks`),
     slider("Trail thickness", L.trailThickness, 0, 4, 0.05, v => setLook({ trailThickness: v })),
     slider("Vein contrast", L.veinContrast, 0.5, 4, 0.05, v => setLook({ veinContrast: v })),
     slider("Edge softness", L.edgeSoftness, 0, 5, 0.05, v => setLook({ edgeSoftness: v }), v => `${v} cells`),
     slider("Bloom", L.bloom, 0, 1.5, 0.01, v => setLook({ bloom: v })),
-    slider("Grain", L.grain, 0, 0.15, 0.005, v => setLook({ grain: v })),
+    slider("Grain (animated)", L.grain, 0, 0.15, 0.005, v => setLook({ grain: v })),
     slider("Vignette", L.vignette, 0, 1, 0.01, v => setLook({ vignette: v })),
     slider("Exposure", L.exposure, 0.3, 2.5, 0.01, v => setLook({ exposure: v })),
     toggle("Terrain tint", L.mapOn, v => setLook({ mapOn: v })), toggle("Food markers", L.markersOn, v => setLook({ markersOn: v })));
-  physicsChem();
-  exportSection();
 }
 
-/** The four chemical controls requested for the canvas: these change the simulation itself. */
+/** The four chemical controls: these change the simulation itself. */
 function physicsChem() {
   const p = { ...DEFAULT_PARAMS, ...S.params };
   panel.append(...section("Physics", "These change the simulation itself, not only its look."),
@@ -327,52 +368,51 @@ function physicsChem() {
     slider("Chemical decay λ", -Math.log(p.persistence), 0.001, 0.2, 0.001, v => setParams({ persistence: Math.exp(-v) }), v => `${v.toFixed(3)} /tick`),
     slider("Deposition", p.deposit, 0, 5, 0.05, v => setParams({ deposit: v }), v => `${v} /agent/tick`),
     slider("Food attractant strength", p.foodWeight, 0, 10, 0.05, v => setParams({ foodWeight: v }), v => `×${v}`),
-    h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { S.params = {}; send("params", { params: DEFAULT_PARAMS }); buildPanel(); } }, "Default physics"),
+    h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { resetModel(); buildPanel(); } }, "Default physics"),
       h("button", { class: "btn", type: "button", onclick: () => { loadMap(S.map, S.seed + 1); toast(`New colony, seed ${S.seed}`); } }, "Regrow from a new seed")));
 }
+function resetModel() { S.params = { ...CANVAS_PARAMS }; send("params", { params: { ...DEFAULT_PARAMS, ...CANVAS_PARAMS } }); }
 
-async function thumbnail(look: Look) {
-  while (!R.frame) await new Promise(r => requestAnimationFrame(r));   // the renderer gets frames in the draw loop
-  const px = R.render(look, { ...S.view, fit: "cover" }, 192, 120, { out: "export", seed: 1 }); dirty = true;
-  return px ? URL.createObjectURL(await pixelsToPNG(px, 192, 120)) : null;
+async function savePNG(status: HTMLElement) {
+  const { w, h: hh } = exportSize(S.exportRes, S.exportAspect);
+  if (Math.max(w, hh) > R.maxSize) return toast(`This device can render at most ${R.maxSize}px. Choose a smaller size.`);
+  status.textContent = `Rendering ${w}×${hh}…`; const t0 = performance.now();
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const px = R.render(S.look, { ...S.view, fit: S.exportFit }, w, hh, { out: "export", seed: 1 })!; dirty = true;
+    const blob = await pixelsToPNG(px, w, hh);
+    download(blob, `slime-${frame?.tick ?? 0}-${w}x${hh}.png`);
+    status.textContent = `Saved ${w}×${hh} PNG (${store.fmtBytes(blob.size)}) in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    (window as any).__lastExport = { w, h: hh, ms: performance.now() - t0, bytes: blob.size };
+  } catch (e) { status.textContent = `Export failed: ${(e as Error).message}`; }
 }
 
 let rec: ReturnType<typeof record> | null = null, timelapseCancel = false;
-function exportSection() {
-  const status = h("p", { class: "progress", "aria-live": "polite" });
+function exportSection(status: HTMLElement) {
   panel.append(...section("Export", "Re-rendered at full resolution from the live simulation data. No stretching: cover crops, contain letterboxes."),
     h("div", { class: "row" }, h("label", {}, "Resolution"), chips(Object.keys(RESOLUTIONS) as (keyof typeof RESOLUTIONS)[], S.exportRes, v => { S.exportRes = v; placeCrop(); })),
     h("div", { class: "row" }, h("label", {}, "Aspect"), chips(Object.keys(ASPECTS) as (keyof typeof ASPECTS)[], S.exportAspect, v => { S.exportAspect = v; placeCrop(); })),
     h("div", { class: "row" }, h("label", {}, "Framing"), chips(["cover", "contain"] as const, S.exportFit, v => { S.exportFit = v; placeCrop(); })),
     toggle("Crop guides", document.body.classList.contains("crop"), v => { document.body.classList.toggle("crop", v); placeCrop(); }),
     h("div", { class: "btns" },
-      h("button", { class: "btn primary", type: "button", onclick: async () => {
-        const { w, h: hh } = exportSize(S.exportRes, S.exportAspect);
-        if (Math.max(w, hh) > R.maxSize) return toast(`This device can render at most ${R.maxSize}px. Choose a smaller size.`);
-        status.textContent = `Rendering ${w}×${hh}…`; const t0 = performance.now();
-        await new Promise(r => setTimeout(r, 30));
-        try {
-          const px = R.render(S.look, { ...S.view, fit: S.exportFit }, w, hh, { out: "export", seed: 1 })!; dirty = true;
-          const blob = await pixelsToPNG(px, w, hh);
-          download(blob, `slime-${frame?.tick ?? 0}-${w}x${hh}.png`);
-          status.textContent = `Saved ${w}×${hh} PNG (${store.fmtBytes(blob.size)}) in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
-          (window as any).__lastExport = { w, h: hh, ms: performance.now() - t0, bytes: blob.size };
-        } catch (e) { status.textContent = `Export failed: ${(e as Error).message}`; }
-      } }, "Save PNG"),
-      h("button", { class: "btn", type: "button", onclick: () => liveRecord(status) }, "Record live"),
       h("button", { class: "btn", type: "button", onclick: () => timelapse(status) }, "Timelapse"),
-      h("button", { class: "btn", type: "button", onclick: () => { rec?.cancel(); timelapseCancel = true; status.textContent = "Cancelled."; } }, "Cancel")),
-    status,
-    h("p", { class: "note" }, recorderType() ? `Video: ${recorderType()!.split(";")[0]}, at screen resolution, up to 60 s / 300 MB. Timelapse: 240 frames.` : "This browser cannot record video: timelapse saves a zip of PNG frames instead."));
-  checkpointSection();
+      h("button", { class: "btn", type: "button", onclick: () => { rec?.cancel(); timelapseCancel = true; status.textContent = "Cancelled."; } }, "Cancel recording")),
+    h("p", { class: "note" }, recorderType() ? `The ● Rec button (top right) records the live canvas as ${recorderType()!.split(";")[0]} at screen resolution, up to ${REC_MAX_MIN} minutes. Timelapse: 240 frames, 6 ticks apart.` : "This browser cannot record video: timelapse saves a zip of PNG frames instead."));
 }
-function liveRecord(status: HTMLElement) {
-  if (!recorderType()) return toast("Recording is not supported here. Use Timelapse to save PNG frames.");
-  if (rec) return toast("Already recording");
+const REC_MAX_MIN = 25;
+function liveRecord() {
+  const btn = document.querySelector<HTMLButtonElement>('[data-act="record"]')!;
+  if (rec) { rec.stop(); return; }
+  if (!recorderType()) return toast("Recording is not supported in this browser. Use Timelapse to save PNG frames.");
   const c = document.getElementById("art") as HTMLCanvasElement;
-  rec = record(c.captureStream(30), 60, 300e6, (s, b) => { status.textContent = `Recording ${s.toFixed(0)} s · ${store.fmtBytes(b)} (limit 60 s)`; dirty = true; });
+  // shortcut: chunks stay in memory, ~1 MB/s at 8 Mbit/s; a 25-minute cap keeps it near 1.5 GB. Stream to disk (File System Access) if longer videos are needed.
+  rec = record(c.captureStream(30), REC_MAX_MIN * 60, 2e9, (s, b) => { btn.textContent = `■ ${clock(s)}`; btn.title = `Recording · ${store.fmtBytes(b)} · click to stop`; dirty = true; });
+  btn.classList.add("on"); btn.setAttribute("aria-pressed", "true");
   const tick = setInterval(() => (dirty = true), 33);
-  rec.done.then(blob => { clearInterval(tick); rec = null; if (blob) { download(blob, `slime-live.${blob.type.includes("mp4") ? "mp4" : "webm"}`); status.textContent = `Saved video (${store.fmtBytes(blob.size)})`; } });
+  rec.done.then(blob => {
+    clearInterval(tick); rec = null; btn.textContent = "● Rec"; btn.title = "Record video"; btn.classList.remove("on"); btn.setAttribute("aria-pressed", "false");
+    if (blob) { download(blob, `slime-live.${blob.type.includes("mp4") ? "mp4" : "webm"}`); toast(`Saved video (${store.fmtBytes(blob.size)})`); }
+  });
 }
 async function timelapse(status: HTMLElement) {
   if (rec) return toast("Finish the current recording first");
@@ -431,15 +471,28 @@ function checkpointSection() {
   refresh();
 }
 
-// ---------------- Laboratory ----------------
+// ---------------- Build ----------------
 let chartTimer = 0;
-function labPanel() {
-  const sel = h("select", { class: "full", "aria-label": "Map", onchange: () => { if (sel.value in PRESETS) loadMap(PRESETS[sel.value](), S.seed); buildPanel(); } },
+function buildTab() {
+  const sel = h("select", { class: "full", "aria-label": "Map", onchange: () => { if (sel.value in PRESETS) { setRunning(false); loadMap(PRESETS[sel.value](), S.seed); } buildPanel(); } },
     ...Object.keys(PRESETS).map(n => h("option", { value: n, selected: n === S.map.name || PRESETS[n]().name === S.map.name }, n)), h("option", { value: "", selected: !Object.values(PRESETS).some(f => f().name === S.map.name) }, S.map.name));
   panel.append(...section("World", S.map.note), sel);
   if (S.map.attribution) panel.append(h("p", { class: "note" }, `Map data: ${S.map.attribution}`));
+  const toolButtons = (list: typeof TOOLS) => {
+    const g = h("div", { class: "tools", role: "group", "aria-label": "Editing tools" });
+    for (const [id, label, c] of list) g.append(h("button", { type: "button", "data-tool": id, "aria-pressed": String(S.tool === id), onclick: () => { S.tool = id; panel.querySelectorAll<HTMLElement>("[data-tool]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tool === id))); } }, h("i", { style: `background:${c}` }), label));
+    return g;
+  };
+  panel.append(...section("Tools", "Place a spore (where the slime starts) and some food, add walls or water if you like. Nothing grows until you press Start in Control."), toolButtons(TOOLS.slice(0, BASIC_TOOLS)),
+    slider("Brush size", S.brush, 1, 30, 1, v => (S.brush = v), v => `${v} cells`),
+    h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: undo }, "Undo"), h("button", { class: "btn", type: "button", onclick: redo }, "Redo"),
+      h("button", { class: "btn", type: "button", onclick: () => { endStroke(); undoStack.push(snap()); S.map.env.fill(0); S.map.food = []; S.map.colonies = []; loadMap(S.map, S.seed, false); } }, "Clear world")),
+    h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-go": "control" }, "Next: Control →")));
+  advanced(buildAdvanced);
+}
+function buildAdvanced() {
   const seed = h("input", { type: "number", value: String(S.seed), min: 1, max: 999999, "aria-label": "Seed" });
-  panel.append(h("div", { class: "row" }, h("label", {}, "Seed"), h("span", {}, seed, " ", h("button", { class: "btn", type: "button", onclick: () => loadMap(S.map, Math.max(1, +seed.value | 0)) }, "Restart"))));
+  panel.append(...section("Map file"), h("div", { class: "row" }, h("label", {}, "Seed"), h("span", {}, seed, " ", h("button", { class: "btn", type: "button", onclick: () => loadMap(S.map, Math.max(1, +seed.value | 0)) }, "Restart"))));
   panel.append(h("div", { class: "btns" },
     h("button", { class: "btn", type: "button", onclick: () => download(new Blob([mapToJSON(S.map)], { type: "application/json" }), `${S.map.name.replace(/\W+/g, "-")}.slime-map.json`) }, "Save map"),
     h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".json,application/json"); if (!f) return; try { loadMap(mapFromJSON(await f.text())); buildPanel(); } catch (e) { toast(`Could not load map: ${(e as Error).message}`, 5000); } } }, "Load map"),
@@ -451,13 +504,10 @@ function labPanel() {
   store.list<string>("maps").then(items => items.forEach(it => kept.append(h("button", { type: "button", onclick: () => { loadMap(mapFromJSON(it.data)); buildPanel(); } }, it.name),
     h("button", { type: "button", "aria-label": `Delete ${it.name}`, onclick: async () => { await store.remove("maps", it.id); buildPanel(); } }, "×")))).catch(() => {});
 
-  const tools = h("div", { class: "tools", role: "group", "aria-label": "Editing tools" });
-  for (const [id, label, c] of TOOLS) tools.append(h("button", { type: "button", "aria-pressed": String(S.tool === id), onclick: (e: Event) => { S.tool = id; tools.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === e.currentTarget))); } }, h("i", { style: `background:${c}` }), label));
-  panel.append(...section("Tools", "Draw on the world while it runs. Damage cuts the organism; it can regrow."), tools,
-    slider("Brush size", S.brush, 1, 30, 1, v => (S.brush = v), v => `${v} cells`),
-    slider("Strength", S.strength, 0.1, 2, 0.05, v => (S.strength = v), v => (v < 1 ? `${v} (food is eaten)` : `${v}`), "Food below 1 is consumable; colony size scales with strength"),
-    h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: undo }, "Undo"), h("button", { class: "btn", type: "button", onclick: redo }, "Redo"),
-      h("button", { class: "btn", type: "button", onclick: () => { endStroke(); undoStack.push(snap()); S.map.env.fill(0); S.map.food = []; send("setworld", { env: S.map.env, food: [] }); } }, "Clear world")));
+  const more = h("div", { class: "tools", role: "group", "aria-label": "More tools" });
+  for (const [id, label, c] of TOOLS.slice(BASIC_TOOLS)) more.append(h("button", { type: "button", "data-tool": id, "aria-pressed": String(S.tool === id), onclick: () => { S.tool = id; panel.querySelectorAll<HTMLElement>("[data-tool]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tool === id))); } }, h("i", { style: `background:${c}` }), label));
+  panel.append(...section("More tools", "Terrain types, chemical sources and damage. Damage cuts a grown organism; it can regrow."), more,
+    slider("Food strength", S.strength, 0.1, 2, 0.05, v => (S.strength = v), v => (v < 1 ? `${v} (food is eaten)` : `${v}`), "Food below 1 is consumable"));
 
   panel.append(...section("Model", undefined, ""), h("div", { class: "seg", role: "group" },
     ...(["casual", "scientific"] as const).map(m => h("button", { type: "button", "aria-pressed": String(S.controls === m), onclick: () => { S.controls = m; buildPanel(); } }, m === "casual" ? "Casual" : "Scientific"))));
@@ -477,7 +527,7 @@ function labPanel() {
       onchange: () => { const x = Math.min(info.max, Math.max(info.min, +inp.value)); inp.value = String(x); setParams({ [k]: x } as Partial<Params>); } });
     panel.append(h("div", { class: "row", title: `${info.min} to ${info.max} ${info.unit}` }, h("label", {}, `${info.label}`, h("br"), h("small", { style: "color:var(--dim)" }, info.unit)), inp));
   }
-  panel.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { S.params = {}; send("params", { params: DEFAULT_PARAMS }); buildPanel(); } }, "Reset model")));
+  panel.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { resetModel(); buildPanel(); } }, "Reset model")));
 
   panel.append(...section("Measure", "Overlays drawn from measured simulation data."),
     h("div", { class: "row" }, h("label", {}, "Heatmap"), chips(["none", "C", "A", "occ"] as HeatField[], S.heat, v => { S.heat = v; S.heatMax = v === "A" ? 50 : v === "occ" ? 8 : 12; legend(); dirty = true; }, v => ({ none: "Off", C: "Trail", A: "Food", occ: "Biomass" })[v])),
@@ -528,7 +578,7 @@ async function importImage() {
   const th = Math.min(1, Math.max(0, +(prompt("Wall threshold 0–1 (darker pixels than this become walls)", "0.45") ?? 0.45)));
   const c = h("canvas", { width: w, height: hh }), ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0, w, hh);
   const m = imageToMap(ctx.getImageData(0, 0, w, hh).data, w, hh, th, false, f.name);
-  loadMap(m); S.tool = "food"; buildPanel(); toast("Imported. Place food and a colony with the tools.", 4000);
+  loadMap(m); S.tool = "food"; buildPanel(); toast("Imported. Place food and a spore with the tools.", 4000);
 }
 async function importGeo() {
   const f = await pickFile(".geojson,.json,application/geo+json,application/json"); if (!f) return;
@@ -552,13 +602,13 @@ document.addEventListener("click", e => {
     case "play": setRunning(true); t.hidden = true; break;
     case "step": setRunning(false); send("step", { n: 1 }); break;
     case "reset": if (S.mode === "compete") compete.reset(); else loadMap(S.map, S.seed); break;
+    case "record": liveRecord(); break;
     case "help": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
     case "hide": document.body.classList.toggle("clean"); break;
     case "fullscreen": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is not available here")); break;
-    case "panel": { const c = document.body.classList.toggle("panel-closed"); t.setAttribute("aria-expanded", String(!c)); break; }
+    case "panel": { const c = document.body.classList.toggle("panel-closed"); t.setAttribute("aria-expanded", String(!c)); fitView(); break; }
   }
 });
-document.querySelector<HTMLSelectElement>('[data-ctl="rate"]')!.addEventListener("change", e => { S.rate = +(e.target as HTMLSelectElement).value; send("run", { running: S.running, rate: S.rate }); });
 window.addEventListener("keydown", e => {
   if ((e.target as Element).matches("input,select,textarea")) return;
   if ((e.target as Element).matches("button") && (e.key === " " || e.key === "Enter")) return;   // a focused button handles its own activation
@@ -567,11 +617,11 @@ window.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (S.mode === "compete" && compete.key(e)) return;
   switch (e.key) {
-    case " ": e.preventDefault(); setRunning(!S.running); break;
+    case " ": e.preventDefault(); if (S.mode !== "build") setRunning(!S.running); break;
     case "s": case "S": setRunning(false); send("step", { n: 1 }); break;
     case "h": case "H": document.body.classList.toggle("clean"); break;
     case "f": case "F": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
-    case "1": go("canvas"); break; case "2": go("lab"); break; case "3": go("compete"); break;
+    case "1": go("build"); break; case "2": go("control"); break; case "3": go("compete"); break;
     case "?": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
   }
 });
@@ -582,10 +632,11 @@ async function start() {
   resize();
   const hash = location.hash.slice(1);
   if (hash.startsWith("map=")) {
-    try { loadMap(await mapFromHash(hash.slice(4))); go("lab"); toast("Loaded a shared map"); } catch (e) { loadMap(S.map); toast(`Shared map could not be read: ${(e as Error).message}`, 6000); go("landing"); }
+    try { S.params = { ...CANVAS_PARAMS }; S.rate = storyRate(); S.running = false; loadMap(await mapFromHash(hash.slice(4))); S.mode = "build"; go("build"); toast("Loaded a shared map"); } catch (e) { loadMap(S.map); toast(`Shared map could not be read: ${(e as Error).message}`, 6000); go("landing"); }
   } else {
-    loadMap(S.map);
-    go((["canvas", "lab", "compete"].includes(hash) ? hash : "landing") as Mode);
+    S.rate = storyRate(); loadMap(S.map);
+    const route = ({ canvas: "control", lab: "build" } as Record<string, string>)[hash] ?? hash;   // old links still work
+    go((["build", "control", "compete"].includes(route) ? route : "landing") as Mode);
   }
   setRunning(S.running);
   requestAnimationFrame(loop);

@@ -26,6 +26,7 @@
       <a class="back" href="../../#/project/this-slime-has-no-brain">← JRYRENG</a>
       <h1 class="title"><span>This Slime</span> <span>Has No Brain</span></h1>
       <div class="top-actions">
+        <button type="button" class="rec" data-act="record" aria-pressed="false" title="Record video">● Rec</button>
         <button type="button" data-act="help" aria-haspopup="dialog" title="Help and science (?)">?</button>
         <button type="button" data-act="hide" title="Hide controls (H)" aria-label="Hide controls">◐</button>
         <button type="button" data-act="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">⤢</button>
@@ -37,9 +38,8 @@
       <h2 id="landing-title">This Slime Has No Brain</h2>
       <p class="lede">Thousands of simple agents. No leader, no map, no plan. Each one only smells the chemical left by the others, and a transport network grows anyway.</p>
       <div class="entries">
-        <button type="button" data-go="compete"><b>Competition</b><span>Design a network. Then let the slime try.</span></button>
-        <button type="button" data-go="lab"><b>Laboratory</b><span>Edit the world, measure the organism.</span></button>
-        <button type="button" data-go="canvas"><b>Living Canvas</b><span>Fullscreen generative art. Export it.</span></button>
+        <button type="button" data-go="build"><b>Living Canvas</b><span>Plant a spore, place food, then watch it grow for minutes.</span></button>
+        <button type="button" data-go="compete"><b>Competition</b><span>Race the slime: take turns connecting the food.</span></button>
       </div>
       <button type="button" class="play-motion" data-act="play" hidden>Play the simulation</button>
       <a class="video-link" id="video-link" hidden target="_blank" rel="noopener">Watch the video</a>
@@ -47,15 +47,12 @@
 
     <nav id="dock" aria-label="Simulation">
       <div class="modes" role="tablist">
-        <button type="button" role="tab" data-go="canvas">Canvas</button>
-        <button type="button" role="tab" data-go="lab">Lab</button>
-        <button type="button" role="tab" data-go="compete">Compete</button>
+        <button type="button" role="tab" data-go="build">Build</button>
+        <button type="button" role="tab" data-go="control">Control</button>
       </div>
       <div class="transport">
         <button type="button" data-act="toggle" aria-label="Pause (Space)" title="Play / pause (Space)">❚❚</button>
-        <button type="button" data-act="step" aria-label="Step one tick (S)" title="Step (S)">›</button>
-        <button type="button" data-act="reset" aria-label="Reset" title="Reset">↺</button>
-        <label class="speed"><span class="sr">Speed</span><select data-ctl="rate" aria-label="Ticks per second"><option value="15">¼×</option><option value="30">½×</option><option value="60" selected>1×</option><option value="120">2×</option><option value="240">4×</option></select></label>
+        <button type="button" data-act="reset" aria-label="Restart from spores" title="Restart from spores">↺</button>
         <span class="readout" id="readout" aria-live="off"></span>
       </div>
       <button type="button" class="panel-toggle" data-act="panel" aria-expanded="true" aria-controls="panel">Controls</button>
@@ -76,11 +73,11 @@
         <li><b>Veins</b>: routes used for a long time. They thicken while used and fade when abandoned.</li>
         <li><b>Particles</b>: the agents themselves, with a short trace of their recent positions.</li>
       </ul>
-      <p>Agents can multiply on food and starve on bare ground, so successful routes reinforce and dead-end branches retract. It is a model in the family of Jones (2010) Physarum agent simulations: a sketch of how real <i>Physarum polycephalum</i> behaves, not a measurement of it. Units are grid cells and ticks.</p>
-      <h3>Competition fairness</h3>
-      <p>Your drawing and the slime's network are turned into the same kind of graph and scored with the same terrain costs. The slime is never shown a shortest path: no route-finding algorithm guides it. The slime does not always win.</p>
+      <p>The Living Canvas is deliberately slow: one story, from spore to a pruned and reshaping network, takes about 4,800 ticks, spread over the 5, 10 or 20 minutes you choose. Agents can multiply on food and starve on bare ground, so successful routes reinforce and dead-end branches retract. It is a model in the family of Jones (2010) Physarum agent simulations: a sketch of how real <i>Physarum polycephalum</i> behaves, not a measurement of it. Units are grid cells and ticks.</p>
+      <h3>Competition</h3>
+      <p>You take turns. On the slime's turn it grows, sped up, until it makes a new connection or runs out of time; because it grows in parallel, one turn can link several food sources. On your turn you may connect as many new pairs as the slime just did (one in the first round), within a time limit. Whoever connects every food source first wins the race; if you finish in the same round, the better network wins. Your drawing and the slime's network are turned into the same kind of graph and scored with the same terrain costs. The slime is never shown a shortest path: no route-finding algorithm guides it. The slime does not always win.</p>
       <h3>Keys</h3>
-      <p><kbd>Space</kbd> play/pause · <kbd>S</kbd> step · <kbd>H</kbd> hide controls · <kbd>F</kbd> fullscreen · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> modes · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>?</kbd> help. Drag to pan, wheel or pinch to zoom (in the Lab, use two fingers or hold <kbd>Shift</kbd> to pan).</p>
+      <p><kbd>Space</kbd> play/pause · <kbd>H</kbd> hide controls · <kbd>F</kbd> fullscreen · <kbd>1</kbd> Build · <kbd>2</kbd> Control · <kbd>3</kbd> Competition · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>?</kbd> help. Drag to pan, wheel or pinch to zoom (in Build, use two fingers or hold <kbd>Shift</kbd> to pan).</p>
     </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -1,17 +1,17 @@
 {
- "when": "2026-12-12T03:14:20.380Z",
- "base": "https://jryreng.github.io/apps/slime/",
+ "when": "2026-12-12T04:46:03.451Z",
+ "base": "http://localhost:4174/apps/slime/",
  "environment": "Chromium (Playwright) with SwiftShader software WebGL2 in a Linux container; not a physical device",
  "results": [
   {
-   "name": "landing: live colony runs behind the title",
+   "name": "landing: live colony grows slowly behind the title",
    "ok": true,
-   "detail": "ticks 0→196"
+   "detail": "ticks 2→27"
   },
   {
-   "name": "landing: BIZ UDMincho loaded; three entries; back link to the hub",
+   "name": "landing: BIZ UDMincho; two entries (Living Canvas, Competition), no Laboratory; back link to the hub",
    "ok": true,
-   "detail": ""
+   "detail": "Living CanvasPlant a spore, place food, then watch it grow for minutes. / CompetitionRace the slime: take turns connecting the food."
   },
   {
    "name": "landing: no video link while no URL is supplied",
@@ -29,44 +29,84 @@
    "detail": ""
   },
   {
-   "name": "canvas: opens from the hash with the art panel",
+   "name": "build: Living Canvas opens on Build with an empty, paused dish (no slime)",
+   "ok": true,
+   "detail": "{\"mode\":\"build\",\"colonies\":0,\"food\":0,\"n\":0,\"tick\":0,\"running\":false}"
+  },
+  {
+   "name": "build: tabs are Build and Control only",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "canvas: five view presets incl. combined, eight palettes, five art presets",
+   "name": "build: places a spore and food",
+   "ok": true,
+   "detail": "{\"c\":1,\"f\":5}"
+  },
+  {
+   "name": "build: wall tool paints; undo and redo restore",
+   "ok": true,
+   "detail": "0→569→0→569"
+  },
+  {
+   "name": "build: nothing grows while building",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "canvas: art preset thumbnails rendered from the live run",
+   "name": "build: scientific extras are collapsed under Advanced",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "canvas: palette change is visual only (physics untouched)",
+   "name": "control: opens with duration picker and Start",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "canvas: 1080p 16:9 PNG export has the right size",
-   "ok": true,
-   "detail": "1920×1080, 2142 ms, 3.3 MB"
-  },
-  {
-   "name": "canvas: 4K 9:16 PNG export has the right size",
-   "ok": true,
-   "detail": "2160×3840, 2719 ms, 11.9 MB"
-  },
-  {
-   "name": "canvas: cancelling a recording saves nothing",
+   "name": "control: flat, still background by default (no chemical clouds, no animated grain)",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "canvas: live recording produces a video file",
+   "name": "control: 10-minute pace ≈ 8 ticks/s, 5-minute ≈ 16 ticks/s",
    "ok": true,
-   "detail": "slime-live.mp4"
+   "detail": "7.9 / 15.8 ticks/s"
+  },
+  {
+   "name": "control: the spore releases agents and the colony grows",
+   "ok": true,
+   "detail": "3563 agents"
+  },
+  {
+   "name": "control: palette change is visual only (physics untouched)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "control: six view presets, five art presets and eight palettes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "control: 1080p 16:9 PNG export has the right size",
+   "ok": true,
+   "detail": "1920×1080, 1958 ms, 0.6 MB"
+  },
+  {
+   "name": "control: 4K 9:16 PNG export has the right size",
+   "ok": true,
+   "detail": "2160×3840, 2430 ms, 2.2 MB"
+  },
+  {
+   "name": "control: ● Rec button records the canvas and saves a video when stopped",
+   "ok": true,
+   "detail": "slime-live.mp4 (button showed \"■ 0:02\")"
+  },
+  {
+   "name": "control: cancelling a recording saves nothing",
+   "ok": true,
+   "detail": ""
   },
   {
    "name": "canvas: no console errors",
@@ -74,54 +114,54 @@
    "detail": ""
   },
   {
-   "name": "lab: wall tool paints; undo and redo restore",
-   "ok": true,
-   "detail": "0→569→0→569"
-  },
-  {
-   "name": "lab: no agent stands inside a wall after painting",
-   "ok": true,
-   "detail": "0"
-  },
-  {
-   "name": "lab: scientific mode shows every model parameter with units",
+   "name": "build: returning to Build pauses the run",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "lab: concentration heatmap with legend",
+   "name": "build advanced: scientific mode shows every model parameter with units",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "lab: CSV time series export",
+   "name": "build advanced: concentration heatmap with legend",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "lab: checkpoint saved on device and resumed at the saved tick",
-   "ok": true,
-   "detail": "saved 1079, resumed 1079"
-  },
-  {
-   "name": "lab: Tokyo map labelled as a schematic reconstruction, not surveyed",
+   "name": "build advanced: CSV time series export",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "lab: no console errors",
+   "name": "build advanced: checkpoint saved on device and resumed at the saved tick",
+   "ok": true,
+   "detail": "saved 621, resumed 621"
+  },
+  {
+   "name": "build: Tokyo map labelled as a schematic reconstruction, not surveyed",
    "ok": true,
    "detail": ""
   },
   {
-   "name": "compete: human network drawn by clicking terminals connects all pairs",
+   "name": "build: no console errors",
    "ok": true,
-   "detail": "K 100, L 827.5"
+   "detail": ""
   },
   {
-   "name": "compete: slime run finishes, both scored with the same formula, verdict shown",
+   "name": "compete: opens on Set up with map choice",
    "ok": true,
-   "detail": "You win; you S 68.49 K 100; slime S 50.29 K 66.66666666666667; tick 1555 (cap)"
+   "detail": ""
+  },
+  {
+   "name": "compete: turns alternate (you, then the slime) and are logged per round",
+   "ok": true,
+   "detail": "Round 1: you connected 1/15 pairs. | Round 1: the slime connected 3/15 pairs. | Round 2: you connected 6/15 pairs. | Round 2: the slime connected 10/15 pairs. | Round 3: you connected 15/15 pairs. | Round 3: the slime connected 15/15 pairs."
+  },
+  {
+   "name": "compete: race ends with a verdict; both networks scored with the same formula",
+   "ok": true,
+   "detail": "Both finished in round 3: the slime wins on network quality; you K 100 S 68.49; slime K 100 S 78.23"
   },
   {
    "name": "compete: results JSON export",
@@ -164,7 +204,7 @@
    "detail": ""
   },
   {
-   "name": "keyboard: 2 opens the Lab",
+   "name": "keyboard: 2 opens Control",
    "ok": true,
    "detail": ""
   },
@@ -174,7 +214,7 @@
    "detail": ""
   },
   {
-   "name": "keyboard: S steps one tick",
+   "name": "keyboard: Space resumes",
    "ok": true,
    "detail": ""
   },
@@ -196,44 +236,58 @@
  ],
  "metrics": {
   "landing": {
-   "ticksPerSecond": 61.6,
-   "rafPerSecond": 6.5,
-   "agents": 6218,
-   "jsHeapMB": 81.4,
-   "target": "60 ticks/s at 1×"
+   "ticksPerSecond": 8.2,
+   "rafPerSecond": 7,
+   "agents": 3641,
+   "jsHeapMB": 53.5,
+   "target": "8 ticks/s (one 4,800-tick story over 10 minutes)"
+  },
+  "pacing": {
+   "10 min": 7.9,
+   "5 min": 15.8,
+   "storyTicks": 4800
   },
   "export_1080p_16:9": {
    "width": 1920,
    "height": 1080,
-   "ms": 2142,
-   "bytes": 3313598
+   "ms": 1958,
+   "bytes": 616214
   },
   "export_4K_9:16": {
    "width": 2160,
    "height": 3840,
-   "ms": 2719,
-   "bytes": 11885802
+   "ms": 2430,
+   "bytes": 2204743
   },
-  "competitionSeconds": 18,
+  "competitionSeconds": 9,
   "competition": {
-   "verdict": "You win",
+   "verdict": "Both finished in round 3: the slime wins on network quality",
+   "rounds": 3,
+   "humanCompletedInRound": 3,
+   "slimeCompletedInRound": 3,
+   "log": [
+    "Round 1: you connected 1/15 pairs.",
+    "Round 1: the slime connected 3/15 pairs.",
+    "Round 2: you connected 6/15 pairs.",
+    "Round 2: the slime connected 10/15 pairs.",
+    "Round 3: you connected 15/15 pairs.",
+    "Round 3: the slime connected 15/15 pairs."
+   ],
    "human": {
     "S": 68.48551320638964,
     "K": 100,
     "L": 827.4972379931525
    },
    "slime": {
-    "S": 50.286895729974965,
-    "K": 66.66666666666667,
-    "L": 960.0250821950143
-   },
-   "tick": 1555,
-   "timedOut": true
+    "S": 78.22770540225511,
+    "K": 100,
+    "L": 779.1498450868802
+   }
   },
   "bundle": {
-   "slime-Asz3NZnN.js": 88430,
-   "slime-eKc-0cqK.css": 10588,
-   "worker-B4x-GwM8.js": 21501
+   "slime-CLSoL6tC.css": 11085,
+   "slime-CaJhzMq1.js": 92619,
+   "worker-CoCL-yZW.js": 21564
   }
  }
 }

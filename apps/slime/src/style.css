@@ -51,8 +51,13 @@ body[data-mode="landing"] #dock { display: none; }
 .modes button[aria-selected="true"] { color: var(--bg); background: var(--mint); }
 .transport { display: flex; align-items: center; gap: 4px; }
 .transport button { width: 30px; height: 30px; }
-.speed select { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px; font-size: 0.78rem; }
-.speed option { background: #111; }
+/* Build edits a paused world; Competition runs its own turns. Neither uses the play controls. */
+body[data-mode="build"] .transport button, body[data-mode="compete"] .transport, body[data-mode="compete"] .modes { display: none; }
+.top-actions .rec { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
+.top-actions .rec.on { border-color: #E8BACB; color: #E8BACB; }
+body:not([data-mode="control"]) .top-actions .rec { display: none; }
+details.adv { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; }
+details.adv > summary { cursor: pointer; color: var(--mint-d); font-size: 0.72rem; letter-spacing: 0.18em; text-transform: lowercase; padding: 10px 0; }
 .readout { font-family: var(--mono); font-size: 0.68rem; color: var(--dim); min-width: 9.5em; }
 .panel-toggle { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 0.78rem; }
 
@@ -146,3 +151,4 @@ body.clean #top .top-actions { pointer-events: auto; }
   body:not(.panel-closed) #dock { bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+ol.log { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 0.74rem; line-height: 1.6; }

@@ -9,7 +9,7 @@ test("every preset round-trips through the versioned JSON format and has connect
     assert.deepEqual(back.env, m.env, name); assert.equal(back.food.length, m.food.length);
     const terms = m.food.map(f => ({ x: f.x, y: f.y })), ref = reference(terms, costRaster(m.env, true), m.w, m.h);
     assert.equal(ref.unreachable.length, 0, `${name} has unreachable terminals`);
-    assert.ok(m.colonies.length >= 1, name);
+    assert.ok(name === "Empty dish" ? !m.colonies.length && !m.food.length : m.colonies.length >= 1, name);   // the Build starting point is empty on purpose
   }
 });
 test("generators are seeded", () => {
