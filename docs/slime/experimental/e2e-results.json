@@ -1,0 +1,32 @@
+{
+ "when": "2026-12-12T22:29:24.426Z",
+ "base": "http://localhost:4176/apps/slime/",
+ "results": [
+  {
+   "name": "default: experimental modules off, panel hidden, no modulation, no capture",
+   "ok": true,
+   "detail": "{\"active\":false,\"hidden\":true,\"mod\":null,\"ls\":null,\"tracks\":0}"
+  },
+  {
+   "name": "default: Experimental button only in Living Canvas › Control",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "panel: opens on the left, right-side controls keep their place",
+   "ok": true,
+   "detail": "exp x=14, panel x=1096"
+  },
+  {
+   "name": "panel: movable by its header (position remembered)",
+   "ok": true,
+   "detail": "14,64 → 134,123.5"
+  },
+  {
+   "name": "run completed",
+   "ok": false,
+   "detail": "page.click: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - waiting for locator('#exp [aria-label=\"Collapse\"]')\u001b[22m\n\u001b[2m    - locator resolved to <button class=\"mini\" type=\"button\" aria-expanded=\"true\" aria-label=\"Collapse\">–</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m    - element is visible, enabled and stable\u001b[22m\n\u001b[2m    - scrolling into view if needed\u001b[22m\n\n    at /home/user/jryreng.github.io/tests/e2e-exp.mjs:61:13"
+  }
+ ],
+ "metrics": {}
+}
