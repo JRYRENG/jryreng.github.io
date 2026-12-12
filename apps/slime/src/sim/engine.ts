@@ -24,6 +24,9 @@ export interface Params {
   foodLog: number;        // Weber-law (logarithmic) food response weight: ln(1 + A/1e-20). Distant food stays sensed, the gradient follows the diffused chemical around walls
   explorers: number;      // fraction of agents (every 1/explorers-th agent slot) that weight the trail by explorerTrail: a persistent exploring subpopulation
   explorerTrail: number;  // trail weight of explorers (1 = same as everyone)
+  explorerNoise: number;
+  explorerFood: number;
+  explorerPeriod: number; // 0: explorer role is fixed; otherwise agents take turns exploring for this many ticks (staggered), so blooms keep pulsing out and retracting   // food sensitivity of explorers relative to everyone (lower: they keep wandering between routes instead of converging on food)  // random turning of explorers (rad/tick); higher spreads the exploring front into a fan
   uptake: number;         // fraction of the food chemical absorbed per agent per tick (covered food stops dominating the far field)
   repelWeight: number;    // how strongly agents avoid the repellent field
   repelEmit: number;
@@ -44,7 +47,7 @@ export interface Params {
 
 export const DEFAULT_PARAMS: Params = {
   sensorAngle: 45, sensorDistance: 9, rotation: 0.785, speed: 1.4, persistence: 0.97, diffusion: 0.5, deposit: 0.9, noise: 0.18,
-  trailMax: 12, foodWeight: 1, foodSat: 30, foodEmit: 1.2, foodDiffusion: 1.2, foodPersistence: 0.98, foodLog: 1, explorers: 0.1, explorerTrail: 0.15, uptake: 0.8, repelWeight: 1.5, repelEmit: 1,
+  trailMax: 12, foodWeight: 1, foodSat: 30, foodEmit: 1.2, foodDiffusion: 1.2, foodPersistence: 0.98, foodLog: 1, explorers: 0.1, explorerTrail: 0.15, explorerNoise: 0.18, explorerFood: 1, explorerPeriod: 0, uptake: 0.8, repelWeight: 1.5, repelEmit: 1,
   consumeRate: 0.002, growth: 0.01, foodGrowth: 6, window: 4, crowdMax: 14, isolated: 1, death: 0, starve: 0.002, emitRate: 100, maxAgents: 30000, waterBlocked: true, capacity: 2, dt: 1,
 };
 
@@ -67,6 +70,9 @@ export const PARAM_INFO: Record<keyof Params, { label: string; unit: string; min
   foodLog: { label: "Food sensing (log)", unit: "weight", min: 0, max: 5, step: 0.05 },
   explorers: { label: "Explorer fraction", unit: "of agents", min: 0, max: 0.5, step: 0.01 },
   explorerTrail: { label: "Explorer trail weight", unit: "×", min: 0, max: 1, step: 0.01 },
+  explorerNoise: { label: "Explorer random turning", unit: "rad/tick", min: 0, max: 3, step: 0.01 },
+  explorerFood: { label: "Explorer food sensitivity", unit: "×", min: 0, max: 1, step: 0.01 },
+  explorerPeriod: { label: "Explorer turn length", unit: "ticks (0 = fixed explorers)", min: 0, max: 2000, step: 10 },
   uptake: { label: "Chemical uptake", unit: "fraction/agent/tick", min: 0, max: 1, step: 0.01 },
   repelWeight: { label: "Repellent sensitivity", unit: "weight", min: 0, max: 5, step: 0.05 },
   repelEmit: { label: "Repellent emission", unit: "units/cell/tick", min: 0, max: 5, step: 0.05 },
@@ -200,14 +206,14 @@ export class Engine {
   /** removes agents standing on blocked cells (after map edits) */
   cull() { this.removeWhere(i => this.isBlocked(this.idx(this.ax[i], this.ay[i]))); }
 
-  private sense(x: number, y: number, a: number, tw: number) {
+  private sense(x: number, y: number, a: number, tw: number, fw: number) {
     const d = this.params.sensorDistance;
     const sx = Math.floor(x + Math.cos(a) * d), sy = Math.floor(y + Math.sin(a) * d);
     if (sx < 0 || sx >= this.w || sy < 0 || sy >= this.h) return -1e3;
     const i = sy * this.w + sx;
     if (this.isBlocked(i)) return -1e3;
     const fa = this.A[i], fr = this.R[i];   // saturating response: far gradients still count, food never swamps the trail
-    return tw * this.C[i] + this.params.foodWeight * (fa / (1 + fa / this.params.foodSat)) + this.params.foodLog * Math.log(1 + fa * 1e20) - this.params.repelWeight * (fr / (1 + fr / this.params.foodSat));
+    return tw * this.C[i] + fw * (this.params.foodWeight * (fa / (1 + fa / this.params.foodSat)) + this.params.foodLog * Math.log(1 + fa * 1e20)) - this.params.repelWeight * (fr / (1 + fr / this.params.foodSat));
   }
 
   private rebuildFood() {
@@ -239,13 +245,15 @@ export class Engine {
     const own = this.own, cap = p.capacity, ex = cap > 0;
     if (ex) { own.fill(0); for (let i = 0; i < this.n; i++) own[this.idx(this.ax[i], this.ay[i])]++; }
     // ---- agents ----
-    const every = p.explorers > 0 ? Math.max(1, Math.round(1 / p.explorers)) : Infinity;   // shortcut: role is the slot index, so compaction can swap an agent's role; the fraction stays fixed
+    const every = p.explorers > 0 ? Math.max(1, Math.round(1 / p.explorers)) : Infinity;   // shortcut: role comes from the slot index, so compaction can swap an agent's role; the fraction stays fixed
     for (let i = 0; i < this.n; i++) {
       let x = this.ax[i], y = this.ay[i], hd = this.ah[i];
-      const tw = i % every === 0 ? p.explorerTrail : 1;
-      const c = this.sense(x, y, hd, tw), l = this.sense(x, y, hd - ang, tw), r = this.sense(x, y, hd + ang, tw);
+      const role = p.explorerPeriod > 0 ? i + Math.floor((this.tick + ((i * 2654435761) >>> 20)) / p.explorerPeriod) : i;   // staggered per agent
+      const tw = role % every === 0 ? p.explorerTrail : 1;
+      const fw = tw === 1 ? 1 : p.explorerFood;
+      const c = this.sense(x, y, hd, tw, fw), l = this.sense(x, y, hd - ang, tw, fw), r = this.sense(x, y, hd + ang, tw, fw);
       if (c < l || c < r) hd += l === r ? (this.random() < 0.5 ? -rot : rot) : l > r ? -rot : rot;
-      hd += (this.random() - 0.5) * p.noise * dt;
+      hd += (this.random() - 0.5) * (tw === 1 ? p.noise : p.explorerNoise) * dt;
       const s = p.speed * dt * SPEED_MOD[env[this.idx(x, y)]];
       const dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
       // sub-stepped collision so fast agents never tunnel through thin walls

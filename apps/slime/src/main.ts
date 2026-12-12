@@ -14,10 +14,21 @@ export const VIDEO_URL = "";   // shown on the landing page only once a real vid
 type Mode = "landing" | "build" | "control" | "compete";
 /** One "story" (spore → exploration → pruned, reshaping network) is about this many ticks; the duration picker spreads it over 5, 10 or 20 minutes. */
 export const STORY_TICKS = 4800;
-/** Living Canvas releases spores slowly so the colony explores outward instead of blooming at once. */
-export const CANVAS_PARAMS: Partial<Params> = { emitRate: 25 };
+/** Living Canvas: growth opens as a fan-shaped bloom before tubes and loops condense out of it, and keeps blooming
+ *  between the routes afterwards (competition keeps the calibrated defaults). */
+export const CANVAS_PARAMS: Partial<Params> = {
+  emitRate: 25,
+  // agents take turns exploring (300-tick stints, 40% at a time): they wander off the tubes, so blooms keep leaking out between routes
+  // while exploring they ignore trail and food (any pull at all would funnel them back along the tubes)
+  explorers: 0.4, explorerPeriod: 300, explorerTrail: 0, explorerFood: 0, explorerNoise: 1,
+  // fixed material: growth stops at the population cap and nothing starves, so blooming never piles up into lumps;
+  // the same biomass keeps flowing out (also inside closed loops) and back into the routes that carry it
+  starve: 0, growth: 0.01, crowdMax: 20,
+  // gentler pull to food: routes still find it, without piling into large clumps
+  foodWeight: 0.15, foodLog: 0.5, foodGrowth: 1,
+};
 const SPORE = { r: 15, n: 5000 };
-const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-4") ?? "null"); } catch { return null; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-5") ?? "null"); } catch { return null; } })();
 export const S = {
   mode: "landing" as Mode,
   look: { ...DEFAULT_LOOK, ...(saved ?? {}) } as Look,
@@ -310,7 +321,7 @@ function advanced(fill: () => void, label = "Advanced") {
   const d = h("details", { class: "adv", open: S.advOpen, ontoggle: () => (S.advOpen = d.open) }, h("summary", {}, label));
   d.append(...[...panel.children].slice(n)); panel.append(d);
 }
-const saveLook = () => { localStorage.setItem("slime-look-4", JSON.stringify(S.look)); dirty = true; };
+const saveLook = () => { localStorage.setItem("slime-look-5", JSON.stringify(S.look)); dirty = true; };
 function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 
 function controlPanel() {

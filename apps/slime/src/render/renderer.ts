@@ -74,7 +74,7 @@ void main(){
   // extraction uses (occupancy ~0.12), a faint translucent skirt outside it, brighter where biomass is dense
   float aa = max(fwidth(B.b), 1e-4);
   float body = smoothstep(0.3 - aa, 0.3 + aa, B.b);
-  float skirt = smoothstep(0.015, 0.3, B.b) * (1. - body) * 0.4;   // translucent bloom: thin and fading biomass outside the crisp body
+  float skirt = pow(smoothstep(0.004, 0.3, B.b), 0.8) * (1. - body) * 0.38;   // translucent bloom: faint wandering biomass outside the crisp body, amplified
   float fill = 0.28 + 0.42 * smoothstep(0.3, 0.9, B.b);
   col = mix(col, cBio * shade * fill, (body * 0.85 + skirt) * oBio);
   col += cVein * body * (1. - smoothstep(0.3, 0.42, B.b)) * 0.22 * oBio;   // thin bright rim, like a gel edge

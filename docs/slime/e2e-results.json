@@ -1,12 +1,12 @@
 {
- "when": "2026-12-12T07:51:07.657Z",
+ "when": "2026-12-12T08:19:19.848Z",
  "base": "http://localhost:4174/apps/slime/",
  "environment": "Chromium (Playwright) with SwiftShader software WebGL2 in a Linux container; not a physical device",
  "results": [
   {
    "name": "landing: live colony grows slowly behind the title",
    "ok": true,
-   "detail": "ticks 0→25"
+   "detail": "ticks 0→23"
   },
   {
    "name": "landing: BIZ UDMincho; two entries (Living Canvas, Competition), no Laboratory; back link to the hub",
@@ -71,22 +71,22 @@
   {
    "name": "control: 10-minute pace ≈ 8 ticks/s, 5-minute ≈ 16 ticks/s",
    "ok": true,
-   "detail": "8.0 / 15.7 ticks/s"
+   "detail": "8.2 / 15.6 ticks/s"
   },
   {
    "name": "control: the spore releases agents and the colony grows",
    "ok": true,
-   "detail": "3735 agents"
+   "detail": "4509 agents"
   },
   {
    "name": "control: skip ahead fast-forwards the run",
    "ok": true,
-   "detail": "149 → 705"
+   "detail": "150 → 690"
   },
   {
    "name": "control: 2× speed doubles the pace",
    "ok": true,
-   "detail": "15.8 ticks/s"
+   "detail": "16.7 ticks/s"
   },
   {
    "name": "control: 2-minute duration and regrow toggle are offered",
@@ -106,12 +106,12 @@
   {
    "name": "control: 1080p 16:9 PNG export has the right size",
    "ok": true,
-   "detail": "1920×1080, 2124 ms, 2.4 MB"
+   "detail": "1920×1080, 2150 ms, 2.7 MB"
   },
   {
    "name": "control: 4K 9:16 PNG export has the right size",
    "ok": true,
-   "detail": "2160×3840, 2295 ms, 6.3 MB"
+   "detail": "2160×3840, 2732 ms, 8.0 MB"
   },
   {
    "name": "control: ● Rec button records the canvas and saves a video when stopped",
@@ -131,7 +131,7 @@
   {
    "name": "control: restart regrows from a new random seed",
    "ok": true,
-   "detail": "880748 → 754344"
+   "detail": "233971 → 343282"
   },
   {
    "name": "header: Home returns to the landing page and the Living Canvas world is kept",
@@ -191,12 +191,12 @@
   {
    "name": "compete: turns alternate and claims are logged",
    "ok": true,
-   "detail": "8 turns; Round 1: you claimed food 6. | Round 1: the slime claimed food 4. | Round 2: you claimed food 2. | Round 2: the slime claimed food 1. | Round 3: you claimed food 3. | Round 5: the slime claimed food 5."
+   "detail": "9 turns; Round 1: you claimed food 6. | Round 1: the slime claimed food 4. | Round 2: you claimed food 2. | Round 2: the slime claimed food 1. | Round 3: you claimed food 3. | Round 6: you claimed food 5."
   },
   {
    "name": "compete: race ends with a claim verdict; both networks scored with the same formula",
    "ok": true,
-   "detail": "3–3: the slime wins on network quality; you 3, slime 3, open 0, rounds 5"
+   "detail": "You win 4–2 on claimed food; you 4, slime 2, open 0, rounds 6"
   },
   {
    "name": "compete: results JSON export",
@@ -271,36 +271,36 @@
  ],
  "metrics": {
   "landing": {
-   "ticksPerSecond": 8.4,
-   "rafPerSecond": 6.7,
-   "agents": 3604,
-   "jsHeapMB": 60.3,
+   "ticksPerSecond": 8.1,
+   "rafPerSecond": 6.8,
+   "agents": 4009,
+   "jsHeapMB": 44.7,
    "target": "8 ticks/s (one 4,800-tick story over 10 minutes)"
   },
   "pacing": {
-   "10 min": 8,
-   "5 min": 15.7,
+   "10 min": 8.2,
+   "5 min": 15.6,
    "storyTicks": 4800
   },
   "export_1080p_16:9": {
    "width": 1920,
    "height": 1080,
-   "ms": 2124,
-   "bytes": 2377391
+   "ms": 2150,
+   "bytes": 2717644
   },
   "export_4K_9:16": {
    "width": 2160,
    "height": 3840,
-   "ms": 2295,
-   "bytes": 6306913
+   "ms": 2732,
+   "bytes": 7955859
   },
-  "competitionSeconds": 118,
+  "competitionSeconds": 119,
   "competition": {
-   "verdict": "3–3: the slime wins on network quality",
-   "rounds": 5,
+   "verdict": "You win 4–2 on claimed food",
+   "rounds": 6,
    "claimed": {
-    "you": 3,
-    "slime": 3,
+    "you": 4,
+    "slime": 2,
     "open": 0
    },
    "log": [
@@ -309,23 +309,23 @@
     "Round 2: you claimed food 2.",
     "Round 2: the slime claimed food 1.",
     "Round 3: you claimed food 3.",
-    "Round 5: the slime claimed food 5."
+    "Round 6: you claimed food 5."
    ],
    "human": {
-    "S": 16.04730971987201,
-    "K": 20,
-    "L": 500.00000000000307
+    "S": 30.278473614811602,
+    "K": 40,
+    "L": 566.0376705176013
    },
    "slime": {
-    "S": 73.78692705349158,
+    "S": 73.58095570951211,
     "K": 100,
-    "L": 4179.031585039702
+    "L": 4334.59113729782
    }
   },
   "bundle": {
-   "slime-BBiqS0Pb.js": 97458,
+   "slime-XTf-e3bL.js": 97948,
    "slime-gbXoZc95.css": 11244,
-   "worker-CiJfp2zp.js": 21944
+   "worker-CNbno7fE.js": 22139
   }
  }
 }
