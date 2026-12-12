@@ -80,14 +80,15 @@ export const projects: Project[] = [
     summary: "Can you outsmart something without a brain?",
     description:
       "Generate a map with obstacles and food sources, build your own network, and compete against a simulated slime mold. Compare network length, travel distance, efficiency, resource use, connectivity and resilience. Real slime molds find good networks, not always the mathematically optimal one, and the simulation does not pretend otherwise.",
-    status: "in-development",
+    status: "available",
     palette: P["this-slime-has-no-brain"],
     icon: "this-slime-has-no-brain",
     motion: "morph",
     orbit: { radius: 4.1, angle: 0.55, speed: 0.02, y: 0.45 },
+    url: "./apps/slime/",
     tags: ["biology", "network optimization", "simulation"],
     featured: true,
-    available: false,
+    available: true,
     visible: true,
   },
   {

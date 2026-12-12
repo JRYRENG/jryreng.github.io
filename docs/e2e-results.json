@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-12T03:06:12.265Z",
+  "date": "2026-12-12T03:13:38.931Z",
   "renderer": "headless Chromium + SwiftShader (software GL)",
   "perf": {
     "low": {
       "particles": 2500,
-      "msPerFrame": 20.6
+      "msPerFrame": 24.5
     },
     "medium": {
       "particles": 6084,
-      "msPerFrame": 22.7
+      "msPerFrame": 25.2
     },
     "high": {
       "particles": 12100,
-      "msPerFrame": 26.3
+      "msPerFrame": 27.5
     }
   },
   "results": [
@@ -39,7 +39,7 @@
     {
       "name": "origin: mouse force field active while the pointer moves",
       "ok": true,
-      "detail": "uMouseOn=0.85"
+      "detail": "uMouseOn=0.88"
     },
     {
       "name": "origin: hovering the focal point gathers the sphere",
@@ -54,7 +54,7 @@
     {
       "name": "expansion: same particles morph continuously (0 < uMix < 1 mid-way)",
       "ok": true,
-      "detail": "uMix=0.22"
+      "detail": "uMix=0.23"
     },
     {
       "name": "expansion: arrives at the galaxy",
@@ -82,9 +82,9 @@
       "detail": "Triviature · In development · not yet launchable"
     },
     {
-      "name": "project slime: selectable, panel opens, marked unfinished",
+      "name": "project slime: panel opens with a working Launch link to the app",
       "ok": true,
-      "detail": "This Slime Has No Brain · In development · not yet launchable"
+      "detail": "Launch → ./apps/slime/"
     },
     {
       "name": "project freerange: selectable, panel opens, marked unfinished",
@@ -169,7 +169,7 @@
     {
       "name": "reduced motion: expansion is shortened",
       "ok": true,
-      "detail": "770 ms"
+      "detail": "805 ms"
     },
     {
       "name": "keyboard: index -> project works",
@@ -184,7 +184,7 @@
     {
       "name": "quality levels rebuild the particle system",
       "ok": true,
-      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":20.6},\"medium\":{\"particles\":6084,\"msPerFrame\":22.7},\"high\":{\"particles\":12100,\"msPerFrame\":26.3}}"
+      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":24.5},\"medium\":{\"particles\":6084,\"msPerFrame\":25.2},\"high\":{\"particles\":12100,\"msPerFrame\":27.5}}"
     },
     {
       "name": "GPU context loss: rendering recovers",

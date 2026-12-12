@@ -1,12 +1,12 @@
 {
- "when": "2026-12-12T03:09:34.228Z",
- "base": "http://localhost:4174/apps/slime/",
+ "when": "2026-12-12T03:14:20.380Z",
+ "base": "https://jryreng.github.io/apps/slime/",
  "environment": "Chromium (Playwright) with SwiftShader software WebGL2 in a Linux container; not a physical device",
  "results": [
   {
    "name": "landing: live colony runs behind the title",
    "ok": true,
-   "detail": "ticks 0→189"
+   "detail": "ticks 0→196"
   },
   {
    "name": "landing: BIZ UDMincho loaded; three entries; back link to the hub",
@@ -51,12 +51,12 @@
   {
    "name": "canvas: 1080p 16:9 PNG export has the right size",
    "ok": true,
-   "detail": "1920×1080, 2044 ms, 3.3 MB"
+   "detail": "1920×1080, 2142 ms, 3.3 MB"
   },
   {
    "name": "canvas: 4K 9:16 PNG export has the right size",
    "ok": true,
-   "detail": "2160×3840, 2668 ms, 11.9 MB"
+   "detail": "2160×3840, 2719 ms, 11.9 MB"
   },
   {
    "name": "canvas: cancelling a recording saves nothing",
@@ -101,7 +101,7 @@
   {
    "name": "lab: checkpoint saved on device and resumed at the saved tick",
    "ok": true,
-   "detail": "saved 1099, resumed 1099"
+   "detail": "saved 1079, resumed 1079"
   },
   {
    "name": "lab: Tokyo map labelled as a schematic reconstruction, not surveyed",
@@ -121,7 +121,7 @@
   {
    "name": "compete: slime run finishes, both scored with the same formula, verdict shown",
    "ok": true,
-   "detail": "You win; you S 68.49 K 100; slime S 50.29 K 66.66666666666667; tick 1534 (cap)"
+   "detail": "You win; you S 68.49 K 100; slime S 50.29 K 66.66666666666667; tick 1555 (cap)"
   },
   {
    "name": "compete: results JSON export",
@@ -196,25 +196,25 @@
  ],
  "metrics": {
   "landing": {
-   "ticksPerSecond": 61.7,
-   "rafPerSecond": 6.7,
-   "agents": 6210,
-   "jsHeapMB": 86.4,
+   "ticksPerSecond": 61.6,
+   "rafPerSecond": 6.5,
+   "agents": 6218,
+   "jsHeapMB": 81.4,
    "target": "60 ticks/s at 1×"
   },
   "export_1080p_16:9": {
    "width": 1920,
    "height": 1080,
-   "ms": 2044,
-   "bytes": 3318423
+   "ms": 2142,
+   "bytes": 3313598
   },
   "export_4K_9:16": {
    "width": 2160,
    "height": 3840,
-   "ms": 2668,
-   "bytes": 11900856
+   "ms": 2719,
+   "bytes": 11885802
   },
-  "competitionSeconds": 17,
+  "competitionSeconds": 18,
   "competition": {
    "verdict": "You win",
    "human": {
@@ -223,11 +223,11 @@
     "L": 827.4972379931525
    },
    "slime": {
-    "S": 50.29377358521077,
+    "S": 50.286895729974965,
     "K": 66.66666666666667,
-    "L": 959.3449200000658
+    "L": 960.0250821950143
    },
-   "tick": 1534,
+   "tick": 1555,
    "timedOut": true
   },
   "bundle": {
