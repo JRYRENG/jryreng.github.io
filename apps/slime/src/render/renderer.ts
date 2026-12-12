@@ -74,7 +74,7 @@ void main(){
   // extraction uses (occupancy ~0.12), a faint translucent skirt outside it, brighter where biomass is dense
   float aa = max(fwidth(B.b), 1e-4);
   float body = smoothstep(0.3 - aa, 0.3 + aa, B.b);
-  float skirt = smoothstep(0.04, 0.3, B.b) * (1. - body) * 0.1;
+  float skirt = smoothstep(0.015, 0.3, B.b) * (1. - body) * 0.4;   // translucent bloom: thin and fading biomass outside the crisp body
   float fill = 0.28 + 0.42 * smoothstep(0.3, 0.9, B.b);
   col = mix(col, cBio * shade * fill, (body * 0.85 + skirt) * oBio);
   col += cVein * body * (1. - smoothstep(0.3, 0.42, B.b)) * 0.22 * oBio;   // thin bright rim, like a gel edge
@@ -83,6 +83,7 @@ void main(){
   col += cCore * core * 0.25 * oBio;
   // veins: contours of long-term traffic, so a busier route is both wider and brighter and thins out (tapers) as traffic drops
   float va = max(fwidth(B.a), 1e-4), vein = pow(B.a, vContrast);
+  col = mix(col, cVein, smoothstep(0.04, 0.5, B.a) * (1. - body) * 0.3 * uVeinOn);   // remaining paths: old routes stay as faint traces after the traffic has left
   float vline = smoothstep(0.5 - va, 0.5 + va, B.a) * body;
   col = mix(col, cVein, vline * (0.3 + 0.6 * vein) * uVeinOn);
   col += cVein * vein * vline * uVeinOn * 0.2;

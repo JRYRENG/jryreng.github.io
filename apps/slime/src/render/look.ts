@@ -34,8 +34,8 @@ export const DEFAULT_LOOK: Look = {
   background: ROLE.background,
   chemOn: false, chemOpacity: 0.55, foodChemOn: false, foodChemOpacity: 0.25,   // clouds off: the slime grows over a flat, still background
   biomassOn: true, biomassOpacity: 0.8, veinsOn: true, veinContrast: 1.6, trailThickness: 1,
-  particlesOn: true, particleSize: 1.2, particleOpacity: 0.35, particleHistory: 3,
-  edgeSoftness: 1.5, bloom: 0.18, grain: 0, vignette: 0.35, exposure: 1,
+  particlesOn: true, particleSize: 1.2, particleOpacity: 0.5, particleHistory: 6,
+  edgeSoftness: 1.5, bloom: 0.35, grain: 0, vignette: 0.35, exposure: 1,
   mapOn: true, markersOn: true,
 };
 

@@ -17,7 +17,7 @@ export const STORY_TICKS = 4800;
 /** Living Canvas releases spores slowly so the colony explores outward instead of blooming at once. */
 export const CANVAS_PARAMS: Partial<Params> = { emitRate: 25 };
 const SPORE = { r: 15, n: 5000 };
-const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-3") ?? "null"); } catch { return null; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-4") ?? "null"); } catch { return null; } })();
 export const S = {
   mode: "landing" as Mode,
   look: { ...DEFAULT_LOOK, ...(saved ?? {}) } as Look,
@@ -304,7 +304,7 @@ function advanced(fill: () => void, label = "Advanced") {
   const d = h("details", { class: "adv", open: S.advOpen, ontoggle: () => (S.advOpen = d.open) }, h("summary", {}, label));
   d.append(...[...panel.children].slice(n)); panel.append(d);
 }
-const saveLook = () => { localStorage.setItem("slime-look-3", JSON.stringify(S.look)); dirty = true; };
+const saveLook = () => { localStorage.setItem("slime-look-4", JSON.stringify(S.look)); dirty = true; };
 function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 
 function controlPanel() {
