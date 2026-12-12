@@ -17,7 +17,7 @@ export const STORY_TICKS = 4800;
 /** Living Canvas releases spores slowly so the colony explores outward instead of blooming at once. */
 export const CANVAS_PARAMS: Partial<Params> = { emitRate: 25 };
 const SPORE = { r: 15, n: 5000 };
-const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-2") ?? "null"); } catch { return null; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("slime-look-3") ?? "null"); } catch { return null; } })();
 export const S = {
   mode: "landing" as Mode,
   look: { ...DEFAULT_LOOK, ...(saved ?? {}) } as Look,
@@ -72,6 +72,8 @@ export function loadMap(m: MapData, seed = S.seed, fit = true) {
   send("run", { running: S.running, rate: S.rate });
   if (fit) fitView(); else dirty = true;
 }
+/** Living Canvas runs get a new seed each time, so the same spores grow a different network; the seed is shown so a run can be repeated (Advanced). Competition keeps its fixed seed. */
+const freshSeed = () => 1 + Math.floor(Math.random() * 999998);
 export const storyRate = () => STORY_TICKS / (S.duration * 60);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function setRunning(r: boolean) {
@@ -275,15 +277,19 @@ export function go(mode: Mode) {
   S.mode = mode; document.body.dataset.mode = mode;
   document.querySelectorAll<HTMLButtonElement>(".modes button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.go === mode)));
   if (mode !== "build") { S.heat = "none"; document.getElementById("legend")!.hidden = true; }
-  if (mode !== "compete") {
+  if (mode === "landing") {
+    if (from === "build" || from === "control") canvasMap = S.map;   // Home keeps the Living Canvas world for when you come back
+    if (from !== "landing") { S.params = { ...CANVAS_PARAMS }; S.rate = storyRate(); loadMap(PRESETS["Open dish"](), 1); setRunning(!reduced); }
+  } else if (mode !== "compete") {
     if (from === "compete" || from === "landing") { S.params = { ...CANVAS_PARAMS }; S.rate = storyRate(); }
-    if (from === "landing" && mode === "build") { S.running = false; loadMap(PRESETS["Empty dish"](), 1); }   // the Living Canvas starts from an empty dish
+    if (from === "landing" && (mode === "build" || canvasMap)) { S.running = false; loadMap(canvasMap ?? PRESETS["Empty dish"](), freshSeed()); if (mode === "control") setRunning(true); }   // the Living Canvas starts from an empty dish, or the world you left
     if (from === "compete") { S.running = false; loadMap(canvasMap ?? PRESETS["Empty dish"](), S.seed); }
     if (mode === "build") setRunning(false);
+    if (mode === "control" && from === "build") setRunning(true);   // Control is for watching: start as soon as you arrive from Build
   }
   S.view.fit = mode === "landing" ? "cover" : "contain";   // Build and Control show the whole world, so nothing placed is cropped
   fitView();
-  if (mode !== "landing" && location.hash !== `#${mode}`) history.replaceState(null, "", `#${mode}`);
+  if (location.hash !== (mode === "landing" ? "" : `#${mode}`)) history.replaceState(null, "", mode === "landing" ? location.pathname : `#${mode}`);
   buildPanel(); dirty = true;
 }
 export function buildPanel() {
@@ -298,7 +304,7 @@ function advanced(fill: () => void, label = "Advanced") {
   const d = h("details", { class: "adv", open: S.advOpen, ontoggle: () => (S.advOpen = d.open) }, h("summary", {}, label));
   d.append(...[...panel.children].slice(n)); panel.append(d);
 }
-const saveLook = () => { localStorage.setItem("slime-look-2", JSON.stringify(S.look)); dirty = true; };
+const saveLook = () => { localStorage.setItem("slime-look-3", JSON.stringify(S.look)); dirty = true; };
 function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 
 function controlPanel() {
@@ -601,7 +607,7 @@ document.addEventListener("click", e => {
     case "toggle": setRunning(!S.running); break;
     case "play": setRunning(true); t.hidden = true; break;
     case "step": setRunning(false); send("step", { n: 1 }); break;
-    case "reset": if (S.mode === "compete") compete.reset(); else loadMap(S.map, S.seed); break;
+    case "reset": if (S.mode === "compete") compete.reset(); else { loadMap(S.map, freshSeed()); toast(`Restarted from the spores · seed ${S.seed}`); } break;
     case "record": liveRecord(); break;
     case "help": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
     case "hide": document.body.classList.toggle("clean"); break;

@@ -70,14 +70,22 @@ void main(){
   float by = texture(tB, g2uv(g + vec2(0, 1))).b - texture(tB, g2uv(g - vec2(0, 1))).b;
   vec3 n = normalize(vec3(-bx, -by, 0.35));
   float shade = 0.7 + 0.5 * max(0., dot(n, normalize(vec3(-0.5, -0.6, 0.8))));
-  col = mix(col, cBio * shade, B.b * oBio);
+  // crisp silhouette: one antialiased isocontour (about one screen pixel wide) at the density the network
+  // extraction uses (occupancy ~0.12), a faint translucent skirt outside it, brighter where biomass is dense
+  float aa = max(fwidth(B.b), 1e-4);
+  float body = smoothstep(0.3 - aa, 0.3 + aa, B.b);
+  float skirt = smoothstep(0.04, 0.3, B.b) * (1. - body) * 0.1;
+  float fill = 0.28 + 0.42 * smoothstep(0.3, 0.9, B.b);
+  col = mix(col, cBio * shade * fill, (body * 0.85 + skirt) * oBio);
+  col += cVein * body * (1. - smoothstep(0.3, 0.42, B.b)) * 0.22 * oBio;   // thin bright rim, like a gel edge
   // colony cores: where biomass is most concentrated (density-derived, not a drawn sphere)
   float core = smoothstep(0.6, 0.85, B.b);
-  col += cCore * core * 0.35 * oBio;
-  // veins: long-term routes
-  float vein = pow(B.a, vContrast);
-  col = mix(col, cVein, vein * uVeinOn * 0.85);
-  col += cVein * vein * vein * uVeinOn * 0.3;
+  col += cCore * core * 0.25 * oBio;
+  // veins: contours of long-term traffic, so a busier route is both wider and brighter and thins out (tapers) as traffic drops
+  float va = max(fwidth(B.a), 1e-4), vein = pow(B.a, vContrast);
+  float vline = smoothstep(0.5 - va, 0.5 + va, B.a) * body;
+  col = mix(col, cVein, vline * (0.3 + 0.6 * vein) * uVeinOn);
+  col += cVein * vein * vline * uVeinOn * 0.2;
   col = mix(col, cWall, smoothstep(0.15, 0.85, env.r) * max(oMap, 0.6));
   if (uMarkers > 0.5) for (int i = 0; i < 48; i++) {
     if (float(i) >= uFoodN) break;

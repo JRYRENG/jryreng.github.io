@@ -56,6 +56,8 @@ body[data-mode="build"] .transport button, body[data-mode="compete"] .transport,
 .top-actions .rec { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
 .top-actions .rec.on { border-color: #E8BACB; color: #E8BACB; }
 body:not([data-mode="control"]) .top-actions .rec { display: none; }
+.top-actions .home { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
+body[data-mode="landing"] .top-actions .home { display: none; }
 details.adv { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; }
 details.adv > summary { cursor: pointer; color: var(--mint-d); font-size: 0.72rem; letter-spacing: 0.18em; text-transform: lowercase; padding: 10px 0; }
 .readout { font-family: var(--mono); font-size: 0.68rem; color: var(--dim); min-width: 9.5em; }

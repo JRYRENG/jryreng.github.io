@@ -84,10 +84,9 @@ try {
 
     // ---------- Control ----------
     await p.click('button:has-text("Next: Control")'); await sleep(600);
-    check("control: opens with duration picker and Start", (await p.getAttribute("body", "data-mode")) === "control" && await p.isVisible('#panel button:text-is("Start growing")') && await p.isVisible('#panel .chips button:text-is("10 min")'));
+    check("control: starts growing on arrival from Build, with the duration picker", (await p.getAttribute("body", "data-mode")) === "control" && await p.evaluate(() => window.__slime.S.running) && await p.isVisible('#panel button:text-is("Pause")') && await p.isVisible('#panel .chips button:text-is("10 min")'));
     const look = await p.evaluate(() => window.__slime.S.look);
     check("control: flat, still background by default (no chemical clouds, no animated grain)", !look.chemOn && !look.foodChemOn && look.grain === 0);
-    await p.click('#panel button:text-is("Start growing")');
     const tps10 = await ticksPerSecond(p, 6000);
     await p.click('#panel .chips button:text-is("5 min")'); const tps5 = await ticksPerSecond(p, 4000);
     await p.click('#panel .chips button:text-is("10 min")');
@@ -130,6 +129,18 @@ try {
       check("control: cancelling a recording saves nothing", cancelled);
     }
     check("canvas: no console errors", errors.length === 0, errors.join(" | "));
+    // restart regrows from a new seed (same spores, different network); Home goes back and keeps the world
+    const seedA = await p.evaluate(() => window.__slime.S.seed);
+    await p.click('#dock [data-act="reset"]'); await sleep(500);
+    const seedB = await p.evaluate(() => window.__slime.S.seed);
+    check("control: restart regrows from a new random seed", seedA !== seedB, `${seedA} → ${seedB}`);
+    const world = await p.evaluate(() => window.__slime.S.map.colonies.length + window.__slime.S.map.food.length);
+    await p.click('.top-actions .home'); await sleep(600);
+    const home = await p.evaluate(() => ({ mode: window.__slime.S.mode, hash: location.hash }));
+    await p.click('#landing [data-go="build"]'); await sleep(600);
+    const back = await p.evaluate(() => window.__slime.S.map.colonies.length + window.__slime.S.map.food.length);
+    check("header: Home returns to the landing page and the Living Canvas world is kept", home.mode === "landing" && home.hash === "" && back === world, `${JSON.stringify(home)}, world ${world} → ${back}`);
+    await p.click('.modes [data-go="control"]'); await sleep(500);
 
     // ---------- Build → Advanced (the former laboratory) ----------
     await p.click('.modes [data-go="build"]'); await sleep(500);
@@ -196,7 +207,7 @@ try {
     const { p, ctx, errors } = await page({ ...devices["iPhone 13"] });
     await sleep(6000);
     await p.screenshot({ path: SHOTS + "13-mobile-landing.png" });
-    await p.tap('#landing [data-go="build"]'); await sleep(1500); await p.tap('.modes [data-go="control"]'); await p.tap('#panel button:text-is("Start growing")'); await sleep(2500);
+    await p.tap('#landing [data-go="build"]'); await sleep(1500); await p.tap('.modes [data-go="control"]'); await sleep(2500);
     const z0 = await p.evaluate(() => window.__slime.S.view.zoom);
     const cdp = await ctx.newCDPSession(p);
     const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts });
