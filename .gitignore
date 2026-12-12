@@ -3,3 +3,4 @@ dist
 .env
 docs/screenshots/*.tmp.png
 docs/slime/screenshots/export-4K-*.png
+public/fonts/ClashDisplay*

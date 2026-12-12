@@ -27,6 +27,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Clash Display (ITF FFL) may be self-hosted but not committed: the base64 woff2 lives in a repository secret.
+      - name: Add Clash Display font
+        env:
+          CLASH: ${{ secrets.CLASH_DISPLAY_WOFF2 }}
+        run: |
+          if [ -n "$CLASH" ]; then printf '%s' "$CLASH" | base64 -d > public/fonts/ClashDisplay-Variable.woff2
+          else echo "::warning::CLASH_DISPLAY_WOFF2 secret is not set; text falls back to BIZ UDMincho"; fi
       - run: npm run build
         env:
           # optional: set a repository variable to switch the contact form from mailto to a real endpoint

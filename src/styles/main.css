@@ -2,20 +2,22 @@
 @font-face { font-family: "BIZ UDMincho"; src: url("../assets/fonts/BIZUDMincho-Regular-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "BIZ UDMincho"; src: url("../assets/fonts/BIZUDMincho-Bold-latin.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
+@font-face { font-family: "Clash Display"; src: url("/fonts/ClashDisplay-Variable.woff2") format("woff2"); font-weight: 200 700; font-display: swap; }   /* ITF FFL: not in git, written by the deploy from the CLASH_DISPLAY_WOFF2 secret */
+
 :root {
   /* src/design/palette.json is the source of truth for these values */
   --black: #030407; --carbon: #101218; --white: #E8E6DE; --dim: #8f8d86; --faint: #4d4c49;
   --blue: #B5C7E8; --violet: #C4B5E5; --green: #BCE3CD; --amber: #E9D5A6; --red: #E8BACB; --peach: #EDC5AD;
   --accent: var(--amber);
   --serif: "BIZ UDMincho", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
-  --mono: var(--serif);
-  --sans: var(--serif);
+  --sans: "Clash Display", var(--serif);   /* falls back to Mincho when the font secret is not set */
+  --mono: var(--sans);
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--black); color: var(--white); overflow: hidden; }
-body { font: 400 14px/1.6 var(--serif); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+body { font: 400 14px/1.6 var(--sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 #universe { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 button, a, select { touch-action: manipulation; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -28,7 +30,7 @@ a { color: var(--white); }
 
 /* ---------- brand: vertical wordmark on the left edge ---------- */
 #brand { position: fixed; left: clamp(14px, 2.4vw, 34px); top: 50%; transform: translateY(-50%); z-index: 5; display: flex; align-items: center; gap: 14px; pointer-events: none; }
-.wordmark { display: flex; flex-direction: column; text-decoration: none; font: 700 clamp(15px, 1.6vw, 20px)/1.18 var(--sans); letter-spacing: .02em; color: var(--white); pointer-events: auto; }
+.wordmark { display: flex; flex-direction: column; text-decoration: none; font: 700 clamp(15px, 1.6vw, 20px)/1.18 var(--serif); letter-spacing: .02em; color: var(--white); pointer-events: auto; }
 .wordmark span:nth-child(4) { color: var(--accent); }
 .expanded { writing-mode: vertical-rl; transform: rotate(180deg); font: 400 10px/1 var(--mono); letter-spacing: .34em; text-transform: uppercase; color: var(--dim); }
 

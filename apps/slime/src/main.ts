@@ -183,7 +183,7 @@ function drawOverlay() {
     octx.setLineDash([]);
   }
   if (S.mode === "build" && S.overlays.labels) {
-    octx.font = `${11 * dpr}px "BIZ UDMincho", serif`; octx.fillStyle = "rgba(233,213,166,0.85)";
+    octx.font = `${11 * dpr}px "Clash Display", "BIZ UDMincho", serif`; octx.fillStyle = "rgba(233,213,166,0.85)";
     for (const fo of S.map.food as MapFood[]) if (fo.label) { const [x, y] = toScreen(fo.x, fo.y); octx.fillText(fo.label, x + 7 * dpr, y - 6 * dpr); }
   }
   if (cursor && S.mode === "build") { const [x, y, s] = toScreen(cursor[0], cursor[1]); octx.strokeStyle = "rgba(232,230,222,0.5)"; octx.lineWidth = dpr; octx.beginPath(); octx.arc(x, y, S.brush * s, 0, 7); octx.stroke(); }

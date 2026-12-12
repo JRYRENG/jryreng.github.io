@@ -1,15 +1,18 @@
 @font-face { font-family: "BIZ UDMincho"; src: url("../../../src/assets/fonts/BIZUDMincho-Regular-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "BIZ UDMincho"; src: url("../../../src/assets/fonts/BIZUDMincho-Bold-latin.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
+@font-face { font-family: "Clash Display"; src: url("/fonts/ClashDisplay-Variable.woff2") format("woff2"); font-weight: 200 700; font-display: swap; }   /* ITF FFL: not in git, written by the deploy from the CLASH_DISPLAY_WOFF2 secret */
+
 :root {
   --bg: #050506; --ink: #E8E6DE; --dim: #9a9c9e; --line: rgba(232, 230, 222, 0.14); --glass: rgba(10, 11, 13, 0.78);
   --mint: #BCE3CD; --mint-d: #91C6A9; --human: #B5C7E8; --food: #E9D5A6; --hazard: #E8BACB;
   --serif: "BIZ UDMincho", "Hiragino Mincho ProN", Georgia, serif;
+  --sans: "Clash Display", var(--serif);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --panel-w: 330px;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--serif); overflow: hidden; -webkit-font-smoothing: antialiased; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; touch-action: none; }
 #overlay { pointer-events: none; }
 button, select, input { font: inherit; color: inherit; }
