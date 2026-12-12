@@ -1,5 +1,5 @@
 {
- "when": "2026-12-12T22:29:24.426Z",
+ "when": "2026-12-12T22:37:14.361Z",
  "base": "http://localhost:4176/apps/slime/",
  "results": [
   {
@@ -23,10 +23,385 @@
    "detail": "14,64 → 134,123.5"
   },
   {
+   "name": "panel: collapsible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "panel: X key toggles it; keyboard focusable controls",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "competition: Experimental button and panel hidden, modules stay off",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "default: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "families: six physically distinct signatures (L1 between peak destination deviations)",
+   "ok": true,
+   "detail": "closest pulse/percussion 0.21"
+  },
+  {
+   "name": "fracture: angular corners + noise dominate",
+   "ok": true,
+   "detail": "jag 0.18"
+  },
+  {
+   "name": "sample chop: local, irregular kicks (some regions, not all)",
+   "ok": true,
+   "detail": "kick 0.30, regions 20%"
+  },
+  {
+   "name": "pulse: rhythmic deposit swell in biomass regions",
+   "ok": true,
+   "detail": "deposit 0.15"
+  },
+  {
+   "name": "bloom: growth/petal scaffold on build-ups",
+   "ok": true,
+   "detail": "growth 0.41, field 0.22"
+  },
+  {
+   "name": "atmosphere: slow diffusion/field change, no kicks",
+   "ok": true,
+   "detail": "diff 0.10"
+  },
+  {
+   "name": "percussion: kicks on hits",
+   "ok": true,
+   "detail": "kick 0.06"
+  },
+  {
+   "name": "auto: crunchy distortion leans to Fracture",
+   "ok": true,
+   "detail": "{\"pulse\":0.23,\"fracture\":0.73,\"bloom\":0.14,\"chop\":0.17,\"atmosphere\":0.64,\"percussion\":0.54}"
+  },
+  {
+   "name": "gains: visual 0 leaves physical modulation running",
+   "ok": true,
+   "detail": "{\"width\":0,\"opacity\":0,\"contrast\":0,\"hue\":0,\"field\":0,\"glow\":0}"
+  },
+  {
+   "name": "gains: physical 0 → simulation at baseline while visuals still move",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "stop: playback stops and the simulation returns to baseline (mod = null)",
+   "ok": false,
+   "detail": "8070 ms"
+  },
+  {
+   "name": "perf: audio modulation keeps ticks/s and frame pacing (SwiftShader)",
+   "ok": true,
+   "detail": "{\"fps\":5.2,\"p50ms\":207,\"p95ms\":213.8,\"ticksPerSec\":41.6,\"heapMB\":42.1}"
+  },
+  {
+   "name": "rec: ● Rec with authorised audio",
+   "ok": true,
+   "detail": "video+audio"
+  },
+  {
+   "name": "rec: ● Rec without authorised audio",
+   "ok": true,
+   "detail": "video"
+  },
+  {
+   "name": "leave: switching to Competition stops capture and modulation",
+   "ok": false,
+   "detail": ""
+  },
+  {
+   "name": "audio: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mic: fake microphone is analysed, capture indicator shown",
+   "ok": true,
+   "detail": "{\"tracks\":1,\"rms\":0,\"ind\":\"● mic live\",\"f\":3.0940589569160823}"
+  },
+  {
+   "name": "mic: stop capture releases every track",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "tab/system: outcome reported honestly (headless cannot show the share picker)",
+   "ok": true,
+   "detail": "tab · Listening · Fake audio"
+  },
+  {
+   "name": "symbols: G grows a user word as a chemical guidance field (simulation field E present)",
+   "ok": true,
+   "detail": "{\"n\":1,\"label\":\"SLIME\",\"E\":true}"
+  },
+  {
+   "name": "symbols: procedural motif with temporary scaffold",
+   "ok": true,
+   "detail": "scaffold:spiral"
+  },
+  {
+   "name": "symbols: living collage holds several transformed symbols",
+   "ok": true,
+   "detail": "3 active"
+  },
+  {
+   "name": "symbols: SVG with a script is refused",
+   "ok": true,
+   "detail": "Shape refused: SVG element <script> is not allowed"
+  },
+  {
+   "name": "symbols: clean SVG geometry becomes a custom mask",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "symbols: timed cue sheet grows its words in order, once each",
+   "ok": false,
+   "detail": ""
+  },
+  {
+   "name": "emergence: reports a similarity score or no match (never claims the slime spells)",
+   "ok": true,
+   "detail": "Closest template: “S” · similarity 0.88 (a score, not reading)"
+  },
+  {
+   "name": "symbols: short lifetime dissolves and regenerates a new symbol",
+   "ok": false,
+   "detail": "undefined → undefined"
+  },
+  {
+   "name": "symbols: disabling frees the scaffold field",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "symbols: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "offline: WebM 1280×720 with the original audio muxed",
+   "ok": true,
+   "detail": "{\"ms\":55803,\"meta\":{\"format\":\"jryreng-slime-offline\",\"version\":1,\"fps\":30,\"width\":1280,\"height\":720,\"audio\":true,\"durationSeconds\":5,\"ticksPerSecond\":40,\"onsets\":[0.4907,0.992,1.4933,1.9947,2.496,2.9973,3.4987,4],\"frames\":150,\"bytes\":2637306,\"container\":\"webm\"},\"video\":\"vp9 1280x720\",\"audio\":\"opus\",\"duration\":5}"
+  },
+  {
+   "name": "offline: burned-in sync markers land within one frame of every click",
+   "ok": false,
+   "detail": "max 99000 ms over 8 clicks"
+  },
+  {
+   "name": "offline: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: control center is a bottom sheet with a close button",
+   "ok": true,
+   "detail": "{\"x\":0,\"y\":252.328125,\"width\":390,\"height\":411.671875}"
+  },
+  {
    "name": "run completed",
    "ok": false,
-   "detail": "page.click: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - waiting for locator('#exp [aria-label=\"Collapse\"]')\u001b[22m\n\u001b[2m    - locator resolved to <button class=\"mini\" type=\"button\" aria-expanded=\"true\" aria-label=\"Collapse\">–</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m    - element is visible, enabled and stable\u001b[22m\n\u001b[2m    - scrolling into view if needed\u001b[22m\n\n    at /home/user/jryreng.github.io/tests/e2e-exp.mjs:61:13"
+   "detail": "page.waitForFunction: Timeout 30000ms exceeded.\n    at page (/home/user/jryreng.github.io/tests/e2e-exp.mjs:35:38)\n    at async file:///home/user/jryreng.github.io/tests/e2e-exp.mjs:244:15"
   }
  ],
- "metrics": {}
+ "metrics": {
+  "familySignatures": {
+   "pulse": {
+    "speed": 0,
+    "deposit": 0.1479567289352417,
+    "growth": 0.023690462112426758,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0.3489583333333333,
+    "vis": {
+     "width": 0.14488865661621092,
+     "opacity": 0.06703594684600829,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "fracture": {
+    "speed": 0.07841193675994873,
+    "deposit": 0,
+    "growth": 0,
+    "noise": 0.2543489634990692,
+    "jag": 0.17639979720115662,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0.2775064349174499,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "bloom": {
+    "speed": 0,
+    "deposit": 0,
+    "growth": 0.40955114364624023,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0.22134778976440428,
+     "glow": 0.1780360174179077
+    }
+   },
+   "chop": {
+    "speed": 0,
+    "deposit": 0.19995546340942383,
+    "growth": 0,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0.12578970193862915,
+    "kick": 0.29524165391921997,
+    "diffusion": 0,
+    "kickRegions": 0.203125,
+    "depRegions": 0.13020833333333334,
+    "vis": {
+     "width": 0,
+     "opacity": 0.051620802640914905,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "atmosphere": {
+    "speed": 0,
+    "deposit": 0,
+    "growth": 0.2283494472503662,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0.10280814805688965,
+    "kickRegions": 0,
+    "depRegions": 0,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 9.711837037684744e-8,
+     "field": 0.3294863729476928,
+     "glow": 0
+    }
+   },
+   "percussion": {
+    "speed": 0.03728282451629639,
+    "deposit": 0.0561368465423584,
+    "growth": 0,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0.06058124452829361,
+    "diffusion": 0,
+    "kickRegions": 0.07291666666666667,
+    "depRegions": 0.052083333333333336,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   }
+  },
+  "perfOff": {
+   "fps": 5,
+   "p50ms": 210.8,
+   "p95ms": 225.4,
+   "ticksPerSec": 42.2,
+   "heapMB": 42.1
+  },
+  "perfAudio": {
+   "fps": 5.2,
+   "p50ms": 207,
+   "p95ms": 213.8,
+   "ticksPerSec": 41.6,
+   "heapMB": 42.1
+  },
+  "tabCapture": "tab · Listening · Fake audio",
+  "offline": {
+   "ms": 55803,
+   "meta": {
+    "format": "jryreng-slime-offline",
+    "version": 1,
+    "fps": 30,
+    "width": 1280,
+    "height": 720,
+    "audio": true,
+    "durationSeconds": 5,
+    "ticksPerSecond": 40,
+    "onsets": [
+     0.4907,
+     0.992,
+     1.4933,
+     1.9947,
+     2.496,
+     2.9973,
+     3.4987,
+     4
+    ],
+    "frames": 150,
+    "bytes": 2637306,
+    "container": "webm"
+   },
+   "video": "vp9 1280x720",
+   "audio": "opus",
+   "duration": 5
+  },
+  "offlineSync": {
+   "markerFrames": [],
+   "onsets": [
+    0.5,
+    1,
+    1.5,
+    2,
+    2.5,
+    3,
+    3.5,
+    4
+   ],
+   "errSec": [
+    99,
+    99,
+    99,
+    99,
+    99,
+    99,
+    99,
+    99
+   ]
+  }
+ }
 }
