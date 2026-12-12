@@ -47,13 +47,15 @@ test("hidden projects are not placed", () => {
   assert.equal(placeProjects([p, stub(2)]).length, 1);
 });
 
-test("registry: four placeholder projects, no Ford Math, real icons, safe spacing", () => {
+test("registry: slime launchable, other three placeholders, no Ford Math, real icons, safe spacing", () => {
   assert.deepEqual(projects.map(p => p.slug), ["mathtype", "triviature", "this-slime-has-no-brain", "freerange"]);
   assert.ok(!JSON.stringify(projects).toLowerCase().includes("ford"));
   for (const p of projects) {
-    assert.equal(p.status, "in-development");
-    assert.equal(p.available, false);
-    assert.ok(!p.url && !p.sourceUrl, `${p.id} has no fabricated links`);
+    const live = p.id === "slime"; // the only project with a verified deployment
+    assert.equal(p.status, live ? "available" : "in-development");
+    assert.equal(p.available, live);
+    assert.equal(p.url, live ? "./apps/slime/" : undefined, `${p.id} has no fabricated links`);
+    assert.ok(!p.sourceUrl);
     assert.match(readFileSync(new URL(`../../src/design/icons/${p.icon}.svg`, import.meta.url), "utf8"), /<svg[^>]*viewBox/);
     assert.match(p.palette.primary, /^#[0-9A-F]{6}$/i);
   }
