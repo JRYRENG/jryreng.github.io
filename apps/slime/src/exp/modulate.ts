@@ -35,7 +35,7 @@ const r = (src: Source, dst: Dest, depth: number, o: Partial<Route> = {}): Route
 /** Initial tuning suggestions (AUDIO.md), not settings measured on any track. Tune with the supplied stems. */
 export const PRESETS: Record<Family, Route[]> = {
   // low band and low onsets swell the transport locally: thicker deposits and a little growth where the biomass is
-  pulse: [r("low", "deposit", 0.7, { attack: 0.05, release: 0.25, region: "biomass" }), r("onset", "growth", 0.6, { trigger: "onset", cls: "pulse", attack: 0.04, release: 0.35, region: "event" }),
+  pulse: [r("low", "deposit", 1, { attack: 0.05, release: 0.25, region: "biomass" }), r("onset", "growth", 0.6, { trigger: "onset", cls: "pulse", attack: 0.04, release: 0.35, region: "event" }),
     r("low", "width", 0.8, { attack: 0.05, release: 0.3 }), r("low", "opacity", 0.4, { attack: 0.06, release: 0.35 })],
   // crunchy, noisy mid/high flux: short jagged agent paths in seeded regions; sharper vein contrast, not flicker
   fracture: [r("rough", "jag", 0.9, { attack: 0.02, release: 0.18, region: "maskA", threshold: 0.15 }), r("flux", "noise", 0.6, { attack: 0.02, release: 0.15, region: "maskA" }),
