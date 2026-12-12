@@ -1,12 +1,12 @@
 {
- "when": "2026-12-12T04:46:03.451Z",
- "base": "http://localhost:4174/apps/slime/",
+ "when": "2026-12-12T04:52:33.245Z",
+ "base": "https://jryreng.github.io/apps/slime/",
  "environment": "Chromium (Playwright) with SwiftShader software WebGL2 in a Linux container; not a physical device",
  "results": [
   {
    "name": "landing: live colony grows slowly behind the title",
    "ok": true,
-   "detail": "ticks 2→27"
+   "detail": "ticks 0→26"
   },
   {
    "name": "landing: BIZ UDMincho; two entries (Living Canvas, Competition), no Laboratory; back link to the hub",
@@ -71,12 +71,12 @@
   {
    "name": "control: 10-minute pace ≈ 8 ticks/s, 5-minute ≈ 16 ticks/s",
    "ok": true,
-   "detail": "7.9 / 15.8 ticks/s"
+   "detail": "8.0 / 16.5 ticks/s"
   },
   {
    "name": "control: the spore releases agents and the colony grows",
    "ok": true,
-   "detail": "3563 agents"
+   "detail": "3591 agents"
   },
   {
    "name": "control: palette change is visual only (physics untouched)",
@@ -91,12 +91,12 @@
   {
    "name": "control: 1080p 16:9 PNG export has the right size",
    "ok": true,
-   "detail": "1920×1080, 1958 ms, 0.6 MB"
+   "detail": "1920×1080, 1940 ms, 0.6 MB"
   },
   {
    "name": "control: 4K 9:16 PNG export has the right size",
    "ok": true,
-   "detail": "2160×3840, 2430 ms, 2.2 MB"
+   "detail": "2160×3840, 2476 ms, 2.2 MB"
   },
   {
    "name": "control: ● Rec button records the canvas and saves a video when stopped",
@@ -136,7 +136,7 @@
   {
    "name": "build advanced: checkpoint saved on device and resumed at the saved tick",
    "ok": true,
-   "detail": "saved 621, resumed 621"
+   "detail": "saved 636, resumed 636"
   },
   {
    "name": "build: Tokyo map labelled as a schematic reconstruction, not surveyed",
@@ -156,12 +156,12 @@
   {
    "name": "compete: turns alternate (you, then the slime) and are logged per round",
    "ok": true,
-   "detail": "Round 1: you connected 1/15 pairs. | Round 1: the slime connected 3/15 pairs. | Round 2: you connected 6/15 pairs. | Round 2: the slime connected 10/15 pairs. | Round 3: you connected 15/15 pairs. | Round 3: the slime connected 15/15 pairs."
+   "detail": "Round 1: you connected 1/15 pairs. | Round 1: the slime connected 1/15 pairs. | Round 2: you connected 3/15 pairs. | Round 2: the slime connected 6/15 pairs. | Round 3: you connected 10/15 pairs. | Round 3: the slime connected 10/15 pairs. | Round 4: you connected 15/15 pairs. | Round 4: the slime connected 15/15 pairs."
   },
   {
    "name": "compete: race ends with a verdict; both networks scored with the same formula",
    "ok": true,
-   "detail": "Both finished in round 3: the slime wins on network quality; you K 100 S 68.49; slime K 100 S 78.23"
+   "detail": "Both finished in round 4: the slime wins on network quality; you K 100 S 68.49; slime K 100 S 77.91"
   },
   {
    "name": "compete: results JSON export",
@@ -236,42 +236,44 @@
  ],
  "metrics": {
   "landing": {
-   "ticksPerSecond": 8.2,
-   "rafPerSecond": 7,
-   "agents": 3641,
-   "jsHeapMB": 53.5,
+   "ticksPerSecond": 8.1,
+   "rafPerSecond": 7.1,
+   "agents": 3612,
+   "jsHeapMB": 56.8,
    "target": "8 ticks/s (one 4,800-tick story over 10 minutes)"
   },
   "pacing": {
-   "10 min": 7.9,
-   "5 min": 15.8,
+   "10 min": 8,
+   "5 min": 16.5,
    "storyTicks": 4800
   },
   "export_1080p_16:9": {
    "width": 1920,
    "height": 1080,
-   "ms": 1958,
-   "bytes": 616214
+   "ms": 1940,
+   "bytes": 615523
   },
   "export_4K_9:16": {
    "width": 2160,
    "height": 3840,
-   "ms": 2430,
-   "bytes": 2204743
+   "ms": 2476,
+   "bytes": 2204588
   },
   "competitionSeconds": 9,
   "competition": {
-   "verdict": "Both finished in round 3: the slime wins on network quality",
-   "rounds": 3,
-   "humanCompletedInRound": 3,
-   "slimeCompletedInRound": 3,
+   "verdict": "Both finished in round 4: the slime wins on network quality",
+   "rounds": 4,
+   "humanCompletedInRound": 4,
+   "slimeCompletedInRound": 4,
    "log": [
     "Round 1: you connected 1/15 pairs.",
-    "Round 1: the slime connected 3/15 pairs.",
-    "Round 2: you connected 6/15 pairs.",
-    "Round 2: the slime connected 10/15 pairs.",
-    "Round 3: you connected 15/15 pairs.",
-    "Round 3: the slime connected 15/15 pairs."
+    "Round 1: the slime connected 1/15 pairs.",
+    "Round 2: you connected 3/15 pairs.",
+    "Round 2: the slime connected 6/15 pairs.",
+    "Round 3: you connected 10/15 pairs.",
+    "Round 3: the slime connected 10/15 pairs.",
+    "Round 4: you connected 15/15 pairs.",
+    "Round 4: the slime connected 15/15 pairs."
    ],
    "human": {
     "S": 68.48551320638964,
@@ -279,9 +281,9 @@
     "L": 827.4972379931525
    },
    "slime": {
-    "S": 78.22770540225511,
+    "S": 77.90941129433796,
     "K": 100,
-    "L": 779.1498450868802
+    "L": 780.6645002633646
    }
   },
   "bundle": {
