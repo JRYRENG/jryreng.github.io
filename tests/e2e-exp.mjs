@@ -37,6 +37,7 @@ async function page(opts = {}, hash = "#control") {
 }
 const X = (p, fn, arg) => p.evaluate(fn, arg);
 const pick = async (p, selector, file) => { const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(selector)]); await fc.setFiles(file); };
+const loadAudio = async (p, name) => { await pick(p, btn("Local file"), FIX + name + ".wav"); await p.waitForFunction(n => window.__slime.exp.input.el && window.__slime.exp.input.status.includes(n), name, { timeout: 15000 }); await p.evaluate(() => { const el = window.__slime.exp.input.el; el.loop = true; return el.play(); }); };
 const btn = t => `#exp button:text-is("${t}")`;
 const TMP = mkdtempSync(join(tmpdir(), "slime-exp-"));
 const sig = p => X(p, () => { const a = window.__slime.exp.actual().sm; if (!a) return null; const d = (v, b = 1) => { if (!v) return 0; let m = 0; for (const x of v) m = Math.max(m, Math.abs(x - b)); return m; }; return { speed: d(a.speed), deposit: d(a.deposit), growth: d(a.growth), noise: d(a.noise, 0), jag: d(a.jag, 0), pull: d(a.pull, 0), kick: d(a.kick, 0), diffusion: Math.abs(a.diffusion - 1), kickRegions: a.kick ? a.kick.filter(v => v > 0.01).length / a.kick.length : 0, depRegions: a.deposit ? a.deposit.filter(v => Math.abs(v - 1) > 0.02).length / a.deposit.length : 0 }; });
@@ -80,8 +81,7 @@ try {
     await p.click('[data-act="exp"]:visible'); await sleep(300);
     await p.getByLabel("Enable audio").check(); await sleep(300);
     for (const fam of Object.keys(famFile)) {
-      await pick(p, btn("Local file"), FIX + famFile[fam] + ".wav"); await sleep(300);
-      await X(p, () => { const el = window.__slime.exp.input.el; el.loop = true; el.play(); });
+      await loadAudio(p, famFile[fam]);
       await p.click(`#exp .chips button:text-is("${label[fam]}")`);
       await sleep(1500);
       sigs[fam] = await peakSig(p, 6000);
@@ -101,7 +101,7 @@ try {
     check("atmosphere: slow diffusion/field change, no kicks", sigs.atmosphere.diffusion > 0.03 && sigs.atmosphere.kick < 0.02, `diff ${sigs.atmosphere.diffusion.toFixed(2)}`);
     check("percussion: kicks on hits", sigs.percussion.kick > 0.05, `kick ${sigs.percussion.kick.toFixed(2)}`);
     // auto
-    await pick(p, btn("Local file"), FIX + "crunchy.wav"); await X(p, () => { const el = window.__slime.exp.input.el; el.loop = true; el.play(); });
+    await loadAudio(p, "crunchy");
     await p.click('#exp .chips button:text-is("Auto")'); await sleep(5000);
     const aw = await X(p, () => window.__slime.exp.mod.autoWeights());
     check("auto: crunchy distortion leans to Fracture", Object.entries(aw).sort((a, b) => b[1] - a[1])[0][0] === "fracture", JSON.stringify(Object.fromEntries(Object.entries(aw).map(([k, v]) => [k, +v.toFixed(2)]))));
@@ -119,7 +119,7 @@ try {
     // perf with audio on vs off
     const perf = async () => { await X(p, () => { window.__fr = 0; window.__dt = []; let last = performance.now(); const f = () => { const n = performance.now(); window.__dt.push(n - last); last = n; window.__fr++; if (window.__fr < 100000) requestAnimationFrame(f); }; requestAnimationFrame(f); }); const a = await X(p, () => window.__slime.currentFrame().tick); await sleep(5000); const b = await X(p, () => window.__slime.currentFrame().tick); return X(p, ([a, b]) => { const d = window.__dt.slice(1).sort((x, y) => x - y); const q = k => +d[Math.floor(d.length * k)].toFixed(1); window.__fr = 1e9; return { fps: +(d.length / 5).toFixed(1), p50ms: q(0.5), p95ms: q(0.95), ticksPerSec: (b - a) / 5, heapMB: +(performance.memory.usedJSHeapSize / 1e6).toFixed(1) }; }, [a, b]); };
     metrics.perfOff = await perf();
-    await pick(p, btn("Local file"), FIX + "chopped.wav"); await X(p, () => { const el = window.__slime.exp.input.el; el.loop = true; el.play(); }); await p.click('#exp .chips button:text-is("Sample Chop")');
+    await loadAudio(p, "chopped"); await p.click('#exp .chips button:text-is("Sample Chop")');
     metrics.perfAudio = await perf();
     console.log("      perf", JSON.stringify({ off: metrics.perfOff, audio: metrics.perfAudio }));
     check("perf: audio modulation keeps ticks/s and frame pacing (SwiftShader)", metrics.perfAudio.ticksPerSec >= metrics.perfOff.ticksPerSec * 0.85 && metrics.perfAudio.p95ms < metrics.perfOff.p95ms * 1.5 + 8, JSON.stringify(metrics.perfAudio));
