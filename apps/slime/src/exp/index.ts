@@ -15,10 +15,11 @@ import type { FrameData, Speaker } from "../render/renderer.ts";
 type SpeakerData = { rings: number[]; hubs: number[]; buzz: number; packets: number[]; nuclei: number[] };
 
 export const EXP_VERSION = 1;
-// The patch-02 canvas speaker under the dish (picture only): how much each family bulges the cone, buzzes it and sends rings.
-const SPEAKER: Record<Family, { bulge: number; jit: number; ring: number }> = {
-  pulse: { bulge: 1, jit: 0.15, ring: 0.6 }, fracture: { bulge: 0.4, jit: 1, ring: 0.3 }, bloom: { bulge: 0.8, jit: 0.1, ring: 0.4 },
-  chop: { bulge: 0.5, jit: 0.2, ring: 1 }, atmosphere: { bulge: 0.6, jit: 0.05, ring: 0.2 }, percussion: { bulge: 0.5, jit: 0.4, ring: 1 },
+// The patch-02 canvas speaker under the dish (picture only): how much each family bulges the cone and buzzes it.
+// stut: sample chop's variant of the fracture shake, a hard stutter on each chopped hit instead of a steady buzz.
+const SPEAKER: Record<Family, { bulge: number; jit: number; stut: number }> = {
+  pulse: { bulge: 1, jit: 0.15, stut: 0 }, fracture: { bulge: 0.4, jit: 1, stut: 0 }, bloom: { bulge: 0.8, jit: 0.1, stut: 0 },
+  chop: { bulge: 0.5, jit: 0.2, stut: 1 }, atmosphere: { bulge: 0.6, jit: 0.05, stut: 0 }, percussion: { bulge: 0.5, jit: 0.4, stut: 0.3 },
 };
 export type SymTrigger = "manual" | "interval" | "random" | "onset" | "beat" | "section" | "chop" | "cues";
 export interface SymSettings {
@@ -118,9 +119,9 @@ export class Experimental {
     this.audioLevel = follow(this.audioLevel, f.rms, 0.0116, 0.05, 0.4);
     this.mod.update(f, events);
     this.pendingEvents.push(...events); if (this.growQ.length < 64) this.growQ.push(...events);
-    const k = this.cone, dt = 0.0116, now = this.lastNow / 1000, silent = f.silence > 0;
+    const k = this.cone, dt = 0.0116, silent = f.silence > 0;
     k.lvl = follow(k.lvl, silent ? 0 : f.rms, dt, 0.01, 0.15); k.bass = follow(k.bass, silent ? 0 : f.low, dt, 0.008, 0.12); k.rough = follow(k.rough, silent ? 0 : f.rough * f.high, dt, 0.01, 0.1);
-    for (const e of events) if (k.rings.length < 6) k.rings.push({ t: now, s: e.strength });
+    k.hit *= Math.exp(-dt / 0.09); for (const e of events) k.hit = Math.max(k.hit, e.strength * (0.4 + 0.6 * e.cls.chop));   // ~90 ms per chop
     const st = this.s.sym;
     if (st.enabled) {
       const beat = f.beatConf > 0.4 && f.beatPhase < this.lastPhase - 0.5, section = f.section > 0.82 && this.lastSection <= 0.82 && f.build > 0.15;
@@ -219,7 +220,7 @@ export class Experimental {
         const react = st.audioReactive && this.s.audioOn ? 1 + this.audioLevel : 1;
         if (st.enabled) compose(this.field, f.w, f.h, [...this.glyphs, ...this.objGlyphs], i => env[i] === 1 || env[i] === 5, 0.6 * st.influence * st.speed * react);
         this.fieldOn = this.field.some(v => v > 0); this.fieldChanged = true;
-        // the shapes' channels: walls with ports, so the slime fills the glyph and joins it only at its corners and stroke ends
+        // the shapes' channels: a margin with ports, so the slime fills the glyph and joins it only at its corners and stroke ends
         const bar = new Uint8Array(N); if (st.enabled) barrier(bar, f.w, f.h, [...this.glyphs, ...this.objGlyphs]);
         let key = 0, n = 0; for (let i = 0; i < N; i++) if (bar[i]) { key = (key * 31 + i) | 0; n++; }
         if (key !== this.barKey || n !== this.barN) { this.barKey = key; this.barN = n; this.bar = n ? bar : null; this.host.send("barrier", { bar: n ? bar.slice() : null }); }
@@ -291,23 +292,22 @@ export class Experimental {
     // symbol walls are invisible: the word shows only as the slime that fills it
   }
   private spk: SpeakerData | null = null;
-  private cone = { lvl: 0, bass: 0, rough: 0, rings: [] as { t: number; s: number }[] };
+  private cone = { lvl: 0, bass: 0, rough: 0, hit: 0 };
   /** Family weights for the canvas speaker: the chosen family, or Auto's live blend. */
   private coneMix() {
-    const p = this.s.mod.preset, m = { bulge: 0, jit: 0, ring: 0 };
+    const p = this.s.mod.preset, m = { bulge: 0, jit: 0, stut: 0 };
     const w: Partial<Record<Family, number>> = p === "custom" ? Object.fromEntries(FAMILIES.map(f => [f, 1 / 6])) : p !== "auto" ? { [p]: 1 }
       : (() => { const a = this.mod.autoWeights(), t = FAMILIES.reduce((s, f) => s + a[f], 0) || 1; return Object.fromEntries(FAMILIES.map(f => [f, a[f] / t])); })();
     for (const [f, v] of Object.entries(w)) for (const key in m) (m as Record<string, number>)[key] += (v ?? 0) * SPEAKER[f as Family][key as keyof typeof m];
     return m;
   }
-  /** Canvas speaker (patch 02: the dish bulges with bass, hits send rings, rough sound buzzes) and the nucleus marks. Picture only. */
+  /** Canvas speaker (patch 02: the dish bulges with bass and buzzes with rough sound; its hit rings are off) and the nucleus marks. Picture only. */
   speaker(now: number): Speaker | null {
     const m = this.s.mod, g = m.master * m.visual * (m.reduced ? 0.5 : 1), mark = m.master * m.visual, k = this.spk;
     if (!this.active || (g <= 0 && mark <= 0)) return null;
     const t = now / 1000, c = this.cone, x = this.coneMix(), on = this.s.audioOn && !!this.input.kind;
-    c.rings = c.rings.filter(r => t - r.t < 0.9);
-    const bulge = on ? Math.min(1, Math.max(c.bass * 1.4, c.lvl * 0.9)) * x.bulge * g : 0, jit = on ? Math.min(1, c.rough * 3) * x.jit * g : 0;
-    const rings: [number, number][] = on ? c.rings.map(r => [(t - r.t) * 0.9, r.s * (1 - (t - r.t) / 0.9) * x.ring * g]) : [];
+    const bulge = on ? Math.min(1, Math.max(c.bass * 1.4, c.lvl * 0.9)) * x.bulge * g : 0, jit = on ? Math.min(1, Math.max(Math.min(1, c.rough * 3) * x.jit, c.hit * 1.6 * x.stut)) * g : 0;
+    const rings: [number, number][] = [];   // owner's choice: the cone balloons and buzzes, but sends no rings
     // a nucleus tightens while its hub's own pump ring is young (its hub just contracted)
     const nuc: number[] = []; if (k) for (let i = 0; i < k.nuclei.length; i += 3) {
       let a = 0; for (let j = 0; j < k.rings.length; j += 4) if (Math.hypot(k.rings[j] - k.nuclei[i], k.rings[j + 1] - k.nuclei[i + 1]) < 1) a = Math.max(a, k.rings[j + 3] * Math.exp(-k.rings[j + 2] / 25));

@@ -210,7 +210,7 @@ test("beat drop: a sudden sustained jump in raw energy after a quieter passage i
   assert.deepEqual(drops(t => (t > 8 && t < 11 ? 0 : 1) * loud(t)).at, [], "a pause and the same music again");
 });
 
-test("symbol channel: walls around the strokes, open only at stroke ends; the engine treats them as walls without painting terrain", async () => {
+test("symbol channel: a margin around the strokes, open only at stroke ends; agents float through it, nothing grows there, no terrain painted", async () => {
   const { channel, barrier } = await import("../../apps/slime/src/exp/symbols.ts");
   const w = 30, h = 30, a = new Float32Array(w * h);   // an "L": a vertical stroke x 5..8, y 2..27 and a foot y 24..27 to x 25
   for (let y = 2; y < 28; y++) for (let x = 5; x < 9; x++) a[y * w + x] = 1;
@@ -218,14 +218,15 @@ test("symbol channel: walls around the strokes, open only at stroke ends; the en
   const m = { w, h, a, order: new Float32Array(w * h), label: "L" }, c = channel(m);
   const ports: number[][] = []; for (let i = 0; i < c.ports.length; i += 2) ports.push([c.ports[i], c.ports[i + 1]]);
   assert.ok(ports.some(([x, y]) => y < 6) && ports.some(([x]) => x > 21), `ports at both stroke ends: ${JSON.stringify(ports)}`);
-  assert.ok(c.ring.length / 2 > 60, "a closed wall along the rest of the outline");
-  const wall = (x: number, y: number) => { for (let i = 0; i < c.ring.length; i += 2) if (c.ring[i] === x && c.ring[i + 1] === y) return true; return false; };
-  assert.ok(wall(13, 12) && wall(1, 12), "a clear margin 5 cells wide on both sides of the stroke");
-  assert.ok(!wall(2, -1) && !wall(27, 22), "a corridor through the margin at each stroke end");
-  for (let i = 0; i < c.ring.length; i += 2) assert.ok(a[c.ring[i + 1] * w + c.ring[i]] === undefined || !(a[c.ring[i + 1] * w + c.ring[i]] > 0.3), "walls never cover the stroke");
+  assert.ok(c.halo.length / 2 > 60, "a closed margin along the rest of the outline");
+  const has = (l: number[], x: number, y: number) => { for (let i = 0; i < l.length; i += 2) if (l[i] === x && l[i + 1] === y) return true; return false; };
+  assert.ok(has(c.halo, 9, 12) && has(c.halo, 13, 12) && has(c.halo, 1, 12), "a margin 5 cells wide on both sides of the stroke");
+  for (const [x, y] of [[2, -1], [27, 22]]) assert.ok(!has(c.halo, x, y), "a corridor through the margin at each stroke end");
+  for (let i = 0; i < c.halo.length; i += 2) assert.ok(a[c.halo[i + 1] * w + c.halo[i]] === undefined || !(a[c.halo[i + 1] * w + c.halo[i]] > 0.3), "the margin never covers the stroke");
   const W = 60, H = 50, bar = new Uint8Array(W * H);
   barrier(bar, W, H, [{ mask: m, x: 10, y: 10, age: 0, life: DEFAULT_LIFE, method: "guidance", strength: 1, id: 1, fixed: 1 } as never]);
   const e = new Engine(W, H, 1, DEFAULT_PARAMS); const env0 = e.env.slice(); e.bar = bar;
-  const k = bar.indexOf(1); assert.ok(k >= 0 && e.isBlocked(k), "a wall cell blocks agents");
+  const k2 = bar.indexOf(2); assert.ok(k2 >= 0 && !e.isBlocked(k2) && e.closed(k2), "a margin cell lets agents through but is closed to growth");
+  e.C[k2] = 5; e.step(); assert.equal(e.C[k2], 0, "no trail stays in the margin");
   assert.deepEqual(e.env, env0, "the terrain itself is not painted");
 });

@@ -162,7 +162,9 @@ export class Engine {
   random() { let x = this.rng; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; this.rng = (x >>> 0) || 1; return this.rng / 4294967296; }
   idx(x: number, y: number) { return Math.floor(y) * this.w + Math.floor(x); }
   isBlocked(i: number) { return blocked(this.env[i], this.params.waterBlocked) || (this.bar !== null && this.bar[i] === 1); }
-  bar: Uint8Array | null = null;   // experimental symbol channels: soft walls the terrain does not show (null = none)
+  bar: Uint8Array | null = null;   // experimental symbol channels (null = none): 1 a wall the terrain does not show, 2 a margin where agents float but lay no trail
+  /** Closed to growth: a wall, or a symbol's margin (shoots, splats and fusions never cross it). */
+  closed(i: number) { return this.isBlocked(i) || (this.bar !== null && this.bar[i] === 2); }
 
   private grow(cap: number) {
     if (cap <= this.ax.length) return;
@@ -281,7 +283,7 @@ export class Engine {
     // the physical gain and the strength mode; at 0 the agents are untouched (no extra random draws).
     const G = this.growth, gk = G ? G.ctl.phys * (G.ctl.mode === 0 ? 0.5 : G.ctl.mode === 2 ? 1.8 : 1) : 0;
     const SG = G && gk > 0 && G.sig.active ? G.sig : null, atm = G ? G.ctl.atmos : 0, frac = G ? G.ctl.fracture : 0, ft = G ? this.tick * G.ctl.spt : 0;
-    if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += (2 * F[i] - E[i]) * Math.min(1, 0.25 * dt); }   // relaxes toward the shape: never piles up
+    if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.closed(i)) E[i] += (2 * F[i] - E[i]) * Math.min(1, 0.25 * dt); }   // relaxes toward the shape: never piles up
     const PU = G && gk > 0 ? G.pump : null, pk = this.pk, rip = PU && PU.rippleCount ? gk * G!.ctl.ripple * Math.min(4, G!.ctl.spt * 32) : 0;
     // fracture shiver (restored from patch 02, now per hub): every food node is its own speaker, shaking the particles around it in
     // radial bands that fade with distance. Position jitter only, so the network shimmers without being torn apart.
@@ -405,6 +407,7 @@ export class Engine {
     const ao = G && (SG || atm > 0 || frac > 0 || PU?.busy) ? Math.max(al, (1 - Math.exp(-G.ctl.spt / 0.2)) * Math.min(1, gk)) : al;   // only while music moves the agents
     const occ = this.occ, vein = this.vein, keep = 1 - ao, va = this.veinAlpha;
     for (let i = 0; i < w * h; i++) { occ[i] = occ[i] * keep + cnt[i] * ao; vein[i] += (occ[i] - vein[i]) * va * (al / ao); vx[i] *= keep; vy[i] *= keep; }
+    const bar = this.bar, Cn = this.C; if (bar) for (let i = 0; i < w * h; i++) if (bar[i] === 2) { Cn[i] = 0; vein[i] = 0; if (this.E) this.E[i] = 0; }   // a symbol's margin: agents drift through, no trail or tube forms
     this.tick++;
   }
 

@@ -187,7 +187,7 @@ try {
     const g1 = await X(p, () => ({ n: window.__slime.exp.glyphs.length, label: window.__slime.exp.glyphs[0]?.mask.label, E: !!window.__slime.currentFrame().fields.E }));
     check("symbols: G grows a user word as a chemical guidance field (simulation field E present)", g1.n === 1 && g1.label === "SLIME" && g1.E, JSON.stringify(g1));
     const ch = await X(p, () => { const e = window.__slime.exp, f = window.__slime.currentFrame(); let n = 0; if (e.bar) for (const v of e.bar) n += v; return { n, terrainUntouched: !f.env || !f.env.some((v, i) => v === 1 && e.bar?.[i] === 1) }; });
-    check("symbols: the word is a channel (attractor inside, barrier walls around it with open ports), not food or painted terrain", ch.n > 100, JSON.stringify(ch));
+    check("symbols: the word is a channel (attractor inside, a floating-only margin with open ports), not food or painted terrain", ch.n > 100, JSON.stringify(ch));
     await sleep(20000); await p.screenshot({ path: OUT + "03-symbol-guidance-word.png" });
     // cues
     await X(p, () => window.__slime.exp.clearSymbols());

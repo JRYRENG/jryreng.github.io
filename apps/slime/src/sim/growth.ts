@@ -48,11 +48,11 @@ function splat(e: Engine, F: Float32Array, x: number, y: number, amt: number, ca
   for (let j = 0, dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++, j++) { const px = cx + dx + 0.5 - x, py = cy + dy + 0.5 - y; wv[j] = Math.exp(-(px * px + py * py) / 1.28); ws += wv[j]; }
   for (let j = 0, dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++, j++) {
     const qx = cx + dx, qy = cy + dy; if (qx < 0 || qy < 0 || qx >= e.w || qy >= e.h) continue;
-    const k = qy * e.w + qx; if (e.isBlocked(k)) continue; F[k] = Math.min(cap, F[k] + (amt * wv[j]) / ws);
+    const k = qy * e.w + qx; if (e.closed(k)) continue; F[k] = Math.min(cap, F[k] + (amt * wv[j]) / ws);
   }
 }
 const SPLAT_W = new Float32Array(9);
-const MAX_TIPS = 160, MAX_PATHS = 240, MAX_CELLS = 600, MAX_PETALS = 140, MAX_GEN = 5;
+const MAX_TIPS = 160, MAX_PATHS = 240, MAX_CELLS = 600, MAX_PETALS = 200, MAX_GEN = 6;
 export class Growth {
   ctl: GrowCtl = { ...DEFAULT_CTL };
   off = false;   // the controller stopped: every amount goes to 0 and the engine drops this module once nothing is alive
@@ -114,7 +114,7 @@ export class Growth {
     const id = this.nextId++; this.paths.set(id, { id, kind, parent, cells: [], fused: false, growing: true, primary: false, hi: 0, lo: 0, quiet: 0, sup: 0 }); return id;
   }
   private addTip(x: number, y: number, dir: number, kind: TipKind, parent: number, e = 1, gen = 0) {
-    if (this.tips.length >= MAX_TIPS + (this.vital > 0 ? 96 : 0)) return null;   // a drop's surge may exceed the usual number of live shoots
+    if (this.tips.length >= MAX_TIPS + (this.vital > 0 ? 240 : 0)) return null;   // a drop's surge may exceed the usual number of live shoots
     if (kind === 2 && [...this.paths.values()].filter(q => q.kind === 2).length >= MAX_PETALS) return null;
     const path = this.newPath(kind, parent); if (!path) return null;
     const t: Tip = { x, y, dir, e, age: 0, kind, path, ox: x, oy: y, len: 0, gen, curv: (this.random() - 0.5) * 0.12 };
@@ -127,9 +127,9 @@ export class Growth {
       if (ev.kind === "pulse") { this.sig.fire(WaveKind.Pulse, ev.s); this.pump.beat(this.sig, ev.s * (1 - this.lines(e, ev.s))); continue; }   // every hub contracts on the beat
       if (ev.kind === "drop") {   // a beat drop: a surge of energy. Every hub contracts hard and shoots burst out all over the organism;
         // they are ordinary shoots, so some fuse into the network and some end nowhere and fade
-        this.n.drops++; this.vital = Math.min(1.5, this.vital + ev.s); this.pool += 200 * ev.s;
+        this.n.drops++; this.vital = Math.min(2.5, this.vital + 1.5 * ev.s); this.pool += 400 * ev.s;
         this.sig.fire(WaveKind.Perc, ev.s); this.pump.beat(this.sig, Math.min(1.5, 1.4 * ev.s));
-        for (let j = 0, k = Math.round((10 + 14 * ev.s) * (c.mode === 0 ? 0.6 : c.mode === 2 ? 1.4 : 1)); j < k; j++) {
+        for (let j = 0, k = Math.round((24 + 36 * ev.s) * (c.mode === 0 ? 0.6 : c.mode === 2 ? 1.4 : 1)); j < k; j++) {
           const node = this.sig.nodes.length ? Math.floor(this.random() * this.sig.nodes.length) : -1, p = node >= 0 ? this.sig.placeNear(node, 6 + this.random() * 90, () => this.random()) : null;
           const o = this.origin(e, p ? p.x : -1, p ? p.y : -1, 0); if (!o) break;
           const t = this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 1 + 0.5 * ev.s); if (t) { this.n.surge++; this.paths.get(t.path)!.ghost = true; }
@@ -156,7 +156,7 @@ export class Growth {
    *  Returns the share taken from the pump (0 without bloom). */
   private lines(e: Engine, s: number) {
     const b = Math.min(1, this.ctl.bloom * 1.5); if (b < 0.2) return 0;
-    for (let j = 0, k = Math.round((1 + 3 * b) * s); j < k; j++) { const o = this.origin(e, -1, -1, 0); if (!o) break; this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.6 + 0.5 * b); }
+    for (let j = 0, k = Math.round((2 + 5 * b) * s); j < k; j++) { const o = this.origin(e, -1, -1, 0); if (!o) break; this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.6 + 0.5 * b); }
     return b;
   }
   /** Material delivered to an unfinished tube end becomes new growth: a shoot carrying on in the packet's direction. */
@@ -169,11 +169,11 @@ export class Growth {
     const live = this.tips.filter(t => t.kind === 2);
     if (!this.bloomRoot) {
       const o = this.origin(e, x, y, 2); if (!o) return;
-      this.bloomRoot = { x: o.x, y: o.y }; const k = 5 + Math.floor(this.random() * 3), r0 = this.random() * Math.PI * 2;
+      this.bloomRoot = { x: o.x, y: o.y }; const k = 7 + Math.floor(this.random() * 3), r0 = this.random() * Math.PI * 2;
       for (let j = 0; j < k; j++) this.addTip(o.x, o.y, r0 + (j / k) * Math.PI * 2, 2, o.parent, 1, 0);
-    } else if (live.length < 20) {   // re-sprout from the outer ends of the existing tree: the bush thickens and widens
+    } else if (live.length < 36) {   // re-sprout from the outer ends of the existing tree: the bush thickens and widens
       const ends = [...this.paths.values()].filter(p => p.kind === 2 && p.cells.length > 4).sort((a, b) => b.cells.length - a.cells.length).slice(0, 8);
-      for (const p of ends.slice(0, 5)) {
+      for (const p of ends) {
         const i = p.cells[p.cells.length - 1], px = i % e.w + 0.5, py = ((i / e.w) | 0) + 0.5, i0 = p.cells[Math.max(0, p.cells.length - 5)];
         const d = Math.atan2(py - (((i0 / e.w) | 0) + 0.5), px - (i0 % e.w + 0.5));
         this.addTip(px, py, d + (this.random() - 0.5) * 1.2, 2, p.id, 1, Math.min(MAX_GEN, 1 + this.genOf(p)));
@@ -197,7 +197,7 @@ export class Growth {
     const bud = c.budget + 250 * this.vital;   // a drop's energy is new biomass too
     this.pool = Math.min(bud + 200 * this.vital, this.pool + bud * c.spt);   // agents that may be spawned (≤ 1 s worth banked)
     if (this.vital > 0.02) {   // the surge carries on for a few seconds: more shoots, decaying
-      if (this.random() < this.vital * 2.5 * c.spt) { const o = this.origin(e, -1, -1, 0), t = o ? this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.8 + 0.4 * this.vital) : null; if (t) this.paths.get(t.path)!.ghost = true; }
+      if (this.random() < this.vital * 6 * c.spt) { const o = this.origin(e, -1, -1, 0), t = o ? this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.8 + 0.4 * this.vital) : null; if (t) this.paths.get(t.path)!.ghost = true; }
       this.vital *= Math.exp(-c.spt / 6);
     } else this.vital = 0;
     if (this.tips.length) this.bucket(e);
@@ -232,11 +232,11 @@ export class Growth {
       t.dir += (this.random() - 0.5) * 0.25;
       if (t.kind === 1 && this.random() < c.angular * 0.08) t.dir += (this.random() < 0.5 ? -1 : 1) * (Math.PI / 4 + this.random() * Math.PI / 4);
     }
-    const spd = bloom ? c.speed * 0.75 * c.bloomRate * Math.min(1.2, be) : c.speed * (0.5 + 0.5 * Math.min(1.5, t.e));
+    const spd = bloom ? c.speed * c.bloomRate * Math.min(1.2, be) : c.speed * (0.5 + 0.5 * Math.min(1.5, t.e));
     const steps = Math.max(1, Math.ceil(spd * 2));
     for (let s = 0; s < steps; s++) {
       const nx = t.x + Math.cos(t.dir) * (spd / steps), ny = t.y + Math.sin(t.dir) * (spd / steps);
-      if (nx < 2 || ny < 2 || nx >= e.w - 2 || ny >= e.h - 2 || e.isBlocked(e.idx(nx, ny))) {   // walls are never crossed: turn away
+      if (nx < 2 || ny < 2 || nx >= e.w - 2 || ny >= e.h - 2 || e.closed(e.idx(nx, ny))) {   // walls and symbol margins are never crossed: turn away
         t.dir += (this.random() < 0.5 ? -1 : 1) * (Math.PI / 2 + this.random()); this.n.blocked++; return !bloom ? t.e > 0.15 : true;
       }
       const k = e.idx(nx, ny), owner = this.pathOf[k];
@@ -253,13 +253,14 @@ export class Growth {
     // fusion: look ahead within the radius for a distinct living path; colonise the gap if it is clear
     if (t.len > c.fusionR + 2) { const f = this.lookAhead(e, t, p); if (f && c.fusion) { this.fuse(e, t, p, f.k, f.owner); return false; } if (f && !c.fusion) return false; }
     // branching
-    if (!bloom && this.random() < c.branch * 0.03 * t.e && t.len > 6) { const ch = this.addTip(t.x, t.y, t.dir + (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.5 * this.random()), t.kind, t.path, t.e * 0.7); if (ch) ch.len = 0; }
-    if (bloom && t.len > 6 + 3 * t.gen && t.gen < MAX_GEN) {   // short segments: the flower opens quickly, order after order   // a petal forks at the end of its segment; the order of the tree grows
+    const surge = p.ghost ? 1 + 5 * Math.min(1, this.vital) : 1;   // a drop's shoots fork hard while its energy lasts; their branches vanish with them if they find nothing
+    if (!bloom && this.random() < c.branch * 0.03 * t.e * surge && t.len > 6) { const ch = this.addTip(t.x, t.y, t.dir + (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.5 * this.random()), t.kind, t.path, t.e * (p.ghost ? 0.85 : 0.7)); if (ch) { ch.len = 0; if (p.ghost) this.paths.get(ch.path)!.ghost = true; } }
+    if (bloom && t.len > 5 + 2 * t.gen && t.gen < MAX_GEN) {   // short segments: the flower opens quickly, order after order   // a petal forks at the end of its segment; the order of the tree grows
       const spread = 0.45 + 0.2 * this.random();
       for (const sgn of [-1, 1]) this.addTip(t.x, t.y, t.dir + sgn * spread, 2, t.path, 1, t.gen + 1);
       return false;
     }
-    if (bloom && t.len > 10 + 3 * t.gen) return false;   // last order: the petal ends here and keeps its trail
+    if (bloom && t.len > 8 + 2 * t.gen) return false;   // last order: the petal ends here and keeps its trail
     return true;
   }
   /** Cells within the fusion radius in a cone ahead. A candidate is a living cell (trail and biomass) of a different path that
@@ -285,7 +286,7 @@ export class Growth {
   }
   private clear(e: Engine, x0: number, y0: number, x1: number, y1: number) {
     const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2);
-    for (let i = 1; i <= n; i++) if (e.isBlocked(e.idx(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n))) return false;
+    for (let i = 1; i <= n; i++) if (e.closed(e.idx(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n))) return false;
     return true;
   }
   /** The tip grows through the gap cell by cell (trail, ownership and a few real agents along it) and joins the other path. */

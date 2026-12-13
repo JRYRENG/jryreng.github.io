@@ -189,21 +189,22 @@ export function compose(src: Float32Array, W: number, H: number, glyphs: Glyph[]
   }
 }
 
-/** The glyph's channel: a closed margin HALO cells wide around its strokes (no slime grows there), cut by a short corridor at each
- *  port where a stroke end or corner meets it. Relative to the mask; cached per mask (masks never change once made). */
+/** The glyph's channel, relative to the mask and cached per mask (masks never change once made):
+ *  halo, a margin HALO cells wide around the strokes where agents may float but no trail or tube forms (nothing drawn: the
+ *  word shows only as the slime inside it), cut by a corridor at each port (a stroke end or corner). */
 const HALO = 6;
-const CHANNEL = new WeakMap<Mask, { ring: number[]; ports: number[] }>();
+const CHANNEL = new WeakMap<Mask, { halo: number[]; ports: number[] }>();
 export function channel(m: Mask) {
   let c = CHANNEL.get(m); if (c) return c;
   const ink = (x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.a[y * m.w + x] > 0.3;
-  const ring: number[] = [], ends: { x: number; y: number; n: number }[] = [];
+  const near = (x: number, y: number, r: number) => { for (let dy = -Math.floor(r); dy <= r; dy++) for (let dx = -Math.floor(r); dx <= r; dx++) if (dx * dx + dy * dy <= r * r && ink(x + dx, y + dy)) return true; return false; };
+  const halo: number[] = [], ends: { x: number; y: number; n: number }[] = [];
   for (let y = -HALO; y < m.h + HALO; y++) for (let x = -HALO; x < m.w + HALO; x++) {
     if (ink(x, y)) {   // stroke ends and corners have the fewest inked cells around them
       let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (ink(x + dx, y + dy)) n++;
       ends.push({ x, y, n }); continue;
     }
-    let near = false; for (let dy = -HALO; dy <= HALO && !near; dy++) for (let dx = -HALO; dx <= HALO; dx++) if (dx * dx + dy * dy <= HALO * HALO && ink(x + dx, y + dy)) { near = true; break; }
-    if (near) ring.push(x, y);
+    if (near(x, y, HALO)) halo.push(x, y);
   }
   ends.sort((p, q) => p.n - q.n);
   const ports: number[] = [], sep = Math.max(6, Math.max(m.w, m.h) / 3);
@@ -214,24 +215,21 @@ export function channel(m: Mask) {
     let sx = 0, sy = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (ink(ports[j] + dx, ports[j + 1] + dy)) { sx -= dx; sy -= dy; }
     const l = Math.hypot(sx, sy) || 1; dirs.push(sx / l, sy / l);
   }
-  c = { ring: [], ports };
-  for (let i = 0; i < ring.length; i += 2) {
-    let open = false;
-    for (let j = 0; j < ports.length && !open; j += 2) {
-      const dx = ring[i] - ports[j], dy = ring[i + 1] - ports[j + 1], along = dx * dirs[j] + dy * dirs[j + 1];
-      open = along > -2 && along < HALO + 2 && Math.abs(dx * dirs[j + 1] - dy * dirs[j]) < 2.5;
-    }
-    if (!open) c.ring.push(ring[i], ring[i + 1]);
-  }
+  const open = (x: number, y: number) => { for (let j = 0; j < ports.length; j += 2) {
+    const dx = x - ports[j], dy = y - ports[j + 1], along = dx * dirs[j] + dy * dirs[j + 1];
+    if ((along > -2 && along < HALO + 2 && Math.abs(dx * dirs[j + 1] - dy * dirs[j]) < 2.5)) return true; } return false; };
+  c = { halo: [], ports };
+  for (let i = 0; i < halo.length; i += 2) if (!open(halo[i], halo[i + 1])) c.halo.push(halo[i], halo[i + 1]);
   CHANNEL.set(m, c); return c;
 }
-/** Barrier cells (world-sized, 1 = closed) for every shape that is present: the slime fills the glyph and joins it only at its ports. */
+/** Barrier cells (world-sized; 2 = floating-only margin) for every shape that is present: the slime fills the glyph
+ *  and joins it only at its ports; around it, agents drift but no tube forms. */
 export function barrier(out: Uint8Array, W: number, H: number, glyphs: Glyph[]) {
   for (const g of glyphs) {
     if (g.method === "emergence") continue;
     const L = g.fixed !== undefined ? { intensity: g.fixed } : lifeStage(g.age, g.life); if (L.intensity < 0.15) continue;
-    const { ring } = channel(g.mask);
-    for (let i = 0; i < ring.length; i += 2) { const x = g.x + ring[i], y = g.y + ring[i + 1]; if (x >= 1 && y >= 1 && x < W - 1 && y < H - 1) out[y * W + x] = 1; }
+    const { halo } = channel(g.mask);
+    for (let i = 0; i < halo.length; i += 2) { const x = g.x + halo[i], y = g.y + halo[i + 1]; if (x >= 1 && y >= 1 && x < W - 1 && y < H - 1 && !out[y * W + x]) out[y * W + x] = 2; }
   }
 }
 

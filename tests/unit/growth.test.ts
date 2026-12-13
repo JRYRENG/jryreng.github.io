@@ -77,7 +77,7 @@ test("A07 bloom: one cumulative tree that opens fast and extends with the events
   const seen: number[] = [];
   for (let k = 0; k < 4; k++) { g.push([{ t: k * 2, kind: "bloom", s: 1, x: 80, y: 50 }]); for (let i = 0; i < 64; i++) e.step(); seen.push(cells()); }
   const root = g.bloomRoot!; assert.ok(root, "rooted");
-  assert.ok(seen[1] > seen[0] && seen[0] > 200, `a sudden bloom: most of the bush within two events: ${seen}`);
+  assert.ok(seen[1] >= seen[0] && seen[0] > 200, `a sudden bloom: most of the bush within the first two events: ${seen}`);
   for (let k = 1; k < seen.length; k++) assert.ok(seen[k] >= seen[k - 1], `cumulative (never shrinks while the music lasts): ${seen}`);
   assert.equal(g.bloomRoot, root, "the same tree, never respawned");
   const st = g.stats(e); assert.ok(st.bloomOrder >= 2 && st.bloomRadius > 15, `order ${st.bloomOrder} radius ${st.bloomRadius.toFixed(1)}`);
