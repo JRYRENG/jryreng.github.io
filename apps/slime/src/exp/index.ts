@@ -5,7 +5,7 @@
 // Disabled by default. No audio is captured before the person asks; nothing is stored except settings.
 import { AudioInput } from "./audio.ts";
 import { FeatureExtractor, follow, type AudioEvent, type FeatureFrame } from "./features.ts";
-import { Modulator, toSimMod, DEFAULT_SETTINGS, GW, GH, G, type ModSettings, type ModOutput } from "./modulate.ts";
+import { Modulator, toSimMod, DEFAULT_SETTINGS, FAMILIES, GW, GH, G, type ModSettings, type ModOutput, type Family } from "./modulate.ts";
 
 import { lifeStage, compose, barrier, place, proceduralMask, transformMask, recognise, templateOf, CueClock, PROCEDURAL, DEFAULT_LIFE, type Cue, type Glyph, type Life, type Mask, type Match, type Method, type Content, type Proc } from "./symbols.ts";
 import { textMask } from "./glyphs.ts";
@@ -15,6 +15,11 @@ import type { FrameData, Speaker } from "../render/renderer.ts";
 type SpeakerData = { rings: number[]; hubs: number[]; buzz: number; packets: number[]; nuclei: number[] };
 
 export const EXP_VERSION = 1;
+// The patch-02 canvas speaker under the dish (picture only): how much each family bulges the cone, buzzes it and sends rings.
+const SPEAKER: Record<Family, { bulge: number; jit: number; ring: number }> = {
+  pulse: { bulge: 1, jit: 0.15, ring: 0.6 }, fracture: { bulge: 0.4, jit: 1, ring: 0.3 }, bloom: { bulge: 0.8, jit: 0.1, ring: 0.4 },
+  chop: { bulge: 0.5, jit: 0.2, ring: 1 }, atmosphere: { bulge: 0.6, jit: 0.05, ring: 0.2 }, percussion: { bulge: 0.5, jit: 0.4, ring: 1 },
+};
 export type SymTrigger = "manual" | "interval" | "random" | "onset" | "beat" | "section" | "chop" | "cues";
 export interface SymSettings {
   enabled: boolean; method: Method; content: Content;
@@ -113,6 +118,9 @@ export class Experimental {
     this.audioLevel = follow(this.audioLevel, f.rms, 0.0116, 0.05, 0.4);
     this.mod.update(f, events);
     this.pendingEvents.push(...events); if (this.growQ.length < 64) this.growQ.push(...events);
+    const k = this.cone, dt = 0.0116, now = this.lastNow / 1000, silent = f.silence > 0;
+    k.lvl = follow(k.lvl, silent ? 0 : f.rms, dt, 0.01, 0.15); k.bass = follow(k.bass, silent ? 0 : f.low, dt, 0.008, 0.12); k.rough = follow(k.rough, silent ? 0 : f.rough * f.high, dt, 0.01, 0.1);
+    for (const e of events) if (k.rings.length < 6) k.rings.push({ t: now, s: e.strength });
     const st = this.s.sym;
     if (st.enabled) {
       const beat = f.beatConf > 0.4 && f.beatPhase < this.lastPhase - 0.5, section = f.section > 0.82 && this.lastSection <= 0.82 && f.build > 0.15;
@@ -283,17 +291,29 @@ export class Experimental {
     // symbol walls are invisible: the word shows only as the slime that fills it
   }
   private spk: SpeakerData | null = null;
-  /** Canvas warp from the hubs' own rings and buzz (visual gain × canvas displacement); null when nothing should move. */
+  private cone = { lvl: 0, bass: 0, rough: 0, rings: [] as { t: number; s: number }[] };
+  /** Family weights for the canvas speaker: the chosen family, or Auto's live blend. */
+  private coneMix() {
+    const p = this.s.mod.preset, m = { bulge: 0, jit: 0, ring: 0 };
+    const w: Partial<Record<Family, number>> = p === "custom" ? Object.fromEntries(FAMILIES.map(f => [f, 1 / 6])) : p !== "auto" ? { [p]: 1 }
+      : (() => { const a = this.mod.autoWeights(), t = FAMILIES.reduce((s, f) => s + a[f], 0) || 1; return Object.fromEntries(FAMILIES.map(f => [f, a[f] / t])); })();
+    for (const [f, v] of Object.entries(w)) for (const key in m) (m as Record<string, number>)[key] += (v ?? 0) * SPEAKER[f as Family][key as keyof typeof m];
+    return m;
+  }
+  /** Canvas speaker (patch 02: the dish bulges with bass, hits send rings, rough sound buzzes) and the nucleus marks. Picture only. */
   speaker(now: number): Speaker | null {
-    const m = this.s.mod, gain = m.master * m.visual * m.warp * (m.reduced ? 0.5 : 1), k = this.spk;
-    const mark = m.master * m.visual;
-    if (!this.active || !k || (gain <= 0 && mark <= 0)) return null;
-    // a nucleus tightens while its own ring is young (its hub just contracted)
-    const nuc: number[] = []; for (let i = 0; i < k.nuclei.length; i += 3) {
-      let c = 0; for (let j = 0; j < k.rings.length; j += 4) if (Math.hypot(k.rings[j] - k.nuclei[i], k.rings[j + 1] - k.nuclei[i + 1]) < 1) c = Math.max(c, k.rings[j + 3] * Math.exp(-k.rings[j + 2] / 25));
-      nuc.push(k.nuclei[i], k.nuclei[i + 1], k.nuclei[i + 2], Math.min(1, c));
+    const m = this.s.mod, g = m.master * m.visual * m.warp * (m.reduced ? 0.5 : 1), mark = m.master * m.visual, k = this.spk;
+    if (!this.active || (g <= 0 && mark <= 0)) return null;
+    const t = now / 1000, c = this.cone, x = this.coneMix(), on = this.s.audioOn && !!this.input.kind;
+    c.rings = c.rings.filter(r => t - r.t < 0.9);
+    const bulge = on ? Math.min(1, Math.max(c.bass * 1.4, c.lvl * 0.9)) * x.bulge * g : 0, jit = on ? Math.min(1, c.rough * 3) * x.jit * g : 0;
+    const rings: [number, number][] = on ? c.rings.map(r => [(t - r.t) * 0.9, r.s * (1 - (t - r.t) / 0.9) * x.ring * g]) : [];
+    // a nucleus tightens while its hub's own pump ring is young (its hub just contracted)
+    const nuc: number[] = []; if (k) for (let i = 0; i < k.nuclei.length; i += 3) {
+      let a = 0; for (let j = 0; j < k.rings.length; j += 4) if (Math.hypot(k.rings[j] - k.nuclei[i], k.rings[j + 1] - k.nuclei[i + 1]) < 1) a = Math.max(a, k.rings[j + 3] * Math.exp(-k.rings[j + 2] / 25));
+      nuc.push(k.nuclei[i], k.nuclei[i + 1], k.nuclei[i + 2], Math.min(1, a));
     }
-    return { rings: k.rings, hubs: k.hubs, reach: m.rippleR * 0.5, buzz: k.buzz, gain, t: now / 1000, nuclei: nuc, mark };
+    return { bulge, jit, rings, t, nuclei: nuc, mark };
   }
 
   /** Render adapter: a modulated copy of the look. The base look (and every slider) is left as it is. */
