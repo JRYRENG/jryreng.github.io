@@ -85,12 +85,22 @@ export class AudioInput {
     await el.play().catch(() => this.set(`Ready · ${file.name} (press play)`));
   }
 
+  /** One click: listens to what the computer is playing (Spotify app or tab, anything) without a share picker. Uses a system-audio
+   *  loopback input when one is installed (Stereo Mix, BlackHole, VB-Cable, a PulseAudio monitor…); otherwise the microphone hears
+   *  the speakers. A page cannot read another tab's audio directly: that always needs the browser's share dialog. */
+  async detect() {
+    await this.useMic();   // permission first: device labels are only visible after it
+    const devs = await navigator.mediaDevices.enumerateDevices().catch(() => [] as MediaDeviceInfo[]), loop = pickLoopback(devs);
+    if (loop) { await this.useMic(loop.deviceId); this.set(`Listening · system audio (${loop.label})`); }
+    else this.set("Listening · microphone (no system-audio input found: the mic hears your speakers; turn them up or install a loopback input such as Stereo Mix or BlackHole)");
+  }
+
   /** Microphone with the browser's processing off (so music is not treated as speech). Never routed to the speakers: no feedback. */
-  async useMic() {
+  async useMic(deviceId?: string) {
     await this.stop();
     this.set("Asking for microphone permission…");
     let s: MediaStream;
-    try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } }); }
     catch (e) { this.set("Microphone not available"); throw new Error((e as DOMException).name === "NotAllowedError" ? "Microphone permission was denied" : `Microphone unavailable: ${(e as Error).message}`); }
     const ctx = await this.context();
     this.stream = s; await this.graph(ctx.createMediaStreamSource(s));
@@ -139,4 +149,9 @@ export class AudioInput {
   async close() { await this.stop(); if (this.ctx && this.ctx.state !== "closed") await this.ctx.close(); this.ctx = null; }
   /** Live tracks still held (tests check this reaches 0 after stop). */
   liveTracks() { return this.stream?.getTracks().filter(t => t.readyState === "live").length ?? 0; }
+}
+
+/** A system-audio loopback input among the devices, by its usual names (labels are only filled in after mic permission). */
+export function pickLoopback(devs: { kind: string; label: string; deviceId: string }[]) {
+  return devs.find(d => d.kind === "audioinput" && /stereo mix|what u hear|wave out|loopback|blackhole|soundflower|vb-?audio|cable output|voicemeeter|monitor of|\.monitor\b/i.test(d.label)) ?? null;
 }

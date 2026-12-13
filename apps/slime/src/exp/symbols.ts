@@ -169,13 +169,13 @@ export function place(m: Mask, W: number, H: number, blocked: (i: number) => boo
 }
 
 // ---------------- composing the attractant source ----------------
-export interface Glyph extends Placed { age: number; life: Life; method: Method; strength: number; id: number }
+export interface Glyph extends Placed { age: number; life: Life; method: Method; strength: number; id: number; fixed?: number }   // fixed: editor objects (intensity set by their status, whole shape revealed)
 /** Writes every active shape into `src` (world-sized). Guidance: the revealed shape emits, softened so agents feel a gradient.
  *  Scaffold: only a short moving segment of the stroke emits (a temporary, deformable guide the agents have to colonise). */
 export function compose(src: Float32Array, W: number, H: number, glyphs: Glyph[], blocked: (i: number) => boolean, gain = 1) {
   for (const g of glyphs) {
     if (g.method === "emergence") continue;
-    const L = lifeStage(g.age, g.life); if (L.intensity <= 0) continue;
+    const L = g.fixed !== undefined ? { intensity: g.fixed, reveal: 1, stage: "hold" } : lifeStage(g.age, g.life); if (L.intensity <= 0) continue;
     const { mask: m } = g, k = L.intensity * g.strength * gain;
     for (let yy = 0; yy < m.h; yy++) for (let xx = 0; xx < m.w; xx++) {
       const j = yy * m.w + xx, a = m.a[j]; if (a <= 0.02) continue;

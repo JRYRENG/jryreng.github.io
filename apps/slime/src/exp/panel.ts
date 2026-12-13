@@ -5,6 +5,7 @@ import { support } from "./audio.ts";
 import { FAMILIES, FAMILY_LABEL, SOURCES, DESTS, PHYS, presetRoutes, type Route, type Family } from "./modulate.ts";
 import { PROCEDURAL, parseCues, type Method, type Content, type Proc } from "./symbols.ts";
 import { svgMask, imageMask } from "./glyphs.ts";
+import { WORDS, maskToCustom, type SymObject } from "./editor.ts";
 import { migrate, DEFAULT_EXP, type Experimental, type SymTrigger } from "./index.ts";
 
 const POS_KEY = "slime-exp-pos", PRESETS_KEY = "slime-exp-presets-v1";
@@ -18,7 +19,16 @@ export class ExpPanel {
   private hooks: PanelHooks;
   private raf = 0;
   private folds = new Map<string, boolean>();
+  private diag = false;
+  /** Content and settings for the next placed object (and the selected object's settings while one is selected). */
+  private draft: Pick<SymObject, "kind" | "text" | "proc" | "custom" | "size" | "source" | "life" | "hold" | "regen" | "color"> = { kind: "text", text: "SLIME", proc: "spiral", size: 60, source: "both", life: 30, hold: false, regen: false, color: null };
+  private place() {
+    const d = this.draft, f = this.x.host.frame(); if (d.kind === "custom" && !d.custom) return toast("Load an SVG or image first");
+    try { this.x.editor.startPlacing({ ...d, cx: (f?.w ?? 400) / 2, cy: (f?.h ?? 280) / 2 }); } catch (e) { return toast((e as Error).message); }
+    this.x.host.dirty(); this.build();
+  }
   open = false;
+  private tickN = 0;
   constructor(x: Experimental, hooks: PanelHooks) {
     this.x = x; this.hooks = hooks;
     this.el = document.getElementById("exp")!;
@@ -31,6 +41,7 @@ export class ExpPanel {
     this.el.replaceChildren(head, this.body);
     this.drag(head);
     x.onChange = () => { this.indicator(); };
+    x.onEdit = () => { if (this.open) this.build(); };
   }
   toggle(on = !this.open) {
     this.open = on; this.el.hidden = !on;
@@ -64,6 +75,8 @@ export class ExpPanel {
     cancelAnimationFrame(this.raf);
     const draw = () => {
       this.raf = requestAnimationFrame(draw);
+      if (++this.tickN % 20 === 0) { for (const el of this.body.querySelectorAll<HTMLElement>("[data-objstat]")) { const o = this.x.editor.objects.find(q => String(q.id) === el.dataset.objstat); if (o) el.textContent = this.x.editor.statusText(o); }
+        const pl = this.body.querySelector<HTMLElement>("[data-placing]"); if (pl && !this.x.editor.placing && pl.textContent?.startsWith("Placing")) this.build(); }
       const c = this.meters; if (!c?.isConnected) return;
       const g = c.getContext("2d")!, m = this.x.meters, W = c.width, H = c.height, aw = this.x.mod.autoWeights();
       g.clearRect(0, 0, W, H);
@@ -82,7 +95,7 @@ export class ExpPanel {
   }
 
   build() {
-    const x = this.x, s = x.s, b = this.body, sup = support();
+    const x = this.x, s = x.s, b = this.body, sup = support(), sel = () => x.editor.objects.find(o => o.id === x.editor.sel);
     b.replaceChildren();
     // folding: top sections and nested "more" folds; which ones are open survives rebuilds
     let cur: HTMLElement = b, top: HTMLElement = b;
@@ -100,6 +113,7 @@ export class ExpPanel {
     if (s.audioOn) {
       const srcBtns = h("div", { class: "btns" },
         h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac,.opus"); if (!f) return; try { await x.input.useFile(f, s.volume); } catch (e) { toast((e as Error).message, 5000); } this.build(); } }, "Local file"),
+        sup.mic ? h("button", { class: "btn primary", type: "button", title: "Listens to what your computer is playing (e.g. Spotify) without sharing a tab: uses a system-audio input if you have one, otherwise the microphone", onclick: async () => { try { await x.input.detect(); } catch (e) { toast((e as Error).message, 5000); } this.build(); } }, "Detect audio") : null,
         sup.mic ? h("button", { class: "btn", type: "button", onclick: async () => { try { await x.input.useMic(); } catch (e) { toast((e as Error).message, 5000); } this.build(); } }, "Microphone") : null,
         sup.tab ? h("button", { class: "btn", type: "button", title: "Share a browser tab with its audio, or a screen with system audio where your browser and OS support it", onclick: async () => { try { await x.input.useTab(); } catch (e) { toast((e as Error).message, 7000); } this.build(); } }, "Tab / system audio") : null,
         x.input.kind ? h("button", { class: "btn", type: "button", onclick: async () => { await x.input.stop(); this.build(); } }, "Stop capture") : null);
@@ -115,54 +129,126 @@ export class ExpPanel {
           slider("Monitor volume (not analysis)", s.volume, 0, 1, 0.01, v => { s.volume = v; x.input.setVolume(v); change(); }, v => `${Math.round(v * 100)}%`));
       }
       this.meters = h("canvas", { class: "meters", width: 560, height: 120, "aria-label": "Live audio feature meters" }); cur.append(this.meters);
+      const m = s.mod, am = m.amounts;
       cur.append(h("div", { class: "row" }, h("label", {}, "Response")),
-        chips(["auto", ...FAMILIES, "custom"] as const, s.mod.preset, v => { s.mod.preset = v as Family | "auto" | "custom"; if (v !== "auto" && v !== "custom") s.mod.routes = presetRoutes(v as Family); change(); this.build(); }, v => (v === "auto" ? "Auto" : v === "custom" ? "Custom" : FAMILY_LABEL[v as Family])),
-        slider("Intensity", s.mod.master, 0, 1, 0.01, v => { s.mod.master = v; change(); }, pct),
+        chips(["auto", ...FAMILIES, "custom"] as const, m.preset, v => { m.preset = v as Family | "auto" | "custom"; if (v !== "auto" && v !== "custom") m.routes = presetRoutes(v as Family); change(); this.build(); }, v => (v === "auto" ? "Auto" : v === "custom" ? "Custom" : FAMILY_LABEL[v as Family])),
+        slider("Intensity", m.master, 0, 1, 0.01, v => { m.master = v; change(); }, pct),
+        slider("Physical influence (simulation)", m.physical, 0, 1, 0.01, v => { m.physical = v; change(); }, pct),
+        slider("Visual influence (render only)", m.visual, 0, 1, 0.01, v => { m.visual = v; change(); }, pct),
+        h("div", { class: "row", title: "Subtle: gentle growth. Preserve network: never erases established connections. Aggressive: weak paths thin and the network may restructure." }, h("label", {}, "Strength")),
+        chips(["0", "1", "2"], String(m.strength), v => { m.strength = +v as 0 | 1 | 2; change(); }, v => ["Subtle", "Preserve network", "Aggressive"][+v]),
+        h("div", { class: "row", title: "Local: each sound grows near its own region of the organism. Anywhere: on any living part. Both: alternating." }, h("label", {}, "Where")),
+        chips(["local", "global", "both"] as const, m.spatial, v => { m.spatial = v; change(); }, v => ({ local: "Local", global: "Anywhere", both: "Both" })[v]),
+        h("p", { class: "note" }, "Sound grows from the network that is already there."),
+        h("div", { class: "btns" }, h("button", { class: "btn", type: "button", title: "Clears the dish and starts a new organism from spores", onclick: () => { if (confirm("Seed a new organism? The current slime is cleared.")) x.reseed(); } }, "Seed a new organism…")),
+        h("p", { class: "note" }, "Amounts (families blend):"),
+        ...([["percussion", "Branching (percussion)"], ["bloom", "Bloom"], ["pulse", "Pulse"], ["fracture", "Fracture"], ["atmosphere", "Atmosphere"], ["chop", "Sample chop"]] as [Family, string][])
+          .map(([f, l]) => slider(l, am[f], 0, 1, 0.01, v => { am[f] = v; change(); }, pct)),
         toggle("Fast response (simulation ≥ 4× while on)", s.fast, v => { s.fast = v; change(); }));
-      sub("Fine tuning and modulation matrix");
-      cur.append(slider("Physical influence (simulation)", s.mod.physical, 0, 1, 0.01, v => { s.mod.physical = v; change(); }, pct),
-        slider("Visual influence (render only)", s.mod.visual, 0, 1, 0.01, v => { s.mod.visual = v; change(); }, pct),
-        slider("Attack", s.mod.attackScale, 0.25, 4, 0.05, v => { s.mod.attackScale = v; change(); }, v => `×${v.toFixed(2)}`),
-        slider("Release", s.mod.releaseScale, 0.25, 4, 0.05, v => { s.mod.releaseScale = v; change(); }, v => `×${v.toFixed(2)}`),
-        slider("Return to baseline after silence", s.mod.silenceReturn, 0.3, 10, 0.1, v => { s.mod.silenceReturn = v; change(); }, v => `${v.toFixed(1)} s`));
+      sub("Advanced");
+      const num = (label: string, k: "fusionR" | "persistence" | "reinforce" | "budget" | "shootSpeed" | "branch" | "angular" | "bloomRate" | "curl" | "extent" | "drift", min: number, max: number, step: number, fmt: (v: number) => string, tip = "") => { const r = slider(label, m[k], min, max, step, v => { m[k] = v; change(); }, fmt); r.title = tip; return r; };
+      cur.append(h("p", { class: "note" }, "Shoots and fusion"),
+        toggle("Fusion (shoots join nearby branches)", m.fusion, v => { m.fusion = v; change(); }),
+        num("Fusion radius", "fusionR", 2, 6, 0.5, v => `${v} cells`), num("Shoot speed", "shootSpeed", 0.3, 2.5, 0.05, v => `${v.toFixed(2)} cells/tick`),
+        num("Branching", "branch", 0, 1, 0.01, pct), num("Chop angularity", "angular", 0, 1, 0.01, pct),
+        num("Reinforcement", "reinforce", 0, 1, 0.01, pct, "How strongly supported, fused paths thicken into primary veins"),
+        num("Persistence", "persistence", 5, 60, 1, v => `${v} s`, "How long a path or bloom holds without support or music"),
+        num("New-agent budget", "budget", 0, 400, 10, v => (v ? `${v}/s` : "recruit only"), "Agents a shoot may add per second (bounded by the population cap); 0 = only existing agents are recruited"),
+        h("p", { class: "note" }, "Bloom"),
+        num("Bloom growth rate", "bloomRate", 0.3, 2.5, 0.05, v => `×${v.toFixed(2)}`), num("Petal curvature", "curl", 0, 3, 0.05, v => `×${v.toFixed(2)}`), num("Max extent", "extent", 20, 160, 5, v => `${v} cells`),
+        h("p", { class: "note" }, "Atmosphere: food drift (never in Laboratory or Competition)"),
+        toggle("Food drifts gently (visual only)", m.driftVisual, v => { m.driftVisual = v; change(); }),
+        toggle("Food drifts physically (the slime adapts)", m.driftPhysical, v => { m.driftPhysical = v; change(); }),
+        num("Drift radius", "drift", 0.01, 0.03, 0.001, v => `${(v * 100).toFixed(1)}% of the dish`),
+        h("p", { class: "note" }, "Envelopes"),
+        slider("Attack", m.attackScale, 0.25, 4, 0.05, v => { m.attackScale = v; change(); }, v => `×${v.toFixed(2)}`),
+        slider("Release", m.releaseScale, 0.25, 4, 0.05, v => { m.releaseScale = v; change(); }, v => `×${v.toFixed(2)}`),
+        slider("Return to baseline after silence", m.silenceReturn, 0.3, 10, 0.1, v => { m.silenceReturn = v; change(); }, v => `${v.toFixed(1)} s`),
+        toggle("Diagnostics", this.diag, v => { this.diag = v; this.build(); }));
+      if (this.diag) { const pre = h("pre", { class: "formula", "aria-live": "off" }); const upd = () => { if (!pre.isConnected) return; pre.textContent = x.diagnostics(); setTimeout(upd, 500); }; cur.append(pre); upd(); }
       cur.append(this.matrix());
     }
 
-    // ---------------- Symbolic Growth ----------------
-    sec("Symbolic growth", "Letters, words and shapes become an attractant the agents sense locally: the biomass grows into them, then they dissolve back. Artistic, not biological.");
-    const st = s.sym;
-    cur.append(toggle("Enable symbols", st.enabled, v => { st.enabled = v; x.resetCueClock(); if (v) x.request(null); change(); this.build(); }));
+    // ---------------- Symbols (on-canvas editor) ----------------
+    sec("Symbols", "Place words, shapes and images on the dish. Each one is a guide the slime grows into: its status is measured coverage, not a drawn overlay. Artistic, not biological.");
+    const st = s.sym, ed = x.editor, d = this.draft;
+    cur.append(toggle("Enable symbols", st.enabled, v => { st.enabled = v; x.resetCueClock(); change(); this.build(); }));
     if (st.enabled) {
-      cur.append(h("div", { class: "row" }, h("label", {}, "Method")), chips(["guidance", "scaffold", "emergence"] as Method[], st.method, v => { st.method = v; change(); this.build(); }, v => ({ guidance: "Chemical guidance", scaffold: "Scaffold", emergence: "Pure emergence" })[v]),
-        h("p", { class: "note" }, { guidance: "The whole shape emits an attractant.", scaffold: "A moving segment of the stroke guides the agents.", emergence: "No guidance: the colony is compared with letters and shapes; the closest match is reported." }[st.method]),
-        h("div", { class: "row" }, h("label", {}, "Content")), chips(["random", "text", "procedural", "custom", "collage"] as Content[], st.content, v => { st.content = v; change(); this.build(); }, v => ({ random: "Random letters", text: "Words", procedural: "Procedural", custom: "Custom shape", collage: "Collage" })[v]));
+      cur.append(h("div", { class: "row" }, h("label", {}, "Content")), chips(["text", "shape", "custom"] as const, d.kind, v => { d.kind = v; this.build(); }, v => ({ text: "Words", shape: "Symbol", custom: "Image / SVG" })[v]));
+      if (d.kind === "text") {
+        const ta = h("textarea", { rows: 2, maxlength: 80, "aria-label": "Text to place (new line = new line)", oninput: () => { d.text = ta.value; } }, d.text) as HTMLTextAreaElement;
+        cur.append(h("div", { class: "row text" }, h("label", {}, "Text"), ta),
+          h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { const set = [...(st.allowed.replace(/\s/g, "") || "A")]; d.text = set[Math.floor(Math.random() * set.length)]; this.build(); } }, "Random letter"),
+            h("button", { class: "btn", type: "button", onclick: () => { d.text = WORDS[Math.floor(Math.random() * WORDS.length)]; this.build(); } }, "Random word")));
+      } else if (d.kind === "shape") {
+        cur.append(h("div", { class: "row" }, h("label", {}, "Symbol"), h("select", { "aria-label": "Symbol", onchange: (e: Event) => { d.proc = (e.target as HTMLSelectElement).value as Proc; } }, ...PROCEDURAL.map(p => h("option", { value: p, selected: d.proc === p }, p)))),
+          h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: () => { d.proc = PROCEDURAL[Math.floor(Math.random() * PROCEDURAL.length)]; this.build(); } }, "Random symbol")));
+      } else {
+        cur.append(h("div", { class: "btns" },
+          h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".svg,image/svg+xml"); if (!f) return; try { if (f.size > 200_000) throw new Error("SVG is larger than 200 kB"); d.custom = maskToCustom(svgMask(await f.text(), 120)); toast("Shape loaded (geometry only; scripts and links are refused)"); this.build(); } catch (e) { toast(`Shape refused: ${(e as Error).message}`, 5000); } } }, "Load SVG"),
+          h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("image/png,image/jpeg,image/webp"); if (!f) return; try { d.custom = maskToCustom(await imageMask(f, 120)); toast("Image shape loaded"); this.build(); } catch (e) { toast(`Image refused: ${(e as Error).message}`, 5000); } } }, "Load image")),
+          h("p", { class: "note" }, d.custom ? `Loaded: ${d.custom.label} (${d.custom.w}×${d.custom.h})` : "SVG ≤ 200 kB (paths and basic shapes only) or an image ≤ 4 MB (dark shapes on light work best)."));
+      }
+      cur.append(h("div", { class: "row", title: "Recruit: only agents already on the dish grow into it. Spawn: new agents appear inside it (bounded). Both: existing agents first, new ones if growth stalls." }, h("label", {}, "Grow with")),
+        chips(["recruit", "spawn", "both"] as const, d.source, v => { d.source = v; const o = sel(); if (o) ed.update(o.id, { source: v }); }, v => ({ recruit: "Existing agents", spawn: "New agents", both: "Both" })[v]),
+        slider("Size", d.size, 16, 220, 1, v => { d.size = v; const o = sel(); if (o && !o.locked) ed.update(o.id, { size: v }); }, v => `${v} cells`),
+        slider("Lifetime once grown", d.life, 5, 300, 5, v => { d.life = v; const o = sel(); if (o) ed.update(o.id, { life: v }); }, v => `${v} s`),
+        toggle("Hold permanently", d.hold, v => { d.hold = v; const o = sel(); if (o) ed.update(o.id, { hold: v }); }),
+        toggle("Regrow after it dissolves", d.regen, v => { d.regen = v; const o = sel(); if (o) ed.update(o.id, { regen: v }); }),
+        slider("Growth speed", st.speed, 0.25, 2, 0.05, v => { st.speed = v; change(); }, v => `×${v.toFixed(2)}`),
+        h("div", { class: "row" }, h("label", {}, "Palette"), h("span", {}, chips(["inherit", "custom"] as const, d.color ? "custom" : "inherit", v => { d.color = v === "custom" ? d.color ?? "#E9D5A6" : null; const o = sel(); if (o) ed.update(o.id, { color: d.color }); this.build(); }, v => (v === "inherit" ? "Inherit" : "Custom")),
+          d.color ? h("input", { type: "color", value: d.color, "aria-label": "Symbol colour", onchange: (e: Event) => { d.color = (e.target as HTMLInputElement).value; const o = sel(); if (o) ed.update(o.id, { color: d.color }); } }) : null)),
+        h("div", { class: "btns" },
+          h("button", { class: "btn primary", type: "button", title: "A ghost follows the pointer: click (or tap) the dish to place it. [ ] size, R rotate, Enter place, Esc cancel.", onclick: () => this.place() }, "Place on canvas"),
+          h("button", { class: "btn", type: "button", disabled: !ed.canUndo, onclick: () => ed.undo() }, "Undo"), h("button", { class: "btn", type: "button", disabled: !ed.canRedo, onclick: () => ed.redo() }, "Redo")),
+        h("p", { class: "note", "data-placing": "" }, ed.placing ? "Placing: click or tap the dish (Esc cancels)." : "Select an object on the canvas to move it, drag the square handle to resize, the round one to rotate. Delete removes it, Ctrl+D duplicates."));
+      const list = h("div", { class: "objlist" });
+      for (const o of ed.objects) {
+        const on = o.id === ed.sel, lab = o.kind === "text"
+          ? h("input", { type: "text", value: o.text.replace(/\n/g, " / "), maxlength: 80, "aria-label": `Text of object ${o.id}`, disabled: o.locked, onchange: (e: Event) => { try { ed.update(o.id, { text: (e.target as HTMLInputElement).value.replace(/ \/ /g, "\n") }); } catch (er) { toast((er as Error).message); this.build(); } } })
+          : h("span", {}, ed.label(o));
+        list.append(h("div", { class: "obj" + (on ? " sel" : "") },
+          h("button", { type: "button", class: "mini", "aria-label": `Select ${ed.label(o)}`, "aria-pressed": String(on), onclick: () => { ed.sel = on ? null : o.id; Object.assign(d, { size: o.size, source: o.source, life: o.life, hold: o.hold, regen: o.regen, color: o.color }); this.build(); x.host.dirty(); } }, on ? "●" : "○"),
+          lab, h("small", { "data-objstat": String(o.id) }, ed.statusText(o)),
+          h("button", { type: "button", class: "mini", title: "Duplicate", "aria-label": `Duplicate ${ed.label(o)}`, onclick: () => { try { ed.duplicate(o.id); } catch (er) { toast((er as Error).message); } } }, "⧉"),
+          h("button", { type: "button", class: "mini", title: o.locked ? "Unlock" : "Lock", "aria-pressed": String(o.locked), "aria-label": `${o.locked ? "Unlock" : "Lock"} ${ed.label(o)}`, onclick: () => ed.update(o.id, { locked: !o.locked }) }, o.locked ? "🔒" : "🔓"),
+          h("button", { type: "button", class: "mini", title: "Grow again", "aria-label": `Grow ${ed.label(o)} again`, onclick: () => ed.regrow(o.id) }, "↻"),
+          h("button", { type: "button", class: "mini", title: "Remove (the slime stays and moves on)", "aria-label": `Remove ${ed.label(o)}`, disabled: o.locked, onclick: () => ed.remove(o.id) }, "×")));
+        if (on) list.append(slider("Rotation", Math.round(((o.rot * 180) / Math.PI) % 360), -180, 180, 1, v => { if (!o.locked) ed.update(o.id, { rot: (v * Math.PI) / 180 }); }, v => `${v}°`));
+      }
+      cur.append(ed.objects.length ? list : h("p", { class: "note" }, "No objects yet. Choose content and press “Place on canvas”."),
+        h("div", { class: "btns" }, ed.objects.length ? h("button", { class: "btn", type: "button", onclick: () => { if (confirm("Remove every placed object? (Undo brings them back.)")) ed.clear(); } }, "Remove all") : null));
+      sub("Advanced symbol settings");
+      cur.append(h("div", { class: "row" }, h("label", {}, "Method")), chips(["guidance", "scaffold", "emergence"] as Method[], st.method, v => { st.method = v; change(); this.build(); }, v => ({ guidance: "Chemical guidance", scaffold: "Scaffold", emergence: "Pure emergence (experimental)" })[v]),
+        h("p", { class: "note" }, { guidance: "The whole shape emits an attractant.", scaffold: "A moving segment of the stroke guides the agents (automatic symbols).", emergence: "Experimental: no guidance for automatic symbols; the colony is compared with letters and shapes. A similarity score, never a reading." }[st.method]),
+        slider("Guidance strength", st.influence, 0, 2, 0.01, v => { st.influence = v; change(); }, v => v.toFixed(2)),
+        slider("Guide shown (visual)", st.visual, 0, 1, 0.01, v => { st.visual = v; change(); }, pct),
+        slider("Grown at coverage", st.mature, 0.3, 0.95, 0.01, v => { st.mature = v; change(); }, pct),
+        toggle("Music deforms the guide (audio-reactive strength)", st.audioReactive, v => { st.audioReactive = v; change(); }),
+        toggle("Debug overlay (marked, never exported)", st.debug, v => { st.debug = v; change(); }),
+        h("p", { class: "note", "data-symstatus": "" }, ""));
+      sub("Automatic symbols (sequences, collage, cues, audio triggers)");
+      cur.append(h("div", { class: "row" }, h("label", {}, "Content")), chips(["random", "text", "procedural", "custom", "collage"] as Content[], st.content, v => { st.content = v; change(); this.build(); }, v => ({ random: "Random letters", text: "Word sequence", procedural: "Procedural", custom: "Custom shape", collage: "Collage" })[v]));
       if (st.content === "random" || st.method === "emergence") cur.append(textRow("Allowed characters", st.allowed, 60, v => { st.allowed = v; change(); }));
       if (st.content === "text") cur.append(textRow("Words (one per symbol)", st.text, 120, v => { st.text = v; change(); }));
       if (st.content === "procedural" || st.content === "collage") cur.append(h("div", { class: "row" }, h("label", {}, "Motif"), h("select", { "aria-label": "Motif", onchange: (e: Event) => { st.proc = (e.target as HTMLSelectElement).value as Proc | "any"; change(); } }, ...["any", ...PROCEDURAL].map(p => h("option", { value: p, selected: st.proc === p }, p)))));
       if (st.content === "custom") cur.append(h("div", { class: "btns" },
-        h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".svg,image/svg+xml"); if (!f) return; try { if (f.size > 200_000) throw new Error("SVG is larger than 200 kB"); x.customMask = svgMask(await f.text(), st.size); toast("Shape loaded (geometry only; scripts and links are refused)"); } catch (e) { toast(`Shape refused: ${(e as Error).message}`, 5000); } } }, "Load SVG"),
-        h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("image/png,image/jpeg,image/webp"); if (!f) return; try { x.customMask = await imageMask(f, st.size); toast("Image mask loaded"); } catch (e) { toast(`Image refused: ${(e as Error).message}`, 5000); } } }, "Load image mask")),
-        h("p", { class: "note" }, x.customMask ? `Loaded: ${x.customMask.label} (${x.customMask.w}×${x.customMask.h} cells)` : "SVG ≤ 200 kB (paths and basic shapes only) or an image ≤ 4 MB."));
-      cur.append(h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", title: "Grow a symbol now (G)", onclick: () => x.request(null) }, "Grow now (G)"), h("button", { class: "btn", type: "button", onclick: () => x.clearSymbols() }, "Clear symbols")),
-        h("p", { class: "note", "data-symstatus": "" }, ""));
-      sub("More symbol settings");
-      cur.append(slider("Physical influence (attractant)", st.influence, 0, 2, 0.01, v => { st.influence = v; change(); }, v => v.toFixed(2)),
-        slider("Visual influence (guidance field shown)", st.visual, 0, 1, 0.01, v => { st.visual = v; change(); }, pct),
-        slider("Size", st.size, 30, 160, 1, v => { st.size = v; change(); }, v => `${v} cells`),
+        h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".svg,image/svg+xml"); if (!f) return; try { if (f.size > 200_000) throw new Error("SVG is larger than 200 kB"); x.customMask = svgMask(await f.text(), st.size); toast("Shape loaded"); } catch (e) { toast(`Shape refused: ${(e as Error).message}`, 5000); } } }, "Load SVG"),
+        h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("image/png,image/jpeg,image/webp"); if (!f) return; try { x.customMask = await imageMask(f, st.size); toast("Image mask loaded"); } catch (e) { toast(`Image refused: ${(e as Error).message}`, 5000); } } }, "Load image mask")));
+      cur.append(slider("Size", st.size, 30, 160, 1, v => { st.size = v; change(); }, v => `${v} cells`),
         slider("Grow", st.life.grow, 2, 60, 0.5, v => { st.life.grow = v; change(); }, sec1), slider("Hold", st.life.hold, 0, 90, 0.5, v => { st.life.hold = v; change(); }, sec1),
         slider("Dissolve", st.life.dissolve, 1, 60, 0.5, v => { st.life.dissolve = v; change(); }, sec1),
-        slider("Active symbols at once", st.maxActive, 1, 6, 1, v => { st.maxActive = v; change(); }),
+        slider("Active at once", st.maxActive, 1, 6, 1, v => { st.maxActive = v; change(); }),
         toggle("Regenerate when one dissolves", st.regenerate, v => { st.regenerate = v; change(); }),
         h("div", { class: "row" }, h("label", {}, "Trigger")),
-        chips(["manual", "interval", "random", "onset", "beat", "section", "chop", "cues"] as SymTrigger[], st.trigger, v => { st.trigger = v; x.resetCueClock(); change(); this.build(); }, v => ({ manual: "Manual", interval: "Interval", random: "Random", onset: "Onset", beat: "Beat", section: "Section", chop: "Chop", cues: "Cue sheet" })[v]));
+        chips(["manual", "interval", "random", "onset", "beat", "section", "chop", "cues"] as SymTrigger[], st.trigger, v => { st.trigger = v; x.resetCueClock(); change(); this.build(); }, v => ({ manual: "Manual only", interval: "Interval", random: "Random", onset: "Onset", beat: "Beat", section: "Section", chop: "Chop", cues: "Cue sheet" })[v]));
       if (st.trigger === "interval" || st.trigger === "random") cur.append(slider(st.trigger === "interval" ? "Every" : "About every", st.interval, 2, 120, 1, v => { st.interval = v; change(); }, sec1));
       if (["onset", "beat", "section", "chop"].includes(st.trigger) && !s.audioOn) cur.append(h("p", { class: "note" }, "This trigger listens to Audio morphogenesis: enable audio above."));
       if (st.trigger === "cues") cur.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", onclick: async () => {
         const f = await pickFile(".json,.csv,.txt,application/json,text/csv"); if (!f) return;
         try { if (f.size > 500_000) throw new Error("Cue file is larger than 500 kB"); x.setCues(parseCues(await f.text()), f.name); toast(`${x.cues.length} cues loaded`); this.build(); } catch (e) { toast(`Cue file refused: ${(e as Error).message}`, 5000); }
       } }, "Load cue sheet")), h("p", { class: "note" }, x.cues.length ? `${x.cueName}: ${x.cues.length} cues, timed to the local audio file (or to when symbols were enabled).` : "JSON [{\"t\":12.5,\"text\":\"BLOOM\",\"dur\":20}] or CSV lines t,text,dur. Your own words only; no lyrics are fetched."));
-      cur.append(toggle("Audio-reactive strength", st.audioReactive, v => { st.audioReactive = v; change(); }),
-        toggle("Debug overlay (marked, never exported)", st.debug, v => { st.debug = v; change(); }));
+      cur.append(h("div", { class: "btns" }, h("button", { class: "btn", type: "button", title: "Grow an automatic symbol now (G)", onclick: () => x.request(null) }, "Grow one now (G)"), h("button", { class: "btn", type: "button", onclick: () => x.clearSymbols() }, "Clear automatic symbols")));
     }
 
     // ---------------- recording / offline ----------------

@@ -41,19 +41,20 @@ export function run(fixture: string, o: RunOpts = {}) {
     const out = mod.output(); e.setMod(toSimMod(out, null, 0));
     if (o.growth !== false) { const g = mod.growth(evs, 1 / TPS), G = e.ensureGrowth(); Object.assign(G.ctl, g.ctl); G.push(g.events); }
     const n = Math.min(2000, e.n); for (let i = 0; i < n; i++) { hx[i] = e.ax[i]; hy[i] = e.ay[i]; hh[i] = e.ah[i]; }
-    e.step();
+    const s0 = performance.now(); e.step(); const stepMs = performance.now() - s0;
     let turn = 0, sharp = 0, disp = 0, tc = 0, oc = 0;
     for (let i = 0; i < n; i++) { const d = Math.abs(Math.atan2(Math.sin(e.ah[i] - hh[i]), Math.cos(e.ah[i] - hh[i]))); turn += d; if (d > 1.0) sharp++; disp += Math.hypot(e.ax[i] - hx[i], e.ay[i] - hy[i]); }
     for (let i = 0; i < e.C.length; i++) { if (e.C[i] > 8) tc++; if (e.occ[i] > 0.05) oc++; }
     e.food.forEach((f, j) => { maxDrift = Math.max(maxDrift, Math.hypot(f.x - anchors[j].x, f.y - anchors[j].y)); });
-    rows.push({ t: now, bd: e.growth?.ctl.bloomDrive ?? 0, bw: e.growth?.ctl.bloom ?? 0, fr: e.growth?.ctl.fracture ?? 0, turn: turn / n, sharp: sharp / n, disp: disp / n, trail: tc, area: oc, agents: e.n });
+    rows.push({ stepMs, t: now, bd: e.growth?.ctl.bloomDrive ?? 0, bw: e.growth?.ctl.bloom ?? 0, fr: e.growth?.ctl.fracture ?? 0, turn: turn / n, sharp: sharp / n, disp: disp / n, trail: tc, area: oc, agents: e.n });
   }
   const ex = extract(e.occ, costRaster(e.env, true), e.w, e.h, []), ns = netStats(ex.net), gs = e.growth ? e.growth.stats(e) : null;
   const mean = (k: string, a = 0, b = rows.length) => rows.slice(a, b).reduce((s, r) => s + r[k], 0) / Math.max(1, b - a);
   return { fixture, events: A.events.map(x => +x.t.toFixed(3)), consumed: e.growth ? e.growth.consumed.map(x => +x.toFixed(3)) : [], rows, growth: gs, net: ns,
     junctionsList: e.growth?.junctions.length ?? 0, maxDrift, food: e.food.map(f => ({ x: f.x, y: f.y })), anchors,
-    sum: { turn: mean("turn"), sharp: mean("sharp"), disp: mean("disp"), trail0: rows[0].trail, trailEnd: rows.at(-1)!.trail, trailMax: Math.max(...rows.map(r => r.trail)), area0: rows[0].area, areaEnd: rows.at(-1)!.area, agentsEnd: rows.at(-1)!.agents } };
+    sum: { turn: mean("turn"), sharp: mean("sharp"), disp: mean("disp"), trail0: rows[0].trail, trailEnd: rows.at(-1)!.trail, trailMax: Math.max(...rows.map(r => r.trail)), area0: rows[0].area, areaEnd: rows.at(-1)!.area, agentsEnd: rows.at(-1)!.agents, stepP50: pct(rows.map(r => r.stepMs), 0.5), stepP95: pct(rows.map(r => r.stepMs), 0.95) } };
 }
+const pct = (a: number[], q: number) => +a.slice().sort((x, y) => x - y)[Math.floor(a.length * q)].toFixed(2);
 /** Mean change of trail area in the 0.2 s after each event vs the 0.2 s before it (time alignment of the response). */
 export function aligned(r: ReturnType<typeof run>, times: number[]) {
   const at = (t: number) => r.rows[Math.max(0, Math.min(r.rows.length - 1, Math.round(t * TPS) - 1))].trail;
@@ -69,6 +70,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const before = run(f, { growth: false }), after = run(f);
     R[f] = { before: brief(before), after: brief(after), ...(f === "pulse" ? { alignedBefore: aligned(before, EV.pulse), alignedAfter: aligned(after, EV.pulse) } : {}) };
     console.error(f, JSON.stringify(R[f]));
+  }
+  // same event streams with one control changed (A01, A04, A05)
+  const ab = (name: string, f: string, a: RunOpts, b: RunOpts) => { const x = brief(run(f, a)), y = brief(run(f, b)); R[name] = { a: x, b: y }; console.error(name, JSON.stringify(R[name])); };
+  if (!process.env.MAIN_ONLY) {
+    ab("A05 percussion fusion on (a) vs off (b)", "percussion", {}, { set: { fusion: false } });
+    ab("A01 physical 0 (a) vs visual 0 (b)", "percussion", { physical: 0 }, { visual: 0 });
+    ab("A04 atmosphere drift on (a) vs off (b)", "atmosphere", { set: { driftPhysical: true, drift: 0.03 } }, {});
   }
   writeFileSync(process.argv[2] ?? "/dev/stdout", JSON.stringify({ commit: process.env.COMMIT ?? "", seed: 7, map: "Open dish", tps: TPS, warm: WARM, ms: Math.round(performance.now() - t0), results: R }, null, 1));
 }

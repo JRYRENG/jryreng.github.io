@@ -211,7 +211,8 @@ export class Modulator {
     const lvl = (f: Family) => { let m = 0; this.routes().forEach((ro, k) => { if ((ro.family ?? null) === f && !ro.mute && this.env[k]) for (const v of this.env[k]) m = Math.max(m, Math.abs(v * ro.depth)); }); return Math.min(1, m); };
     const out: GrowEvent[] = [];
     events.forEach((e, n) => {
-      const pc = e.cls.perc * W("percussion"), ch = e.cls.chop * W("chop"), local = s.spatial === "local" || (s.spatial === "both" && n % 2 === 0);
+      const unc = e.cls.perc + e.cls.chop < 0.05 ? 0.4 : 0;   // too early to classify (no rhythm history yet): either family may take it
+      const pc = (e.cls.perc + unc) * W("percussion"), ch = (e.cls.chop + unc) * W("chop"), local = s.spatial === "local" || (s.spatial === "both" && n % 2 === 0);
       const c = local ? this.eventCentre(e, 99) : -1, x = c < 0 ? -1 : ((c % GW) + 0.5) * this.worldW / GW, y = c < 0 ? -1 : (Math.floor(c / GW) + 0.5) * this.worldH / GH;
       if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: e.strength, x, y });
       const b = W("bloom") * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.25 * e.strength * b, x, y });   // onsets during a build accelerate the bloom

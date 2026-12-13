@@ -93,7 +93,7 @@ worker.onmessage = ev => {
 worker.onerror = e => toast(`Simulation error: ${e.message}`, 6000);
 export const nextFrame = () => new Promise<FrameData>(r => frameWaiters.push(r));
 // ---------------- experimental features (Living Canvas only, off by default) ----------------
-const exp = new Experimental({ send, frame: () => frame, seed: () => S.seed, dirty: () => { dirty = true; }, rate: () => runRate() });
+const exp = new Experimental({ send, frame: () => frame, seed: () => S.seed, dirty: () => { dirty = true; }, rate: () => runRate(), reseed: () => regrow() });
 export const currentFrame = () => frame;
 
 export function loadMap(m: MapData, seed = S.seed, fit = true) {
@@ -187,7 +187,7 @@ function drawOverlay() {
     }
   }
   if (S.mode === "compete") compete.draw(octx, toScreen, dpr, drawNet);
-  if (S.mode === "control") exp.drawDebug(octx, toScreen, dpr);
+  if (S.mode === "control") { exp.drawDebug(octx, toScreen, dpr); if (exp.s.sym.enabled) exp.editor.draw(octx, toScreen, dpr); }
   if (S.mode === "build" || (S.mode === "control" && f.tick === 0)) {   // spores that have not grown yet
     octx.strokeStyle = "rgba(188,227,205,0.8)"; octx.fillStyle = "rgba(188,227,205,0.12)"; octx.lineWidth = 1.5 * dpr; octx.setLineDash([3 * dpr, 3 * dpr]);
     for (const c of S.map.colonies) { const [x, y, s] = toScreen(c.x, c.y); octx.beginPath(); octx.arc(x, y, Math.min(c.r, 40) * s, 0, 7); octx.fill(); octx.stroke(); }
@@ -213,7 +213,8 @@ export function fitView() {
 }
 const pts = new Map<number, { x: number; y: number }>();
 let pinch: { d: number; zoom: number; cx: number; cy: number; mx: number; my: number } | null = null, cursor: [number, number] | null = null;
-let painting = false;
+let painting = false, editing = false;
+const editTol = () => (12 * dpr) / toScreen(0, 0)[2];   // handle radius: 12 px in cells at the current zoom
 function panBy(dx: number, dy: number) { const [, , s] = toScreen(0, 0); S.view.cx -= (dx * dpr) / s; S.view.cy -= (dy * dpr) / s; dirty = true; }
 art.parentElement!.addEventListener("pointerdown", e => {
   if (e.target !== document.getElementById("art")) return;
@@ -225,6 +226,7 @@ art.parentElement!.addEventListener("pointerdown", e => {
     return;
   }
   const [gx, gy] = toGrid(e.clientX, e.clientY);
+  if (S.mode === "control" && exp.s.sym.enabled && pts.size === 1 && !e.shiftKey && exp.editor.pointer("down", gx, gy, editTol())) { editing = true; dirty = true; return; }   // symbol editor first: never pans or paints
   if (e.shiftKey || e.button === 1 || S.mode === "control" || S.mode === "landing") return;
   if (S.mode === "build") { painting = true; beginStroke(); applyTool(gx, gy); }
   else if (S.mode === "compete") compete.pointer("down", gx, gy, e);
@@ -233,6 +235,7 @@ window.addEventListener("pointermove", e => {
   const p = pts.get(e.pointerId);
   const [gx, gy] = toGrid(e.clientX, e.clientY);
   if (S.mode === "build") { cursor = [gx, gy]; dirty = true; }
+  if (S.mode === "control" && (editing || exp.editor.placing)) { exp.editor.pointer("move", gx, gy, editTol()); dirty = true; if (!pinch) { if (p) pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; } }
   if (!p) { if (S.mode === "compete") compete.pointer("hover", gx, gy, e); return; }
   if (pinch && pts.size === 2) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -249,6 +252,7 @@ const up = (e: PointerEvent) => {
   if (!pts.delete(e.pointerId)) return;
   if (pts.size < 2) pinch = null;
   if (painting) { painting = false; endStroke(); }
+  if (editing) { editing = false; const [gx, gy] = toGrid(e.clientX, e.clientY); exp.editor.pointer("up", gx, gy, editTol()); dirty = true; }
   if (S.mode === "compete") { const [gx, gy] = toGrid(e.clientX, e.clientY); compete.pointer("up", gx, gy, e); }
 };
 window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
@@ -682,8 +686,10 @@ document.addEventListener("click", e => {
 window.addEventListener("keydown", e => {
   if ((e.target as Element).matches("input,select,textarea")) return;
   if ((e.target as Element).matches("button") && (e.key === " " || e.key === "Enter")) return;   // a focused button handles its own activation
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); return redo(); }
+  const symEdit = S.mode === "control" && exp.s.sym.enabled;
+  if (symEdit && exp.editor.key(e)) { e.preventDefault(); dirty = true; return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (symEdit) { if (!(e.shiftKey ? exp.editor.redo() : exp.editor.undo())) toast(e.shiftKey ? "Nothing to redo" : "Nothing to undo"); return; } return e.shiftKey ? redo() : undo(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); if (symEdit) { if (!exp.editor.redo()) toast("Nothing to redo"); return; } return redo(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (S.mode === "compete" && compete.key(e)) return;
   switch (e.key) {

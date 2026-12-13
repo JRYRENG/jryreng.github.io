@@ -197,3 +197,9 @@ test("symbols: emergence recognition finds a planted shape and reports no match 
   assert.equal(recognise(nz, W, H, tpl), null);
   assert.ok(ncc(tpl[0].v, tpl[0].v) > 0.999);
 });
+import { pickLoopback } from "../../apps/slime/src/exp/audio.ts";
+test("detect audio: picks a system-audio loopback input by name, else none (microphone fallback)", () => {
+  const mic = { kind: "audioinput", label: "MacBook Pro Microphone", deviceId: "a" };
+  for (const l of ["Stereo Mix (Realtek Audio)", "BlackHole 2ch", "CABLE Output (VB-Audio Virtual Cable)", "Monitor of Built-in Audio Analog Stereo"]) assert.equal(pickLoopback([mic, { kind: "audioinput", label: l, deviceId: "b" }])?.deviceId, "b", l);
+  assert.equal(pickLoopback([mic, { kind: "audiooutput", label: "BlackHole 2ch", deviceId: "c" }]), null);
+});

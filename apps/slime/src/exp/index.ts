@@ -17,6 +17,7 @@ const MODES: [number, number][] = [[1, 2], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5
 export interface Speaker { bulge: number; jit: number; rings: [number, number][]; t: number }
 import { lifeStage, compose, place, proceduralMask, transformMask, recognise, templateOf, CueClock, PROCEDURAL, DEFAULT_LIFE, type Cue, type Glyph, type Life, type Mask, type Match, type Method, type Content, type Proc } from "./symbols.ts";
 import { textMask } from "./glyphs.ts";
+import { SymEditor, sanitizeObjects, type SymObject } from "./editor.ts";
 import { layerColors, type Look } from "../render/look.ts";
 import type { FrameData } from "../render/renderer.ts";
 
@@ -29,11 +30,14 @@ export interface SymSettings {
   visual: number;         // visual: opacity of the guidance field drawn as a translucent chemical layer (0 = invisible)
   life: Life; size: number; regenerate: boolean; maxActive: number;
   trigger: SymTrigger; interval: number; audioReactive: boolean; debug: boolean;
+  objects: SymObject[];   // placed with the on-canvas editor (saved on this device)
+  mature: number;         // coverage at which an object counts as grown (0..1)
+  speed: number;          // growth speed: guidance strength and new-agent rate ×
 }
 export const DEFAULT_SYM: SymSettings = {
   enabled: false, method: "guidance", content: "random", allowed: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", text: "SLIME HAS NO BRAIN", proc: "any",
   influence: 1, visual: 0.5, life: { ...DEFAULT_LIFE }, size: 110, regenerate: true, maxActive: 3,
-  trigger: "interval", interval: 20, audioReactive: false, debug: false,
+  trigger: "manual", interval: 20, audioReactive: false, debug: false, objects: [], mature: 0.7, speed: 1,
 };
 export interface ExpSettings { version: number; audioOn: boolean; mod: ModSettings; volume: number; recordAudio: boolean; fast: boolean; sym: SymSettings }
 export const DEFAULT_EXP = (): ExpSettings => ({ version: EXP_VERSION, audioOn: false, mod: { ...DEFAULT_SETTINGS, routes: DEFAULT_SETTINGS.routes.map(r => ({ ...r })) }, volume: 0.8, recordAudio: false, fast: true, sym: { ...DEFAULT_SYM, life: { ...DEFAULT_LIFE } } });
@@ -43,8 +47,8 @@ export function migrate(o: unknown): ExpSettings {
   const d = DEFAULT_EXP(), x = (o ?? {}) as Partial<ExpSettings>;
   if (typeof x !== "object" || (x.version !== undefined && x.version > EXP_VERSION)) return d;
   const pick = <T extends object>(base: T, v: unknown): T => { const out = { ...base } as Record<string, unknown>; if (v && typeof v === "object") for (const [k, b] of Object.entries(base)) { const val = (v as Record<string, unknown>)[k]; if (val !== undefined && typeof val === typeof b && !Array.isArray(b)) out[k] = val; } return out as T; };
-  const mod = pick(d.mod, x.mod); mod.routes = Array.isArray(x.mod?.routes) ? x.mod!.routes.slice(0, 24).map(r => ({ ...DEFAULT_SETTINGS.routes[0], ...r })) : d.mod.routes;
-  const sym = pick(d.sym, x.sym); sym.life = pick(d.sym.life, x.sym?.life); sym.enabled = false;
+  const mod = pick(d.mod, x.mod); mod.amounts = pick(d.mod.amounts, x.mod?.amounts); mod.routes = Array.isArray(x.mod?.routes) ? x.mod!.routes.slice(0, 24).map(r => ({ ...DEFAULT_SETTINGS.routes[0], ...r })) : d.mod.routes;
+  const sym = pick(d.sym, x.sym); sym.life = pick(d.sym.life, x.sym?.life); sym.enabled = false; sym.objects = sanitizeObjects(x.sym?.objects);
   return { ...pick(d, x), version: EXP_VERSION, mod, sym, audioOn: false };   // modules always start off after a reload
 }
 export const loadSettings = () => { try { return migrate(JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { return DEFAULT_EXP(); } };
@@ -54,6 +58,7 @@ export interface Host {
   frame: () => FrameData | null;
   seed: () => number;
   dirty: () => void;
+  reseed: () => void;   // destructive: a new organism from spores (the panel confirms first)
   rate: () => number;   // simulation ticks per second (music seconds per tick = 1 / rate)
 }
 
@@ -68,7 +73,7 @@ export class Experimental {
   cues: Cue[] = []; cueName = "";
   customMask: Mask | null = null;
   onChange: () => void = () => {};
-  private host: Host;
+  readonly host: Host;
   private fx: FeatureExtractor | null = null;
   private pendingEvents: AudioEvent[] = [];
   private out: ModOutput | null = null;
@@ -91,7 +96,12 @@ export class Experimental {
     this.input.onChunk = c => this.onChunk(c.d, c.t);
     this.input.onReset = () => { this.fx?.reset(); this.pendingEvents = []; };
     this.input.onStatus = () => this.onChange();
+    this.editor = new SymEditor({ textMask, spawn: pts => this.host.send("spawnAt", { pts }), changed: () => { this.s.sym.objects = this.editor.objects; this.save(); this.fieldDirty = true; this.onEdit(); this.host.dirty(); } });
+    this.editor.load(this.s.sym.objects);
   }
+  editor: SymEditor;
+  onEdit: () => void = () => {};
+  private objGlyphs: Glyph[] = [];
   get active() { return this.s.audioOn || this.s.sym.enabled; }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* private mode: settings live for this visit only */ } }
   /** Applies settings changed in the panel (the matrix is shared by reference with the modulator). */
@@ -164,8 +174,12 @@ export class Experimental {
 
   private symTick(dt: number) {
     const st = this.s.sym;
-    if (!st.enabled) { if (this.glyphs.length) { this.glyphs = []; this.fieldDirty = true; } return; }
+    if (!st.enabled) { if (this.glyphs.length || this.objGlyphs.length) { this.glyphs = []; this.objGlyphs = []; this.fieldDirty = true; } this.editor.cancel(); return; }
     this.symClock += dt;
+    const fr = this.host.frame();
+    this.objGlyphs = this.editor.measure(dt, fr?.fields.occ ?? null, fr?.env ?? this.lastEnv, fr?.w ?? 0, fr?.h ?? 0, st.mature);
+    if (this.objGlyphs.length) this.fieldDirty = true;
+    const pts = this.editor.spawnRequests(dt, 220 * st.speed); if (pts.length) this.host.send("spawnAt", { pts });
     for (const g of this.glyphs) g.age += dt;
     const before = this.glyphs.length;
     this.glyphs = this.glyphs.filter(g => lifeStage(g.age, g.life).stage !== "done");
@@ -209,7 +223,7 @@ export class Experimental {
       if (env) {
         if (!this.field || this.field.length !== N) this.field = new Float32Array(N); else this.field.fill(0);
         const react = st.audioReactive && this.s.audioOn ? 1 + this.audioLevel : 1;
-        if (st.enabled) compose(this.field, f.w, f.h, this.glyphs, i => env[i] === 1 || env[i] === 5, 0.6 * st.influence * react);
+        if (st.enabled) compose(this.field, f.w, f.h, [...this.glyphs, ...this.objGlyphs], i => env[i] === 1 || env[i] === 5, 0.6 * st.influence * st.speed * react);
         this.fieldOn = this.field.some(v => v > 0); this.fieldChanged = true;
       }
     }
@@ -241,10 +255,17 @@ export class Experimental {
     const live = this.s.audioOn && !!this.input.kind;
     if (!live) { this.growQ = []; if (this.growOn) { this.host.send("grow", { off: true }); this.growOn = false; } return; }
     const g = this.mod.growth(this.growQ.splice(0), 1 / Math.max(1, this.host.rate()));
-    g.ctl.driftPause = this.placing;
+    g.ctl.driftPause = !!this.editor.placing;
     this.host.send("grow", g); this.growOn = true;
   }
-  placing = false;   // the symbol editor is placing an object: food drift waits
+  reseed() { this.host.reseed(); }
+  /** Live growth telemetry from the simulation (diagnostics view). */
+  diagnostics() {
+    const g = (this.host.frame() as unknown as { growth?: Record<string, number> } | null)?.growth;
+    if (!g) return "No structural growth running (enable audio and play something).";
+    const r = (k: string) => (typeof g[k] === "number" ? (Number.isInteger(g[k]) ? g[k] : g[k].toFixed(1)) : "–");
+    return `tips ${r("tips")} · births ${r("births")} · events ${r("events")}\nfusion ${r("fusions")}/${r("attempts")} · junctions ${r("junctions")} · blocked ${r("blocked")}\nprimary ${r("primary")} (${r("primaryLen")} cells) · secondary ${r("secondaryLen")} cells · retracted ${r("retracted")}\nrecruited ${r("recruited")} · spawned ${r("spawned")}\nbloom ${r("bloomCells")} cells · order ${r("bloomOrder")} · radius ${r("bloomRadius")} · loops ${r("petalFusions")}\nfood drift max ${r("driftMax")} cells`;
+  }
 
   /** Family weights for the speaker: the chosen family, or Auto's live blend. */
   private famW() {
@@ -269,6 +290,12 @@ export class Experimental {
       this.bioAt = now; const g = new Float32Array(G), occ = f.fields.occ;
       for (let y = 0; y < f.h; y += 3) for (let x = 0; x < f.w; x += 3) g[Math.min(GH - 1, Math.floor((y * GH) / f.h)) * GW + Math.min(GW - 1, Math.floor((x * GW) / f.w))] += occ[y * f.w + x];
       this.mod.setWorld(f.w, f.h); this.mod.setBiomass(g);
+    }
+    // visual-only food drift: the drawn food markers wander around their places; the simulation's food stays put
+    const md = this.s.mod;
+    if (md.driftVisual && !md.driftPhysical && this.s.audioOn && !this.editor.placing) {
+      const t = now / 1000, R = md.drift * Math.min(f.w, f.h);
+      f.food = f.food.map((q, i) => { const a = t * 0.13 + i * 2.1 + 0.8 * Math.sin(t * 0.07 + i), r = R * (0.6 + 0.4 * Math.sin(t * 0.19 + i * 1.7)); return { ...q, x: q.x + r * Math.cos(a), y: q.y + r * Math.sin(a) }; });
     }
     // visual influence of symbols: show the actual diffused guidance field (simulation data) as a translucent chemical layer
     // (scaled into the food layer's range: it is drawn log-compressed for food levels up to 50)

@@ -198,3 +198,10 @@ body.clean #top .top-actions { pointer-events: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 ol.log { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 0.74rem; line-height: 1.6; }
+/* symbol editor: object list */
+#exp textarea { width: 100%; font: inherit; background: rgba(232,230,222,0.06); color: inherit; border: 1px solid rgba(232,230,222,0.18); border-radius: 6px; padding: 4px 6px; resize: vertical; }
+#exp .objlist { display: grid; gap: 4px; margin: 6px 0; }
+#exp .obj { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 6px; }
+#exp .obj.sel { background: rgba(233,213,166,0.10); }
+#exp .obj input[type=text] { min-width: 0; width: 100%; }
+#exp .obj small { grid-column: 2 / -1; grid-row: 2; opacity: 0.75; font-size: 11px; }

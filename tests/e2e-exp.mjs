@@ -38,7 +38,7 @@ async function page(opts = {}, hash = "#control", grown = true) {
 const X = (p, fn, arg) => p.evaluate(fn, arg);
 const openAll = p => p.evaluate(() => document.querySelectorAll("#exp details").forEach(d => { if (!d.open) d.open = true; }));   // the panel folds its sections
 const pick = async (p, selector, file) => { await openAll(p); const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click(selector)]); await fc.setFiles(file); };
-const loadAudio = async (p, name) => { await pick(p, btn("Local file"), FIX + name + ".wav"); await p.waitForFunction(n => window.__slime.exp.input.el && window.__slime.exp.input.status.includes(n), name, { timeout: 15000 }); await p.evaluate(() => { const el = window.__slime.exp.input.el; el.loop = true; return el.play(); }); };
+const loadAudio = async (p, name) => { await pick(p, btn("Local file"), FIX + name + ".wav"); await p.waitForFunction(n => window.__slime.exp.input.el && window.__slime.exp.input.status.includes(n), name.split("/").pop(), { timeout: 15000 }); await p.evaluate(() => { const el = window.__slime.exp.input.el; el.loop = true; return el.play(); }); };
 const btn = t => `#exp button:text-is("${t}")`;
 const TMP = mkdtempSync(join(tmpdir(), "slime-exp-"));
 const sig = p => X(p, () => { const a = window.__slime.exp.actual().sm; if (!a) return null; const d = (v, b = 1) => { if (!v) return 0; let m = 0; for (const x of v) m = Math.max(m, Math.abs(x - b)); return m; }; return { speed: d(a.speed), deposit: d(a.deposit), growth: d(a.growth), noise: d(a.noise, 0), jag: d(a.jag, 0), pull: d(a.pull, 0), kick: d(a.kick, 0), diffusion: Math.abs(a.diffusion - 1), kickRegions: a.kick ? a.kick.filter(v => v > 0.01).length / a.kick.length : 0, depRegions: a.deposit ? a.deposit.filter(v => Math.abs(v - 1) > 0.02).length / a.deposit.length : 0 }; });
@@ -152,6 +152,11 @@ try {
     check("mic: fake microphone is analysed, capture indicator shown", mic.tracks > 0 && mic.f > 1 && /mic live/.test(mic.ind), JSON.stringify(mic));
     await p.click(btn("Stop capture")); await sleep(300);
     check("mic: stop capture releases every track", (await X(p, () => window.__slime.exp.input.liveTracks())) === 0);
+    await p.click(btn("Detect audio")); await sleep(3000);
+    const det = await X(p, () => ({ tracks: window.__slime.exp.input.liveTracks(), status: window.__slime.exp.input.status, f: window.__slime.exp.lastFeature?.t }));
+    metrics.detect = det;
+    check("detect audio: one click listens without a share picker (loopback input if present, else microphone)", det.tracks > 0 && /Listening/.test(det.status), det.status);
+    await p.click(btn("Stop capture")); await sleep(300);
     const tabBtn = await p.locator(btn("Tab / system audio")).count();
     let tab = "button not offered (no getDisplayMedia)";
     if (tabBtn) { await p.click(btn("Tab / system audio")); await sleep(2500); tab = await X(p, () => `${window.__slime.exp.input.kind ?? "none"} · ${window.__slime.exp.input.status}`); await p.click(btn("Stop capture")).catch(() => { }); }
@@ -172,7 +177,7 @@ try {
     check("symbols: G grows a user word as a chemical guidance field (simulation field E present)", g1.n === 1 && g1.label === "SLIME" && g1.E, JSON.stringify(g1));
     check("symbols: the guide is drawn as a visible pale field", (await X(p, () => { const g = window.__slime.exp.ghost; let m = 0; if (g) for (const v of g) m = Math.max(m, v); return m; })) > 10);
     await sleep(20000); await p.screenshot({ path: OUT + "03-symbol-guidance-word.png" });
-    await set({ method: "scaffold", content: "procedural", proc: "spiral" }); await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow now (G)")); await sleep(3000);
+    await set({ method: "scaffold", content: "procedural", proc: "spiral" }); await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow one now (G)")); await sleep(3000);
     const g2 = await X(p, () => window.__slime.exp.glyphs.map(g => g.method + ":" + g.mask.label));
     check("symbols: procedural motif with temporary scaffold", g2.length === 1 && /^scaffold:spiral/.test(g2[0]), g2.join());
     await sleep(15000); await p.screenshot({ path: OUT + "04-symbol-scaffold-spiral.png" });
@@ -203,11 +208,107 @@ try {
     check("emergence: reports a similarity score or no match (never claims the slime spells)", /similarity|No match/.test(em) && !(await X(p, () => !!window.__slime.currentFrame().fields.E && window.__slime.exp.glyphs.length)), em);
     // lifetime/regeneration
     await set({ method: "guidance", content: "random", allowed: "AOX", life: { seed: 0.5, grow: 2, hold: 1, dissolve: 1, refractory: 0.5 }, regenerate: true, trigger: "manual" });
-    await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow now (G)")); await sleep(3000); const id1 = await X(p, () => window.__slime.exp.glyphs[0]?.id); await sleep(5000); const id2 = await X(p, () => window.__slime.exp.glyphs[0]?.id);
+    await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow one now (G)")); await sleep(3000); const id1 = await X(p, () => window.__slime.exp.glyphs[0]?.id); await sleep(5000); const id2 = await X(p, () => window.__slime.exp.glyphs[0]?.id);
     check("symbols: short lifetime dissolves and regenerates a new symbol", id1 && id2 && id2 !== id1, `${id1} → ${id2} · ${await X(p, () => window.__slime.exp.status)}`);
     await set({ enabled: false }); await sleep(3000);
     check("symbols: disabling frees the scaffold field", !(await X(p, () => window.__slime.exp.glyphs.length)) && !(await sig(p)));
     check("symbols: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+
+  // ---------- symbol editor: place under pan/zoom, edit many objects, sources, persistence (S01–S04) ----------
+  {
+    const { p, ctx, errors } = await page();
+    await p.click('#panel .chips button:text-is("2 min")');
+    await p.click('[data-act="exp"]:visible'); await sleep(200); await openAll(p);
+    await p.getByLabel("Enable symbols").check(); await openAll(p);
+    const env0 = await X(p, () => { const e = window.__slime.currentFrame().env ?? window.__slime.S.map.env; let h = 0; for (const v of e) h = (h * 31 + v) >>> 0; return h; });
+    await X(p, () => { const v = window.__slime.S.view; v.zoom = 1.8; v.cx += 10; v.cy -= 8; });
+    await p.fill('#exp textarea', "SLIME\nGROWS"); await p.click(btn("Place on canvas"));
+    const T = await X(p, () => [Math.round(window.__slime.S.view.cx), Math.round(window.__slime.S.view.cy)]);   // the screen centre, clear of both panels
+    const at = await X(p, T => window.__slime.toScreen(T[0], T[1]), T);
+    await p.mouse.move(at[0], at[1], { steps: 4 }); await sleep(200);
+    await p.screenshot({ path: OUT + "07-editor-ghost.png" });
+    await p.mouse.click(at[0], at[1]); await sleep(300);
+    const o1 = await X(p, () => window.__slime.exp.editor.objects[0]);
+    check("S01 place: ghost follows the pointer, a click places at that dish point under pan/zoom", o1 && Math.abs(o1.cx - T[0]) < 1.5 && Math.abs(o1.cy - T[1]) < 1.5 && o1.text === "SLIME\nGROWS", JSON.stringify(o1 && { cx: o1.cx, cy: o1.cy }));
+    // drag to move, then the corner handle to resize
+    const c = await X(p, T => window.__slime.toScreen(T[0], T[1]), T); await p.mouse.move(c[0], c[1]); await p.mouse.down(); await p.mouse.move(c[0] - 90, c[1] - 40, { steps: 5 }); await p.mouse.up();
+    const o2 = await X(p, () => window.__slime.exp.editor.objects[0]);
+    await X(p, () => { window.__slime.S.view.zoom = 1; }); await sleep(200);   // keep the corner handle clear of the right-hand panel
+    const hs = await X(p, () => { const e = window.__slime.exp.editor, o = e.objects[0], H = e.handles(o); return window.__slime.toScreen(H.scale[0], H.scale[1]); });
+    await p.mouse.move(hs[0], hs[1]); await p.mouse.down(); await p.mouse.move(hs[0] + 40, hs[1] + 40, { steps: 5 }); await p.mouse.up();
+    const o3 = await X(p, () => window.__slime.exp.editor.objects[0]);
+    check("S01 move + resize by dragging on the canvas (no panning while editing)", o2.cx < T[0] - 15 && o3.size > o2.size, `cx ${o2.cx.toFixed(1)} size ${o2.size}→${o3.size}`);
+    // several objects: shape, duplicate, edit, recolor, delete, undo/redo
+    await p.click('#exp .chips button:text-is("Symbol")'); await p.click(btn("Place on canvas"));
+    const at2 = await X(p, T => window.__slime.toScreen(T[0] + 10, T[1] + 45), T); await p.mouse.move(at2[0], at2[1]); await p.mouse.click(at2[0], at2[1]); await sleep(200);
+    await p.keyboard.press("Control+d"); await sleep(200);
+    const n3 = await X(p, () => window.__slime.exp.editor.objects.length);
+    await X(p, () => { const e = window.__slime.exp.editor; e.update(e.objects[0].id, { text: "EDITED", color: "#b5c7e8" }); });
+    await p.keyboard.press("Delete"); await sleep(100);
+    const n2 = await X(p, () => window.__slime.exp.editor.objects.length);
+    await p.keyboard.press("Control+z"); const nu = await X(p, () => window.__slime.exp.editor.objects.length);
+    await p.keyboard.press("Control+Shift+z"); const nr = await X(p, () => window.__slime.exp.editor.objects.length);
+    const env1 = await X(p, () => { const e = window.__slime.currentFrame().env ?? window.__slime.S.map.env; let h = 0; for (const v of e) h = (h * 31 + v) >>> 0; return h; });
+    const t = await X(p, () => window.__slime.exp.editor.objects.map(o => [o.kind, o.text, o.color]));
+    check("S02 multiple objects: duplicate, edit, recolor, delete, undo/redo", n3 === 3 && n2 === 2 && nu === 3 && nr === 2 && t[0][1] === "EDITED" && t[0][2] === "#b5c7e8", `${n3}→${n2}→undo ${nu}→redo ${nr}`);
+    check("S02 editing never paints terrain", env0 === env1);
+    // sources: recruit only spawns nothing; spawn adds a bounded number of agents inside the shape
+    await X(p, () => { const e = window.__slime.exp.editor; e.update(e.objects[0].id, { source: "recruit" }); e.update(e.objects[1].id, { source: "spawn" }); });
+    const sp0 = await X(p, () => { const e = window.__slime.exp.editor; return e.objects.map(o => e.rt.get(o.id)?.spawned ?? 0); });
+    await sleep(6000);
+    const rs = await X(p, () => { const e = window.__slime.exp.editor; return e.objects.map(o => ({ src: o.source, spawned: e.rt.get(o.id)?.spawned ?? 0, cov: e.rt.get(o.id)?.coverage ?? 0, status: e.statusText(o) })); });
+    check("S03 recruit-only spawns nothing; spawn adds bounded new agents in the shape", rs[0].spawned === sp0[0] && rs[1].spawned > sp0[1] && rs[1].spawned <= 900, JSON.stringify({ before: sp0, rs }));
+    await sleep(14000); await p.screenshot({ path: OUT + "08-editor-objects-growing.png" });
+    const cov = await X(p, () => { const e = window.__slime.exp.editor; return e.objects.map(o => ({ cov: +(e.rt.get(o.id)?.coverage ?? 0).toFixed(2), spill: +(e.rt.get(o.id)?.spill ?? 0).toFixed(2), status: e.rt.get(o.id)?.status })); });
+    metrics.symbolCoverage20s = cov;
+    check("S03 status is measured coverage of the target cells (grows over time)", cov.some(c => c.cov > 0.15) && cov.every(c => c.status), JSON.stringify(cov));
+    // timing + persistence
+    await X(p, () => { const e = window.__slime.exp.editor; e.update(e.objects[1].id, { life: 2, hold: false }); window.__slime.exp.s.sym.mature = 0.1; });
+    await sleep(5000);
+    const st2 = await X(p, () => { const e = window.__slime.exp.editor; return e.rt.get(e.objects[1].id)?.status; });
+    check("S04 lifetime starts at maturity, then the guide dissolves", st2 === "dissolving" || st2 === "resting", st2);
+    const saved = await X(p, () => JSON.parse(localStorage.getItem("slime-exp-v1")).sym.objects.length);
+    await p.reload(); await p.waitForFunction(() => window.__slime?.currentFrame());
+    const back = await X(p, () => window.__slime.exp.editor.objects.map(o => o.text));
+    check("S04 objects are saved on this device and come back after a reload", saved === 2 && back.length === 2 && back[0] === "EDITED", JSON.stringify(back));
+    check("editor: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // touch placement (phone)
+  {
+    const { p, ctx } = await page({ ...devices["iPhone 13"] });
+    await X(p, () => { const e = window.__slime.exp; e.s.sym.enabled = true; e.apply(); e.editor.startPlacing({ kind: "shape", proc: "star", size: 50 }); });
+    // a visible dish point that no sheet covers, and the dish cell under it
+    const at = await X(p, () => { const [ox, oy] = window.__slime.toScreen(0, 0), [, y1] = window.__slime.toScreen(0, 1), s = y1 - oy, h = window.__slime.currentFrame().h;
+      for (let y = 60; y < innerHeight; y += 8) { const gy = (y - oy) / s; if (gy > 20 && gy < h - 20 && document.elementFromPoint(innerWidth / 2, y)?.id === "art") return [innerWidth / 2, y]; } return null; });
+    if (!at) throw new Error("no uncovered dish point on the phone layout");
+    const T = await X(p, a => { const [ox, oy] = window.__slime.toScreen(0, 0), [x1] = window.__slime.toScreen(1, 0), s = x1 - ox; return [(a[0] - ox) / s, (a[1] - oy) / s]; }, at); await p.touchscreen.tap(at[0], at[1]); await sleep(300);
+    const o = await X(p, () => window.__slime.exp.editor.objects.at(-1));
+    check("S01 touch: a tap places the ghost at the tapped dish point", o && o.cy > 0 && Math.abs(o.cx - T[0]) < 2 && Math.abs(o.cy - T[1]) < 2, JSON.stringify(o && { cx: o.cx, cy: o.cy }));
+    await ctx.close();
+  }
+
+  // ---------- structural growth in the browser: real shoots, fusion and bloom from the supplied fixtures ----------
+  {
+    const { p, ctx, errors } = await page();
+    await p.click('[data-act="exp"]:visible'); await X(p, () => { const e = window.__slime.exp; e.s.audioOn = true; e.s.mod.preset = "auto"; e.apply(); window.__slime.expPanel.build(); });
+    await openAll(p); await p.getByLabel("Diagnostics").check(); await openAll(p);
+    await loadAudio(p, "p02/percussion"); await sleep(10000);
+    const g = await X(p, () => window.__slime.currentFrame().growth);
+    metrics.livePercussion = g;
+    check("A05 live: percussion grows shoots that fuse into junctions in the running simulation", g && g.births > 3 && g.fusions > 0, JSON.stringify(g && { births: g.births, fusions: g.fusions, primary: g.primary, junctions: g.junctions }));
+    await p.screenshot({ path: OUT + "09-percussion-shoots.png" });
+    await loadAudio(p, "p02/bloom"); await sleep(12000);
+    const b = await X(p, () => window.__slime.currentFrame().growth);
+    metrics.liveBloom = b;
+    check("A07 live: bloom builds a persistent petal tree", b && b.bloomCells > 50 && b.bloomOrder >= 1, JSON.stringify(b && { cells: b.bloomCells, order: b.bloomOrder, radius: b.bloomRadius }));
+    await p.screenshot({ path: OUT + "10-bloom-tree.png" });
+    check("diagnostics: the panel shows live growth telemetry", /fusion \d+\/\d+/.test(await p.textContent("#exp pre.formula")));
+    await p.click(btn("Stop capture")); await sleep(1500);
+    check("A09 stop: growth module switched off (finishes and fades, no reset)", await X(p, () => !window.__slime.exp.s.audioOn || !window.__slime.exp.input.kind));
+    check("growth: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
 
