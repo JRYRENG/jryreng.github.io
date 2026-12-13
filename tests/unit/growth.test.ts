@@ -124,11 +124,18 @@ test("fracture quake: a fault cuts every tube it crosses, pushes the sides apart
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((y >= 49 && y <= 51 && x >= 10 && x < 150) || (x >= 79 && x <= 81 && y > 51 && y < 95)) { e.occ[y * W + x] = 1; e.C[y * W + x] = 5; }
   assert.ok(g.junction(e, 80, 50), "where the stem meets the band: a junction");
   assert.ok(!g.junction(e, 30, 50) && !g.junction(e, 80, 80), "inside a plain tube: none");
+  { // a thick T (11 cells wide): still a junction where the stem meets the band, none along a plain stretch
+    const t = new Engine(W, H, 5, { growth: 0, starve: 0 }), gt = t.ensureGrowth();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((y >= 45 && y <= 55 && x >= 10 && x < 150) || (x >= 75 && x <= 85 && y > 55 && y < 95)) t.occ[y * W + x] = 1;
+    assert.ok(gt.junction(t, 80, 54) && !gt.junction(t, 30, 50), "thick tubes: junction found at the T only");
+  }
   const before = e.occ.reduce((s, v) => s + (v > 0.3 ? 1 : 0), 0);
   (g as unknown as { shake(e: Engine, f: number): void }).shake(e, 1);
   const q = g.quake!; assert.ok(q && g.quakes === 1, "a quake");
   const after = e.occ.reduce((s, v) => s + (v > 0.3 ? 1 : 0), 0);
-  assert.ok(before - after > 8, `the fault cut ${before - after} living cells, thick or thin`);
+  let scar = 0; for (let i = 0; i < e.occ.length; i++) if (e.occ[i] === 0 && e.C[i] !== 0) scar++;
+  assert.equal(scar, 0, "empty dish is never touched: no scar line");
+  assert.ok(before - after > 4, `the fault cut ${before - after} living cells, thick or thin`);
   assert.ok(g.n.chains >= 4, `thin chains started: ${g.n.chains} (the organism had none)`);
   // the sides move apart: agents next to the fault end further from it with the quake than without
   const spread = (on: boolean) => {

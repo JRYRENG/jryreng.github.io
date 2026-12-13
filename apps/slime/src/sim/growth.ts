@@ -215,9 +215,12 @@ export class Growth {
     // bloom energy: the musical drive plus decaying event boosts; quiet time counts toward retraction
     const be = Math.min(1.5, c.bloom * c.bloomDrive * 1.4 + this.bloomBoost); this.bloomBoost *= Math.exp(-c.spt / 2.5);
     this.bloomQuiet = be > 0.05 ? 0 : this.bloomQuiet + c.spt; this.breeze = Math.min(1, be);
-    if (be > 0.3 && this.fieldRoots.length < 12 && this.random() < 0.5 * c.spt && this.junctions.length) {   // the flower field: a small bloom opens at a junction where three veins meet
-      const j = this.junctions[Math.floor(this.random() * this.junctions.length)], R = this.bloomRoot;
-      if (!this.fieldRoots.some(r => Math.hypot(r.x - j.x, r.y - j.y) < 18) && !(R && Math.hypot(R.x - j.x, R.y - j.y) < 18) && this.junction(e, Math.round(j.x), Math.round(j.y))) { this.sprout(j.x, j.y); this.fieldRoots.push({ x: j.x, y: j.y }); }
+    if (be > 0.3 && this.fieldRoots.length < 12 && this.random() < 0.5 * c.spt) {   // the flower field: a small bloom opens where three veins meet
+      const R = this.bloomRoot, free = (x: number, y: number) => !this.fieldRoots.some(r => Math.hypot(r.x - x, r.y - y) < 18) && !(R && Math.hypot(R.x - x, R.y - y) < 18);
+      for (let tries = 0; tries < 16; tries++) {   // living places only, so a few tries usually find one
+        const x = 12 + Math.floor(this.random() * (e.w - 24)), y = 12 + Math.floor(this.random() * (e.h - 24));
+        if (e.occ[e.idx(x, y)] > 0.4 && free(x, y) && this.junction(e, x, y)) { this.sprout(x, y); this.fieldRoots.push({ x, y }); break; }
+      }
     }
     if (c.atmos > 0.25 && this.random() < c.atmos * 1.2 * c.spt) {   // atmosphere: long wispy strands drawn out along the pad's flow
       const o = this.origin(e, -1, -1, 0), t = o ? this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 1.2) : null; if (t) { t.thin = true; t.wisp = true; this.n.wisps++; }
@@ -370,18 +373,22 @@ export class Growth {
     for (const k of p.cells) { const x = k % e.w, y = (k / e.w) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= e.w || Y >= e.h) continue; const i = Y * e.w + X; e.C[i] *= 0.1; e.vein[i] *= 0.3; if (e.E) e.E[i] *= 0.3; } }
   }
-  /** A junction: a living cell where at least three separate tubes meet (a ring of radius 4 around it crosses ≥ 3 living arcs). */
+  /** A junction: a living cell where at least three separate tubes meet (a ring around it, radius 4, 7 or 10 for thicker
+   *  tubes, crosses ≥ 3 living arcs). */
   junction(e: Engine, x: number, y: number) {
     if (e.occ[e.idx(x, y)] < 0.4) return false;
+    return this.arcs(e, x, y, 4) >= 3 || this.arcs(e, x, y, 7) >= 3 || this.arcs(e, x, y, 10) >= 3;
+  }
+  private arcs(e: Engine, x: number, y: number, R: number) {
     let n = 0, prev = false, first = false;
-    for (let j = 0; j < 24; j++) {
-      const a = (j / 24) * Math.PI * 2, X = Math.round(x + 4 * Math.cos(a)), Y = Math.round(y + 4 * Math.sin(a));
+    for (let j = 0, N = Math.round(6 * R); j < N; j++) {
+      const a = (j / N) * Math.PI * 2, X = Math.round(x + R * Math.cos(a)), Y = Math.round(y + R * Math.sin(a));
       const on = X >= 0 && Y >= 0 && X < e.w && Y < e.h && e.occ[Y * e.w + X] > 0.4;
       if (j === 0) first = on; else if (on && !prev) n++;
       prev = on;
     }
     if (first && !prev) n++;
-    return n >= 3;
+    return n;
   }
   /** A small bloom of its own, rooted at (x, y). */
   private sprout(x: number, y: number) {
@@ -409,8 +416,8 @@ export class Growth {
         a += (this.random() - 0.5) * 0.3; x += Math.cos(a); y += Math.sin(a);
         if (x < 3 || y < 3 || x >= e.w - 3 || y >= e.h - 3) break;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const i = (Math.round(y) + dy) * e.w + Math.round(x) + dx;
-          e.C[i] = 0; e.vein[i] = 0; e.occ[i] *= 0.2; if (e.E) e.E[i] = 0;
+          const i = (Math.round(y) + dy) * e.w + Math.round(x) + dx; if (e.occ[i] < 0.3) continue;   // only living tube breaks: no scar drawn across empty dish
+          e.C[i] *= 0.15; e.vein[i] *= 0.15; e.occ[i] *= 0.3; if (e.E) e.E[i] *= 0.15;
           const o = this.pathOf[i]; if (o) { const p = this.paths.get(o); if (p) p.fused = false; this.pathOf[i] = 0; }
         }
         if (s % 3 === 0 && sprouts < 3) for (const d of [-8, 8]) {   // a junction just off the fault blooms
