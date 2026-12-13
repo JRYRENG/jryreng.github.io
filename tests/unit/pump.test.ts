@@ -44,7 +44,7 @@ test("B: one beat contracts the donor; packets travel the tube and are absorbed 
   assert.ok(absorbedAt > 0 && g.pump.n.absorbed > 0, `absorbed ${g.pump.n.absorbed} at the receiver (tick ${absorbedAt})`);
 });
 
-test("B: the beat's ripple from the speaker in the middle changes the trajectories of agents it passes", () => {
+test("B: the ripple from a contracting hub changes the trajectories of agents it passes", () => {
   const run = (ripple: number) => {
     const { e, g } = tube([20, 180], 180, 5); Object.assign(g.ctl, { ripple, contract: 0 });
     g.push([{ t: 0, kind: "pulse", s: 1, x: -1, y: -1 }]);
@@ -86,17 +86,17 @@ test("G: a packet that reaches an unfinished tube end disperses its agents outwa
   assert.ok(beyond > 5, `${beyond} agents beyond the old end`);
 });
 
-test("fracture shiver: the speaker in the middle shakes the particles, most near the centre; at fracture 0, nothing extra", () => {
+test("fracture shiver: each hub shakes the particles around it; far from every hub, and at fracture 0, nothing extra", () => {
   const jitter = (frac: number) => {
     const { e, g } = tube([20]); Object.assign(g.ctl, { fracture: frac });
     const prev = Float32Array.from(e.ax.subarray(0, e.n)), prevY = Float32Array.from(e.ay.subarray(0, e.n)); e.step();
     const m = (x0: number, x1: number) => { let s = 0, n = 0; for (let i = 0; i < e.n; i++) if (prev[i] >= x0 && prev[i] < x1) { s += Math.hypot(e.ax[i] - prev[i], e.ay[i] - prevY[i]); n++; } return s / n; };
-    return { hub: m(90, 110), far: m(0, 15) };
+    return { hub: m(20, 40), far: m(140, 180) };
   };
   const off = jitter(0), on = jitter(1);
   console.log(`# shiver step length: hub ${off.hub.toFixed(2)} -> ${on.hub.toFixed(2)}, far ${off.far.toFixed(2)} -> ${on.far.toFixed(2)}`);
   assert.ok(on.hub > off.hub * 1.3, "particles near the hub shiver");
-  assert.ok(on.hub - off.hub > on.far - off.far, "less towards the rim");
+  assert.ok(Math.abs(on.far - off.far) < 0.25 * off.far + 0.05, "beyond the hub's reach they move as before");
 });
 
 test("nuclei: the centre of a lumped mass (not a vein, not food) becomes a transport hub that contracts on the beat", () => {
@@ -109,7 +109,7 @@ test("nuclei: the centre of a lumped mass (not a vein, not food) becomes a trans
   assert.ok(Math.hypot(nu[0].x - 120, nu[0].y - 50) < 3, "at the lump's centre");
   const ej = g.pump.n.ejected; g.push([{ t: 0, kind: "pulse", s: 1, x: -1, y: -1 }]);
   for (let i = 0; i < 16; i++) e.step();
-  assert.ok(g.pump.ripples.length > 0 && g.pump.ripples.every(r => r.x === W / 2), "the beat rings from the middle, not from the hubs");
+  assert.ok(g.pump.ripples.some(r => Math.hypot(r.x - nu[0].x, r.y - nu[0].y) < 1), "the nucleus sends its own ripple");
   assert.ok(g.pump.n.ejected > ej, "and pumps packets");
 });
 

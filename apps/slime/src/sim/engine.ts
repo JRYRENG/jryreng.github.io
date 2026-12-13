@@ -3,6 +3,7 @@
 // worker and in Node tests. Units are grid cells and ticks; `dt` scales every per-tick rate.
 
 import { Growth } from "./growth.ts";
+import { isHub } from "./pump.ts";
 import type { SimMod } from "../exp/modulate.ts";
 
 export const CELL = { OPEN: 0, WALL: 1, HAZARD: 2, ROUGH: 3, FAST: 4, WATER: 5, ATTRACT: 6, REPEL: 7 } as const;
@@ -282,9 +283,10 @@ export class Engine {
     const SG = G && gk > 0 && G.sig.active ? G.sig : null, atm = G ? G.ctl.atmos : 0, frac = G ? G.ctl.fracture : 0, ft = G ? this.tick * G.ctl.spt : 0;
     if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += (2 * F[i] - E[i]) * Math.min(1, 0.25 * dt); }   // relaxes toward the shape: never piles up
     const PU = G && gk > 0 ? G.pump : null, pk = this.pk, rip = PU && PU.rippleCount ? gk * G!.ctl.ripple * Math.min(4, G!.ctl.spt * 32) : 0;
-    // fracture shiver (patch 02): the speaker in the middle of the dish shakes the particles in radial bands that fade towards
-    // the rim. Position jitter only, so the network shimmers without being torn apart.
-    const shv = G && gk > 0 && frac > 0 ? frac * gk * 1.6 : 0, shR = Math.hypot(w, h) / 2, hubs = shv ? [w / 2, h / 2] : [];
+    // fracture shiver (restored from patch 02, now per hub): every food node is its own speaker, shaking the particles around it in
+    // radial bands that fade with distance. Position jitter only, so the network shimmers without being torn apart.
+    const shv = G && gk > 0 && frac > 0 ? frac * gk * 1.6 : 0, shR = G ? G.ctl.rippleR * 0.5 : 0, hubs: number[] = [];
+    if (shv) for (const nd of G!.sig.nodes) if (isHub(nd.key)) hubs.push(nd.x, nd.y);
     for (let i = 0; i < this.n; i++) {
       let x = this.ax[i], y = this.ay[i], hd = this.ah[i], rg = -1;
       if (pk[i]) {   // travelling in a packet: the agent keeps its place in the glob and lays trail along the tube it uses
