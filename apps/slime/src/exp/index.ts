@@ -54,9 +54,8 @@ export interface Host {
   frame: () => FrameData | null;
   seed: () => number;
   dirty: () => void;
+  rate: () => number;   // simulation ticks per second (music seconds per tick = 1 / rate)
 }
-
-interface Bloom { x: number; y: number; t0: number; petals: number; rot: number; R: number }
 
 export class Experimental {
   s: ExpSettings = loadSettings();
@@ -76,7 +75,6 @@ export class Experimental {
   private field: Float32Array | null = null; private fieldOn = false; private fieldDirty = false; private composedAt = 0;
   private sentNull = true; private sentAt = 0;
   private lastNow = 0;
-  private blooms: Bloom[] = [];
   private rng: number;
   private glyphId = 0; private queue: (string | Proc | null)[] = []; private lastSpawn = -1e9; private nextAuto = 0; private wordIdx = 0;
   private symClock = 0; private cueClock: CueClock | null = null;
@@ -113,7 +111,7 @@ export class Experimental {
     const m = this.meters; m.rms = f.rms; m.low = f.low; m.mid = f.mid; m.high = f.high; m.flux = f.flux; m.rough = f.rough; m.silence = f.silence; m.onset = Math.max(m.onset * 0.85, ...events.map(e => e.strength), 0);
     this.audioLevel = follow(this.audioLevel, f.rms, 0.0116, 0.05, 0.4);
     this.mod.update(f, events);
-    this.pendingEvents.push(...events);
+    this.pendingEvents.push(...events); if (this.growQ.length < 64) this.growQ.push(...events);
     const k = this.spk, dt = 0.0116, now = this.lastNow / 1000, silent = f.silence > 0;
     k.lvl = follow(k.lvl, silent ? 0 : f.rms, dt, 0.01, 0.15); k.bass = follow(k.bass, silent ? 0 : f.low, dt, 0.008, 0.12); k.rough = follow(k.rough, silent ? 0 : f.rough * f.high, dt, 0.01, 0.1);
     for (const e of events) { k.thump = Math.max(k.thump, e.strength); if (k.rings.length < 6) k.rings.push({ t: now, s: e.strength }); }
@@ -191,37 +189,11 @@ export class Experimental {
   offlineCues(t: number) { if (this.s.sym.enabled && this.s.sym.trigger === "cues" && this.cueClock) for (const c of this.cueClock.advance(t)) this.queueCue(c); }
   resetCueClock() { this.cueClock = this.cues.length ? new CueClock(this.cues) : null; this.symClock = 0; this.nextAuto = 0; this.lastSpawn = -1e9; }   // the spawn cooldown shares this clock
 
-  // ---------------- blooms (petal scaffolds around live junctions) ----------------
-  private addBloom(x: number, y: number, now: number, f: FrameData) {
-    if (this.blooms.length >= 4) return;
-    // snap to the strongest established vein within 24 cells: a live junction, not an arbitrary point
-    const v = f.fields.vein; let bx = x, by = y, bv = -1;
-    for (let yy = Math.max(1, Math.floor(y - 24)); yy < Math.min(f.h - 1, y + 24); yy += 2) for (let xx = Math.max(1, Math.floor(x - 24)); xx < Math.min(f.w - 1, x + 24); xx += 2) { const q = v[yy * f.w + xx]; if (q > bv) { bv = q; bx = xx; by = yy; } }
-    this.blooms.push({ x: bx, y: by, t0: now, petals: 5 + Math.floor(this.random() * 4), rot: this.random() * 6.28, R: 22 + this.random() * 14 });
-  }
-  private drawBlooms(src: Float32Array, W: number, H: number, env: Uint8Array, now: number, gain: number) {
-    this.blooms = this.blooms.filter(b => now - b.t0 < 8);
-    for (const b of this.blooms) {
-      const a = now - b.t0, grow = Math.min(1, a / 1.6), fade = a < 3 ? 1 : Math.max(0, 1 - (a - 3) / 5), R = b.R * grow;
-      for (let p = 0; p < b.petals; p++) {
-        const th = b.rot + (p / b.petals) * Math.PI * 2;
-        for (let r = 3; r < R; r += 0.7) {
-          const wdt = Math.sin(Math.PI * Math.min(1, r / b.R)) * (2.5 + b.R * 0.12), bend = Math.sin((r / b.R) * Math.PI) * 0.25;
-          for (let s = -wdt; s <= wdt; s += 0.8) {
-            const ang = th + bend, x = Math.round(b.x + Math.cos(ang) * r - Math.sin(ang) * s), y = Math.round(b.y + Math.sin(ang) * r + Math.cos(ang) * s);
-            if (x < 0 || y < 0 || x >= W || y >= H) continue; const i = y * W + x; if (env[i] === 1 || env[i] === 5) continue;
-            src[i] = Math.min(4, src[i] + 0.12 * gain * fade * (1 - Math.abs(s) / (wdt + 1)));
-          }
-        }
-      }
-    }
-  }
-
   // ---------------- per animation frame ----------------
   /** Advances everything to `now` (ms) and sends the simulation its modulation. Call every animation frame in Living Canvas. */
   offline = false;   // while an offline render runs, only the render loop advances the module (with its own clock)
   /** Switching between the live clock and an offline render clock: every throttle and timestamp restarts. */
-  restartClock() { this.lastNow = 0; this.composedAt = -1e9; this.sentAt = -1e9; this.matchAt = -1e9; this.bioAt = -1e9; this.blooms = []; this.fieldDirty = true; }
+  restartClock() { this.lastNow = 0; this.composedAt = -1e9; this.sentAt = -1e9; this.matchAt = -1e9; this.bioAt = -1e9; this.fieldDirty = true; }
   tick(now: number, fromOffline = false) {
     if (fromOffline !== this.offline) return;
     const dt = this.lastNow ? Math.min(0.25, Math.max(0, (now - this.lastNow) / 1000)) : 0; this.lastNow = now;
@@ -230,16 +202,14 @@ export class Experimental {
     this.symTick(dt);
     this.out = this.mod.output();
     const st = this.s.sym, gp = this.s.mod.master * this.s.mod.physical;
-    if (f) for (const b of this.out.blooms) this.addBloom(b.x, b.y, now / 1000, f);
     // compose the scaffold source (≤ 7 Hz; it diffuses in the simulation, so this is smooth)
-    if (f && (this.fieldDirty || this.blooms.length) && now - this.composedAt > 140) {
+    if (f && this.fieldDirty && now - this.composedAt > 140) {
       this.composedAt = now; this.fieldDirty = false;
       const env = f.env ?? this.lastEnv, N = f.w * f.h;
       if (env) {
         if (!this.field || this.field.length !== N) this.field = new Float32Array(N); else this.field.fill(0);
         const react = st.audioReactive && this.s.audioOn ? 1 + this.audioLevel : 1;
         if (st.enabled) compose(this.field, f.w, f.h, this.glyphs, i => env[i] === 1 || env[i] === 5, 0.6 * st.influence * react);
-        if (this.s.audioOn && gp > 0) this.drawBlooms(this.field, f.w, f.h, env, now / 1000, gp);
         this.fieldOn = this.field.some(v => v > 0); this.fieldChanged = true;
       }
     }
@@ -256,6 +226,7 @@ export class Experimental {
       this.sentAt = now;
       const k = this.spk, mix = this.spkMix(), live = this.s.audioOn && !!this.input.kind, gp2 = gp * (this.s.mod.reduced ? 0.5 : 1);
       const spk = live ? { vib: Math.min(1, k.lvl * 1.3) * mix.vib * gp2, mode: MODES[k.mode], thump: k.thump * mix.thump * 2.5 * gp2 } : null; k.thump = 0;
+      this.sendGrowth();
       const sm = this.active ? toSimMod(this.out, this.fieldOn ? this.field : null, 18, spk) : null;
       if (sm) { const { field, ...rest } = sm; this.host.send("mod", { mod: rest, field: this.fieldChanged ? (this.fieldOn ? field!.slice() : null) : undefined }); this.fieldChanged = false; this.sentNull = false; }
       else if (!this.sentNull) { this.host.send("mod", { mod: null, field: null }); this.sentNull = true; }
@@ -263,6 +234,17 @@ export class Experimental {
     if (this.active) this.host.dirty();
   }
   private fieldChanged = false;
+  private growQ: AudioEvent[] = []; private growOn = false;
+  /** Structural growth (simulation-level): timestamped events and the control, sent with the modulation; off = everything at 0
+   *  so shoots and blooms finish and fade on their own and drifting food returns to its place (the baseline comes back gradually). */
+  private sendGrowth() {
+    const live = this.s.audioOn && !!this.input.kind;
+    if (!live) { this.growQ = []; if (this.growOn) { this.host.send("grow", { off: true }); this.growOn = false; } return; }
+    const g = this.mod.growth(this.growQ.splice(0), 1 / Math.max(1, this.host.rate()));
+    g.ctl.driftPause = this.placing;
+    this.host.send("grow", g); this.growOn = true;
+  }
+  placing = false;   // the symbol editor is placing an object: food drift waits
 
   /** Family weights for the speaker: the chosen family, or Auto's live blend. */
   private famW() {
@@ -338,9 +320,9 @@ export class Experimental {
   /** Leaving the Living Canvas, or "Reset module": stop capture, clear symbols and blooms, return the simulation to baseline. */
   async shutdown(close = true) {
     if (close) await this.input.close(); else await this.input.stop();
-    this.s.audioOn = false; this.s.sym.enabled = false; this.glyphs = []; this.blooms = []; this.queue = []; this.fx = null; this.pendingEvents = [];
+    this.s.audioOn = false; this.s.sym.enabled = false; this.glyphs = []; this.queue = []; this.fx = null; this.pendingEvents = [];
     this.fieldOn = false; this.field = null; this.match = null; this.out = null; this.mod = new Modulator(this.host.seed(), this.s.mod);   // no stale envelopes on return
-    this.host.send("mod", { mod: null, field: null }); this.sentNull = true;
+    this.host.send("mod", { mod: null, field: null }); this.sentNull = true; this.sendGrowth();
     this.onChange();
   }
   /** Offline renders start from a fresh matrix and symbol RNG, so the same file and the same starting state give the same video. */

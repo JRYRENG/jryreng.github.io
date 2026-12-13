@@ -2,6 +2,7 @@
 // Deterministic: fixed step, seeded xorshift RNG, typed arrays. Pure module (no DOM) so it runs in a
 // worker and in Node tests. Units are grid cells and ticks; `dt` scales every per-tick rate.
 
+import { Growth } from "./growth.ts";
 import type { SimMod } from "../exp/modulate.ts";
 
 export const CELL = { OPEN: 0, WALL: 1, HAZARD: 2, ROUGH: 3, FAST: 4, WATER: 5, ATTRACT: 6, REPEL: 7 } as const;
@@ -137,6 +138,9 @@ export class Engine {
   mod: SimMod | null = null;
   E: Float32Array | null = null;  // scaffold attractant (symbols, bloom petals): allocated only while a module uses it, freed once it decays
   private eW = 0;                // its sensing weight
+  /** Event-driven structural growth (shoots, fusion, bloom tree, food drift); null = off. */
+  growth: Growth | null = null;
+  ensureGrowth() { return (this.growth ??= new Growth(this.w, this.h, this.rng)); }
   private kick: Float32Array | null = null;
   private thump = 0;   // latched outward shove from the "speaker" (cells), used once per tick
   private plate: { key: string; a: Float32Array } | null = null;   // vibrating-plate amplitude per cell for the current mode   // pending sharp-turn probabilities: the peak since the last tick, used once
@@ -283,6 +287,7 @@ export class Engine {
       }
       plate = this.plate.a;
     }
+    const G = this.growth, pulse = G ? G.ctl.pulse : 0, atm = G ? G.ctl.atmos : 0, frac = G ? G.ctl.fracture : 0, ft = this.tick * 0.004, ok0 = (i: number) => (i + this.tick) % 3 === 0;
     if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += (2 * F[i] - E[i]) * Math.min(1, 0.25 * dt); }   // relaxes toward the shape: never piles up
     for (let i = 0; i < this.n; i++) {
       let x = this.ax[i], y = this.ay[i], hd = this.ah[i], rg = -1;
@@ -304,7 +309,10 @@ export class Engine {
           let d = Math.atan2(cy - y, cx - x) - hd; d = Math.atan2(Math.sin(d), Math.cos(d)); hd += d * M.pull[rg] * dt;
         }
       }
+      if (frac > 0 && this.random() < frac * 0.25) hd += (this.random() < 0.5 ? -1 : 1) * (0.9 + 0.6 * this.random());   // rough flux: sharp corners in real trajectories
+      if (atm > 0) hd += atm * 0.06 * Math.sin(x * 0.045 + Math.sin(y * 0.031 + ft) * 2 + ft * 0.7);   // pad: slow curling flow (deterministic field, no extra random draws)
       let dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
+      if (pulse > 0 && ok0(i)) { const side = (i & 1 ? 1 : -1) * pulse * 0.7; dx += -Math.sin(hd) * side; dy += Math.cos(hd) * side; }   // low swell: the body widens sideways
       if (plate) { const amp = vib * plate[this.idx(x, y)] * 1.6, th = this.random() * Math.PI * 2; dx += Math.cos(th) * amp; dy += Math.sin(th) * amp; }
       if (thump > 0) { const ox = x - w / 2, oy = y - h / 2, d = Math.hypot(ox, oy) || 1, k = thump * (0.4 + 0.6 * Math.min(1, d / (Math.min(w, h) * 0.5))); dx += (ox / d) * k; dy += (oy / d) * k; }
       const len = Math.hypot(dx, dy);
@@ -323,6 +331,8 @@ export class Engine {
       this.ax[i] = x; this.ay[i] = y; this.ah[i] = hd;
       const k = this.idx(x, y);
       if (ok || !ex) C[k] = Math.min(p.trailMax, C[k] + (rg >= 0 ? p.deposit * M!.deposit[rg] : p.deposit) * dt);   // with exclusion, only agents that moved deposit
+      if (pulse > 0 && ok) { const sx = Math.round(-Math.sin(hd)), sy = Math.round(Math.cos(hd)), d = p.deposit * pulse * 0.8 * dt;   // and thickens: lateral deposit
+        for (const sg of [-1, 1]) { const q = this.idx(Math.min(w - 1, Math.max(0, x + sx * sg)), Math.min(h - 1, Math.max(0, y + sy * sg))); if (!this.isBlocked(q)) C[q] = Math.min(p.trailMax, C[q] + d); } }
       cnt[k] += 1;
       this.A[k] *= 1 - p.uptake * dt;
       if (ok) { vx[k] += al * dx / dt; vy[k] += al * dy / dt; }
@@ -336,6 +346,7 @@ export class Engine {
         this.n--; this.ax[i] = this.ax[this.n]; this.ay[i] = this.ay[this.n]; this.ah[i] = this.ah[this.n]; i--;
       }
     }
+    if (G) { G.step(this); if (G.off && !G.busy) this.growth = null; }
     // ---- population adaptation (Jones-style): divide where there is room, die where isolated ----
     if (p.growth > 0 || p.starve > 0) this.adapt();
     // ---- sources ----

@@ -1,0 +1,74 @@
+// Acceptance telemetry for Corrective Patch 02: every supplied synthetic fixture is run through the real chain
+// (feature extraction → modulation matrix → SimMod + structural growth → engine) on the same warmed-up organism (Open dish,
+// Living Canvas physics, seed 7, 32 ticks per second of music) and the actual simulation state is measured.
+// "before" = the patch-01 path (modulation only, no structural growth); "after" = this patch. Speaker shake is left out of
+// both so the numbers show the structural change. node tests/bench/exp-acceptance.ts [out.json]
+import { readFileSync, writeFileSync } from "node:fs";
+import { Engine, DEFAULT_PARAMS } from "../../apps/slime/src/sim/engine.ts";
+import { PRESETS } from "../../apps/slime/src/maps/maps.ts";
+import { analyseBuffer } from "../../apps/slime/src/exp/features.ts";
+import { Modulator, toSimMod, DEFAULT_SETTINGS, type ModSettings, type Family } from "../../apps/slime/src/exp/modulate.ts";
+import { extract, netStats, costRaster } from "../../apps/slime/src/graph/network.ts";
+
+const DIR = "tests/fixtures/exp/p02/", TPS = 32, WARM = 1500;
+const CANVAS = { emitRate: 25, explorers: 0.4, explorerPeriod: 300, explorerTrail: 0, explorerFood: 0, explorerNoise: 1, starve: 0, growth: 0.01, crowdMax: 20, foodWeight: 0.15, foodLog: 0.5, foodGrowth: 1 };
+export function wav(p: string) {
+  const b = readFileSync(p); let o = 12, sr = 0, data = new Float32Array(0);
+  while (o < b.length) {
+    const id = b.toString("ascii", o, o + 4), sz = b.readUInt32LE(o + 4);
+    if (id === "fmt ") sr = b.readUInt32LE(o + 12);
+    if (id === "data") { data = new Float32Array(sz / 2); for (let i = 0; i < data.length; i++) data[i] = b.readInt16LE(o + 8 + 2 * i) / 32768; }
+    o += 8 + sz + (sz & 1);
+  }
+  return { sr, data };
+}
+const m = PRESETS["Open dish"]();
+const warm = (() => { const e = new Engine(m.w, m.h, 7, { ...DEFAULT_PARAMS, ...CANVAS }); e.env.set(m.env); for (const f of m.food) e.addFood({ ...f }); for (const c of m.colonies) e.addColony(c.x, c.y, c.r, c.n); for (let i = 0; i < WARM; i++) e.step(); return e.checkpoint(); })();
+
+export interface RunOpts { growth?: boolean; set?: Partial<ModSettings>; physical?: number; visual?: number; preset?: ModSettings["preset"]; seconds?: number }
+export function run(fixture: string, o: RunOpts = {}) {
+  const e = Engine.restore(warm), w = wav(DIR + fixture + ".wav"), A = analyseBuffer(w.data, w.sr);
+  const s: ModSettings = { ...DEFAULT_SETTINGS, routes: DEFAULT_SETTINGS.routes.map(r => ({ ...r })), master: 1, physical: o.physical ?? 1, visual: o.visual ?? 0.7, preset: o.preset ?? "auto", ...o.set };
+  const mod = new Modulator(7, s); mod.setWorld(e.w, e.h);
+  const bio = new Float32Array(16 * 12); for (let y = 0; y < e.h; y += 3) for (let x = 0; x < e.w; x += 3) bio[Math.min(11, Math.floor((y * 12) / e.h)) * 16 + Math.min(15, Math.floor((x * 16) / e.w))] += e.occ[y * e.w + x]; mod.setBiomass(bio);
+  const T = Math.round((o.seconds ?? 12) * TPS), rows: Record<string, number>[] = [];
+  let fi = 0, ei = 0, maxDrift = 0;
+  const anchors = e.food.map(f => ({ x: f.x, y: f.y }));
+  const hx = new Float32Array(2000), hy = new Float32Array(2000), hh = new Float32Array(2000);
+  for (let k = 0; k < T; k++) {
+    const now = (k + 1) / TPS, evs = [];
+    while (fi < A.frames.length && A.frames[fi].t <= now) { const f = A.frames[fi++], ev = []; while (ei < A.events.length && A.events[ei].t <= f.t) ev.push(A.events[ei++]); mod.update(f, ev); evs.push(...ev); }
+    const out = mod.output(); e.setMod(toSimMod(out, null, 0));
+    if (o.growth !== false) { const g = mod.growth(evs, 1 / TPS), G = e.ensureGrowth(); Object.assign(G.ctl, g.ctl); G.push(g.events); }
+    const n = Math.min(2000, e.n); for (let i = 0; i < n; i++) { hx[i] = e.ax[i]; hy[i] = e.ay[i]; hh[i] = e.ah[i]; }
+    e.step();
+    let turn = 0, sharp = 0, disp = 0, tc = 0, oc = 0;
+    for (let i = 0; i < n; i++) { const d = Math.abs(Math.atan2(Math.sin(e.ah[i] - hh[i]), Math.cos(e.ah[i] - hh[i]))); turn += d; if (d > 1.0) sharp++; disp += Math.hypot(e.ax[i] - hx[i], e.ay[i] - hy[i]); }
+    for (let i = 0; i < e.C.length; i++) { if (e.C[i] > 8) tc++; if (e.occ[i] > 0.05) oc++; }
+    e.food.forEach((f, j) => { maxDrift = Math.max(maxDrift, Math.hypot(f.x - anchors[j].x, f.y - anchors[j].y)); });
+    rows.push({ t: now, bd: e.growth?.ctl.bloomDrive ?? 0, bw: e.growth?.ctl.bloom ?? 0, fr: e.growth?.ctl.fracture ?? 0, turn: turn / n, sharp: sharp / n, disp: disp / n, trail: tc, area: oc, agents: e.n });
+  }
+  const ex = extract(e.occ, costRaster(e.env, true), e.w, e.h, []), ns = netStats(ex.net), gs = e.growth ? e.growth.stats(e) : null;
+  const mean = (k: string, a = 0, b = rows.length) => rows.slice(a, b).reduce((s, r) => s + r[k], 0) / Math.max(1, b - a);
+  return { fixture, events: A.events.map(x => +x.t.toFixed(3)), consumed: e.growth ? e.growth.consumed.map(x => +x.toFixed(3)) : [], rows, growth: gs, net: ns,
+    junctionsList: e.growth?.junctions.length ?? 0, maxDrift, food: e.food.map(f => ({ x: f.x, y: f.y })), anchors,
+    sum: { turn: mean("turn"), sharp: mean("sharp"), disp: mean("disp"), trail0: rows[0].trail, trailEnd: rows.at(-1)!.trail, trailMax: Math.max(...rows.map(r => r.trail)), area0: rows[0].area, areaEnd: rows.at(-1)!.area, agentsEnd: rows.at(-1)!.agents } };
+}
+/** Mean change of trail area in the 0.2 s after each event vs the 0.2 s before it (time alignment of the response). */
+export function aligned(r: ReturnType<typeof run>, times: number[]) {
+  const at = (t: number) => r.rows[Math.max(0, Math.min(r.rows.length - 1, Math.round(t * TPS) - 1))].trail;
+  let up = 0, n = 0; for (const t of times) if (t > 0.3 && t < 11.6) { up += at(t + 0.2) - at(t) - (at(t) - at(t - 0.2)); n++; }
+  return up / Math.max(1, n);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const EV = JSON.parse(readFileSync(DIR + "events.json", "utf8"));
+  const t0 = performance.now(), R: Record<string, unknown> = {};
+  const brief = (r: ReturnType<typeof run>) => ({ ...r.sum, growth: r.growth && { births: r.growth.births, fusions: r.growth.fusions, attempts: r.growth.attempts, junctions: r.growth.junctions, primary: r.growth.primary, primaryLen: r.growth.primaryLen, secondaryLen: r.growth.secondaryLen, retracted: r.growth.retracted, spawned: r.growth.spawned, recruited: r.growth.recruited, bloomCells: r.growth.bloomCells, bloomOrder: r.growth.bloomOrder, bloomRadius: +r.growth.bloomRadius.toFixed(1), petalFusions: r.growth.petalFusions }, netJunctions: r.net.junctions, netSegments: r.net.segments, events: r.events.length, maxDrift: +r.maxDrift.toFixed(2) });
+  for (const f of ["silence", "pulse", "percussion", "chop", "bloom", "fracture", "smooth-control", "atmosphere"]) {
+    const before = run(f, { growth: false }), after = run(f);
+    R[f] = { before: brief(before), after: brief(after), ...(f === "pulse" ? { alignedBefore: aligned(before, EV.pulse), alignedAfter: aligned(after, EV.pulse) } : {}) };
+    console.error(f, JSON.stringify(R[f]));
+  }
+  writeFileSync(process.argv[2] ?? "/dev/stdout", JSON.stringify({ commit: process.env.COMMIT ?? "", seed: 7, map: "Open dish", tps: TPS, warm: WARM, ms: Math.round(performance.now() - t0), results: R }, null, 1));
+}

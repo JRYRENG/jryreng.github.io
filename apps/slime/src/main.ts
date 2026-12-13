@@ -93,7 +93,7 @@ worker.onmessage = ev => {
 worker.onerror = e => toast(`Simulation error: ${e.message}`, 6000);
 export const nextFrame = () => new Promise<FrameData>(r => frameWaiters.push(r));
 // ---------------- experimental features (Living Canvas only, off by default) ----------------
-const exp = new Experimental({ send, frame: () => frame, seed: () => S.seed, dirty: () => { dirty = true; } });
+const exp = new Experimental({ send, frame: () => frame, seed: () => S.seed, dirty: () => { dirty = true; }, rate: () => runRate() });
 export const currentFrame = () => frame;
 
 export function loadMap(m: MapData, seed = S.seed, fit = true) {

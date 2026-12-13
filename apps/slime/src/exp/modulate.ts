@@ -3,6 +3,7 @@
 // Physical output is a coarse grid of per-region multipliers for the simulation (local, never a whole-map pulse unless a
 // route asks for "all"); visual output is a set of render-only offsets. Nothing here moves agents or draws shapes directly.
 import { follow, type AudioEvent, type FeatureFrame } from "./features.ts";
+import type { GrowCtl, GrowEvent } from "../sim/growth.ts";
 
 export const GW = 16, GH = 12, G = GW * GH;   // region grid over the world (25×23 cells per region on the default map)
 export const SOURCES = ["rms", "peak", "low", "mid", "high", "centroid", "flux", "onset", "rough", "deriv", "beatPhase", "beatConf", "ioiVar", "sim", "section", "build", "manual"] as const;
@@ -63,8 +64,16 @@ export interface ModSettings {
   routes: Route[];                                    // the custom matrix (or a copy of a preset, editable)
   manual: number;                                     // value of the "manual" source
   reduced: boolean;                                   // reduced motion: caps physical and visual depth
+  amounts: Record<Family, number>;                    // per-family amount 0..1: families blend, none is exclusive
+  strength: 0 | 1 | 2;                                // subtle / network-preserving / aggressive
+  spatial: "local" | "global" | "both";               // where events grow: near their region, anywhere on the organism, or alternating
+  fusion: boolean; fusionR: number; persistence: number; reinforce: number; budget: number; shootSpeed: number; branch: number; angular: number;
+  bloomRate: number; curl: number; extent: number;
+  drift: number; driftPhysical: boolean; driftVisual: boolean;   // food drift radius (fraction of the short side); physical drift is off by default
 }
-export const DEFAULT_SETTINGS: ModSettings = { master: 0.8, physical: 0.7, visual: 0.7, attackScale: 1, releaseScale: 1, silenceReturn: 2, preset: "auto", routes: presetRoutes("pulse"), manual: 0, reduced: false };
+export const DEFAULT_SETTINGS: ModSettings = { master: 0.8, physical: 0.7, visual: 0.7, attackScale: 1, releaseScale: 1, silenceReturn: 2, preset: "auto", routes: presetRoutes("pulse"), manual: 0, reduced: false,
+  amounts: { pulse: 0.8, fracture: 0.8, bloom: 0.8, chop: 0.8, atmosphere: 0.8, percussion: 0.8 }, strength: 1, spatial: "local",
+  fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6, budget: 120, shootSpeed: 0.9, branch: 0.35, angular: 0.5, bloomRate: 1, curl: 1, extent: 90, drift: 0.02, driftPhysical: false, driftVisual: false };
 
 /** Seeded, stable spatial mask: smooth noise over the region grid. */
 export function regionMask(seed: number, which: number) {
@@ -84,7 +93,6 @@ const curveOf = (c: Curve, x: number, th: number) => { const v = Math.max(0, (x 
 export interface ModOutput {
   phys: Record<(typeof PHYS)[number], Float32Array>;  // per-region values −1..1 (already × gains); 0 = baseline
   vis: Record<(typeof VIS)[number], number>;          // −1..1 (× gains)
-  blooms: { x: number; y: number; t: number }[];      // bloom requests (region centre in world cells, time)
 }
 
 export class Modulator {
@@ -98,7 +106,7 @@ export class Modulator {
   private bio = new Float32Array(G).fill(1);  // biomass per region, 0..1
   private rate = 0;
   private auto: Record<Family, number> = { pulse: 0.3, fracture: 0, bloom: 0, chop: 0, atmosphere: 0.3, percussion: 0 };
-  private bloomReq: { x: number; y: number; t: number }[] = [];
+  private bloomGrow: { x: number; y: number; t: number }[] = [];
   private manualFire = false;
   private worldW = 400; private worldH = 280;
   constructor(seed: number, settings: ModSettings = DEFAULT_SETTINGS) {
@@ -113,8 +121,9 @@ export class Modulator {
   routes(): Route[] {
     const s = this.settings;
     if (s.preset === "custom") return s.routes;
-    if (s.preset !== "auto") return presetRoutes(s.preset);
-    return FAMILIES.flatMap(f => presetRoutes(f).map(x => ({ ...x, depth: x.depth * this.auto[f] })));
+    const a = (f: Family) => Math.max(0, Math.min(1, s.amounts?.[f] ?? 1)) / 0.8;   // 0.8 (default) = the preset as tuned
+    if (s.preset !== "auto") return presetRoutes(s.preset).map(x => ({ ...x, depth: x.depth * Math.min(1.25, a(s.preset as Family)) }));
+    return FAMILIES.flatMap(f => presetRoutes(f).map(x => ({ ...x, depth: x.depth * this.auto[f] * a(f) })));
   }
   autoWeights() { return { ...this.auto }; }
 
@@ -177,7 +186,7 @@ export class Modulator {
             if (centre !== null) { const dx = (i % GW) - (centre % GW), dy = Math.floor(i / GW) - Math.floor(centre / GW); w = Math.exp(-(dx * dx + dy * dy) / 2.2); }
             tg[i] = Math.max(tg[i], strength * w);
           }
-          if (ro.dst === "petal") { const c = centre ?? this.strongest(); this.bloomReq.push({ x: ((c % GW) + 0.5) * this.worldW / GW, y: (Math.floor(c / GW) + 0.5) * this.worldH / GH, t }); }
+          if (ro.dst === "petal") { const c = centre ?? this.strongest(); this.bloomGrow.push({ x: ((c % GW) + 0.5) * this.worldW / GW, y: (Math.floor(c / GW) + 0.5) * this.worldH / GH, t }); }
         };
         if (ro.trigger === "onset") for (const e of events) { const st = e.strength * (ro.cls ? e.cls[ro.cls] : 1); if (st > ro.threshold) fire(curveOf(ro.curve, st, 0), ro.region === "event" ? this.eventCentre(e, k) : null); }
         if (ro.trigger === "beat" && beatWrap) fire(1, null);
@@ -189,6 +198,35 @@ export class Modulator {
     });
     this.manualFire = false;
     if (f) this.last = f;
+  }
+  /** How much each family's structural growth is wanted right now (preset or Auto weight × amount), 0..1. */
+  familyWeight(f: Family) {
+    const s = this.settings, a = Math.max(0, Math.min(1, s.amounts?.[f] ?? 0.8));
+    return s.preset === "auto" ? Math.min(1, this.auto[f] * 2) * a : s.preset === f ? Math.max(a, 0.5) : s.preset === "custom" ? a * 0.5 : a * 0.25;
+  }
+  /** Structural growth for the simulation: timestamped events (kept off-grid, each used once) and the continuous control.
+   *  Percussive and chopped onsets become shoots near their event region; section changes and onsets during a build feed the bloom tree. */
+  growth(events: AudioEvent[], spt: number): { ctl: GrowCtl; events: GrowEvent[] } {
+    const s = this.settings, red = s.reduced ? 0.5 : 1, gp = s.master * s.physical * red, W = (f: Family) => this.familyWeight(f) * gp;
+    const lvl = (f: Family) => { let m = 0; this.routes().forEach((ro, k) => { if ((ro.family ?? null) === f && !ro.mute && this.env[k]) for (const v of this.env[k]) m = Math.max(m, Math.abs(v * ro.depth)); }); return Math.min(1, m); };
+    const out: GrowEvent[] = [];
+    events.forEach((e, n) => {
+      const pc = e.cls.perc * W("percussion"), ch = e.cls.chop * W("chop"), local = s.spatial === "local" || (s.spatial === "both" && n % 2 === 0);
+      const c = local ? this.eventCentre(e, 99) : -1, x = c < 0 ? -1 : ((c % GW) + 0.5) * this.worldW / GW, y = c < 0 ? -1 : (Math.floor(c / GW) + 0.5) * this.worldH / GH;
+      if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: e.strength, x, y });
+      const b = W("bloom") * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.25 * e.strength * b, x, y });   // onsets during a build accelerate the bloom
+    });
+    for (const r of this.bloomGrow.splice(0)) out.push({ t: r.t, kind: "bloom", s: 1, x: r.x, y: r.y });
+    const f = this.last, silent = !f || f.silence > 0;
+    return {
+      ctl: {
+        perc: W("percussion"), chop: W("chop"), bloom: W("bloom"), bloomDrive: silent ? 0 : Math.min(1, (f!.build * 1.4 + Math.max(0, f!.section - 0.55) + 0.4 * f!.rms)) * Math.min(1, this.familyWeight("bloom") * 1.5),
+        pulse: Math.min(1, lvl("pulse") * gp * 1.2), atmos: Math.min(1, lvl("atmosphere") * gp * 1.4), fracture: Math.min(1, lvl("fracture") * gp * 1.6),
+        bloomRate: s.bloomRate, curl: s.curl, extent: s.extent, activity: Math.min(1, this.rate / 4),
+        fusion: s.fusion, fusionR: s.fusionR, persistence: s.persistence, reinforce: s.reinforce, mode: s.strength, speed: s.shootSpeed, branch: s.branch, angular: s.angular,
+        budget: s.budget, drift: s.driftPhysical ? s.drift : 0, driftPause: false, spt,
+      }, events: out,
+    };
   }
   private strongest() { let b = 0; for (let i = 1; i < G; i++) if (this.bio[i] > this.bio[b]) b = i; return b; }
 
@@ -205,7 +243,7 @@ export class Modulator {
     });
     for (const d of PHYS) { const a = phys[d]; for (let i = 0; i < G; i++) a[i] = Math.max(-1, Math.min(1, a[i])) * gp; }
     for (const d of VIS) vis[d] = Math.max(-1, Math.min(1, vis[d])) * gv;
-    return { phys, vis, blooms: this.bloomReq.splice(0) };
+    return { phys, vis };
   }
 }
 

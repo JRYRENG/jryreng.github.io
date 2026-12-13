@@ -24,11 +24,12 @@ function frame() {
   for (let i = 0; i < n; i++) { agents[2 * i] = e.ax[i]; agents[2 * i + 1] = e.ay[i]; }
   const f = { C: e.C.slice(), A: e.A.slice(), R: e.R.slice(), occ: e.occ.slice(), vein: e.vein.slice() } as Record<string, Float32Array>;
   if (wantVel) { f.vx = e.vx.slice(); f.vy = e.vy.slice(); }
-  if (e.E) f.E = e.E.slice();   // experimental scaffold field (only while a module uses it)
+  if (e.E) f.E = e.E.slice();
+  const growth = e.growth ? e.growth.stats(e) : null;   // experimental scaffold field (only while a module uses it)
   const env = sentEnv !== envVersion ? e.env.slice() : null; sentEnv = envVersion;
   const t: Transferable[] = [agents.buffer, ...Object.values(f).map(a => a.buffer)];
   if (env) t.push(env.buffer);
-  post({ type: "frame", w: e.w, h: e.h, tick: e.tick, n, agents, fields: f, env, food: e.food, colonies: e.colonies, stats: e.stats(), running, rate }, t);
+  post({ type: "frame", w: e.w, h: e.h, tick: e.tick, n, agents, fields: f, env, food: e.food, colonies: e.colonies, stats: e.stats(), growth, running, rate }, t);
 }
 
 function loop() {
@@ -61,13 +62,14 @@ self.onmessage = (ev: MessageEvent) => {
       case "params": if (e) Object.assign(e.params, m.params); break;
       case "reshape": e?.reshape(m.seed); break;
       case "mod": if (m.field !== undefined) keptField = m.field; e?.setMod(m.mod ? { ...m.mod, field: keptField } : null); if (!m.mod) keptField = null; break;   // experimental modulation (null = off); the scaffold field is only resent when it changes
+      case "grow": if (e) { if (m.off) { if (e.growth) e.growth.off = true; } else { const g = e.ensureGrowth(); g.off = false; Object.assign(g.ctl, m.ctl); g.push(m.events ?? []); } } break;   // experimental structural growth
       case "run": running = m.running; if (m.rate) rate = m.rate; break;
       case "step": if (e) for (let i = 0; i < (m.n ?? 1); i++) e.step(); if (id !== undefined) { post({ type: "reply", id, ok: true, tick: e?.tick ?? 0 }); return; } break;
       case "ack": acked = true; wantVel = !!m.wantVel; break;
       case "paint": if (e) { for (const s of m.strokes) e.paint(s.x, s.y, s.r, s.cell); envVersion++; } break;
       case "setworld": if (e) { e.env.set(m.env); e.food = m.food.map((f: Food) => ({ ...f })); e.markFood(); e.cull(); terminals = e.food.map(f => ({ x: f.x, y: f.y })); envVersion++; } break;
       case "damage": e?.damage(m.x, m.y, m.r); break;
-      case "food": if (e) { if (m.remove) e.removeFoodNear(m.x, m.y, m.r); else e.addFood(m.food as Food); terminals = e.food.map(f => ({ x: f.x, y: f.y })); } break;
+      case "food": if (e) { e.growth?.forget(); if (m.remove) e.removeFoodNear(m.x, m.y, m.r); else e.addFood(m.food as Food); terminals = e.food.map(f => ({ x: f.x, y: f.y })); } break;
       case "colony": e?.addColony(m.x, m.y, m.r, m.n); break;
       case "checkpoint": post({ type: "reply", id, checkpoint: e?.checkpoint() }); return;
       case "fast": {   // headless fast-forward, reporting progress; used by competition seeds and timelapse
