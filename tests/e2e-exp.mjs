@@ -111,10 +111,10 @@ try {
       await p.setViewportSize({ width: 1440, height: 900 }); await X(p, () => { window.__slime.S.view.zoom = 1; window.__slime.S.view.cx -= 40; });
       check("signals: resizing, zooming and panning the view do not move the signal origins", JSON.stringify(g2.slice(0, g1.food.length)) === JSON.stringify(g1.nodes.slice(0, g1.food.length)), JSON.stringify(g2.slice(0, 3)));
       check("signals: visual influence gets the travelling fronts (display field)", g1.sig);
-      // rhythmic transport (gates B/C live): hubs contract on the beat and pump packets of real agents; every hub is its own speaker
+      // rhythmic transport (gates B/C live): hubs contract on the beat and pump packets of real agents; the beat rings from one speaker in the middle
       const pm = await X(p, () => { const g = window.__slime.currentFrame().growth; return { pump: g?.pump, sp: g?.speaker && { rings: g.speaker.rings.length / 4, hubs: g.speaker.hubs.length / 2, nuclei: g.speaker.nuclei.length / 3 }, warp: !!window.__slime.exp.speaker(performance.now()) }; });
       check("pump: hubs contract on the beat and eject packets of real agents that are absorbed or dispersed", pm.pump && pm.pump.contractions > 0 && pm.pump.ejected > 0 && pm.pump.absorbed + pm.pump.dispersed > 0, JSON.stringify(pm.pump));
-      check("speakers: each hub sends its own rings; nuclei are marked at every hub; the canvas speaker is live", pm.sp && pm.sp.hubs >= g1.food.length && pm.sp.nuclei >= g1.food.length && pm.warp, JSON.stringify(pm.sp)); }
+      check("speakers: one speaker in the middle; nuclei are marked at every hub; the canvas speaker is live", pm.sp && pm.sp.hubs >= g1.food.length && pm.sp.nuclei >= g1.food.length && pm.warp, JSON.stringify(pm.sp)); }
     // auto
     await loadAudio(p, "crunchy");
     await p.click('#exp .chips button:text-is("Auto")'); await sleep(5000);

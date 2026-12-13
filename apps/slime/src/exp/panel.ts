@@ -158,8 +158,8 @@ export class ExpPanel {
         num("Cohesion", "cohesion", 0.1, 1, 0.01, pct, "How tightly a packet's agents keep together"),
         num("Tip dispersion", "tipDisperse", 0, 1, 0.01, pct, "How widely a packet scatters where a tube ends"),
         num("Growth conversion", "conversion", 0, 1, 0.01, pct, "How much new growth a dispersed packet feeds at a tip"),
-        num("Ripple strength", "ripple", 0, 1.5, 0.01, pct, "How hard each hub's ripple moves the agents it passes (simulation)"),
-        num("Ripple radius", "rippleR", 30, 220, 5, v => `${v} cells`, "How far a hub's ripple reaches"));
+        num("Ripple strength", "ripple", 0, 1.5, 0.01, pct, "How hard the beat's ripple from the middle moves the agents it passes (simulation)"),
+        num("Ripple radius", "rippleR", 30, 220, 5, v => `${v} cells`, "How far the beat's ripple from the middle reaches"));
       cur.append(h("p", { class: "note" }, "Shoots and fusion"),
         toggle("Fusion (shoots join nearby branches)", m.fusion, v => { m.fusion = v; change(); }),
         num("Fusion radius", "fusionR", 2, 6, 0.5, v => `${v} cells`), num("Shoot speed", "shootSpeed", 0.3, 2.5, 0.05, v => `${v.toFixed(2)} cells/tick`),

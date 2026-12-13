@@ -4,8 +4,8 @@
 // occupancy + vein, and may split). Packets are made of real agents, so material is conserved by construction: nothing is
 // created, deleted or teleported. A packet ends by being absorbed at another hub (refill), by dispersing its agents as
 // explorers at an unfinished tube end (new growth), or, if its tube vanishes, it stalls or ages out, by releasing them where
-// it is. Each contraction also starts a ripple in world space: an expanding ring that pushes nearby agents and that the
-// renderer may draw as a canvas warp (the same event; the warp never touches the simulation).
+// it is. Each beat also starts one ripple from the dish centre (a speaker in the middle): an expanding ring that pushes the
+// agents it passes. The hubs contract; they do not ring.
 import type { Signals } from "./signal.ts";
 
 const FAR = 65535;
@@ -49,8 +49,9 @@ export class Pump {
     if (c.phys <= 0) { for (const p of [...this.packets.values()]) this.release(e, p, "off", rnd, c, onRelease); }   // physical influence off: no transport (ripples stay, for the picture)
     for (const d of due) {
       const nd = sig.nodes[d.node]; if (!nd) continue;
-      if (this.ripples.length >= MAX_RIPPLES) this.ripples.shift();
-      this.ripples.push({ x: nd.x, y: nd.y, t0: this.t, a: Math.min(1.5, d.s) });
+      const last = this.ripples[this.ripples.length - 1], a = Math.min(1.5, d.s);   // one ring per beat, however many hubs contract on it
+      if (last && this.t - last.t0 < 0.15) last.a = Math.max(last.a, a);
+      else { if (this.ripples.length >= MAX_RIPPLES) this.ripples.shift(); this.ripples.push({ x: e.w / 2, y: e.h / 2, t0: this.t, a }); }
       if (c.phys > 0 && c.contract > 0) this.contract(e, sig, d.node, d.s, c, rnd);
     }
     // members: recount (division, starvation or hazards elsewhere can remove an agent) and drop empty packets

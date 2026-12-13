@@ -308,11 +308,7 @@ export class Experimental {
     c.rings = c.rings.filter(r => t - r.t < 0.9);
     const bulge = on ? Math.min(1, Math.max(c.bass * 1.4, c.lvl * 0.9)) * x.bulge * g : 0, jit = on ? Math.min(1, c.rough * 3) * x.jit * g : 0;
     const rings: [number, number][] = on ? c.rings.map(r => [(t - r.t) * 0.9, r.s * (1 - (t - r.t) / 0.9) * x.ring * g]) : [];
-    // a nucleus tightens while its hub's own pump ring is young (its hub just contracted)
-    const nuc: number[] = []; if (k) for (let i = 0; i < k.nuclei.length; i += 3) {
-      let a = 0; for (let j = 0; j < k.rings.length; j += 4) if (Math.hypot(k.rings[j] - k.nuclei[i], k.rings[j + 1] - k.nuclei[i + 1]) < 1) a = Math.max(a, k.rings[j + 3] * Math.exp(-k.rings[j + 2] / 25));
-      nuc.push(k.nuclei[i], k.nuclei[i + 1], k.nuclei[i + 2], Math.min(1, a));
-    }
+    const nuc: number[] = []; if (k) for (let i = 0; i < k.nuclei.length; i += 3) nuc.push(k.nuclei[i], k.nuclei[i + 1], k.nuclei[i + 2], 0);
     return { bulge, jit, rings, t, nuclei: nuc, mark };
   }
 
