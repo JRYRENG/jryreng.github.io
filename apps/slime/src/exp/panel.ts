@@ -142,7 +142,6 @@ export class ExpPanel {
         h("p", { class: "note" }, "Sound grows from the network that is already there."),
         h("div", { class: "btns" }, h("button", { class: "btn", type: "button", title: "Clears the dish and starts a new organism from spores", onclick: () => { if (confirm("Seed a new organism? The current slime is cleared.")) x.reseed(); } }, "Seed a new organism…")),
         slider("Pumping (hubs contract on the beat)", m.contract, 0, 1, 0.01, v => { m.contract = v; change(); }, pct),
-        slider("Canvas ripples (picture only)", m.warp, 0, 1, 0.01, v => { m.warp = v; change(); }, pct),
         h("p", { class: "note" }, "Amounts (families blend):"),
         ...([["percussion", "Branching (percussion)"], ["bloom", "Bloom"], ["pulse", "Pulse"], ["fracture", "Fracture"], ["atmosphere", "Atmosphere"], ["chop", "Sample chop"]] as [Family, string][])
           .map(([f, l]) => slider(l, am[f], 0, 1, 0.01, v => { am[f] = v; change(); }, pct)),

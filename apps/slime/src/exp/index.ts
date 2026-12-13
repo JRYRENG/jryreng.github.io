@@ -302,7 +302,7 @@ export class Experimental {
   }
   /** Canvas speaker (patch 02: the dish bulges with bass, hits send rings, rough sound buzzes) and the nucleus marks. Picture only. */
   speaker(now: number): Speaker | null {
-    const m = this.s.mod, g = m.master * m.visual * m.warp * (m.reduced ? 0.5 : 1), mark = m.master * m.visual, k = this.spk;
+    const m = this.s.mod, g = m.master * m.visual * (m.reduced ? 0.5 : 1), mark = m.master * m.visual, k = this.spk;
     if (!this.active || (g <= 0 && mark <= 0)) return null;
     const t = now / 1000, c = this.cone, x = this.coneMix(), on = this.s.audioOn && !!this.input.kind;
     c.rings = c.rings.filter(r => t - r.t < 0.9);
