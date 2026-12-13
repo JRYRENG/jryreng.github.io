@@ -122,7 +122,7 @@ test("engine: modulation is bounded (no NaN, no agents in walls, population capp
   const field = new Float32Array(120 * 90); for (let x = 20; x < 100; x++) field[45 * 120 + x] = 2;
   const e = bench(en => {
     for (let x = 0; x < 120; x++) en.env[20 * 120 + x] = 1;   // a wall
-    en.setMod({ gw: GW, gh: 12, speed: ones().fill(1.5), deposit: ones().fill(1.9), growth: ones().fill(2.5), noise: zeros().fill(1.2), jag: zeros().fill(0.35), pull: zeros().fill(0.5), kick: zeros().fill(0.9), diffusion: 1.5, field, fieldWeight: 1, vib: 1, mode: [3, 4], thump: 3 });
+    en.setMod({ gw: GW, gh: 12, speed: ones().fill(1.5), deposit: ones().fill(1.9), growth: ones().fill(2.5), noise: zeros().fill(1.2), jag: zeros().fill(0.35), pull: zeros().fill(0.5), kick: zeros().fill(0.9), diffusion: 1.5, field, fieldWeight: 1 });
   }, 200);
   const base = bench(en => { for (let x = 0; x < 120; x++) en.env[20 * 120 + x] = 1; }, 200);
   assert.ok(!same(e, base));
@@ -130,16 +130,6 @@ test("engine: modulation is bounded (no NaN, no agents in walls, population capp
   assert.ok(e.n <= 3000 && e.C.every(Number.isFinite) && e.E!.every(v => Number.isFinite(v) && v >= 0));
   e.setMod(null); for (let t = 0; t < 900; t++) e.step();
   assert.equal(e.E, null, "the scaffold field decays and is freed once the module stops");
-});
-
-test("engine: the speaker plate shakes agents off its moving areas toward the still nodal lines", () => {
-  const plateAt = (en: Engine) => { let s = 0; for (let i = 0; i < en.n; i++) { const u = (Math.PI * en.ax[i]) / 120, v = (Math.PI * en.ay[i]) / 90; s += Math.abs(Math.cos(3 * u) * Math.cos(4 * v) - Math.cos(4 * u) * Math.cos(3 * v)) / 2; } return s / en.n; };
-  const ones = () => new Float32Array(G).fill(1), zeros = () => new Float32Array(G);
-  const run = (vib: number) => { const e = new Engine(120, 90, 3, { ...DEFAULT_PARAMS, maxAgents: 3000 }); e.addColony(60, 45, 42, 3000);   // spread over the dish
-    e.setMod({ gw: GW, gh: 12, speed: ones(), deposit: ones(), growth: ones(), noise: zeros(), jag: zeros(), pull: zeros(), kick: null, diffusion: 1, field: null, fieldWeight: 0, vib, mode: [3, 4] });
-    for (let t = 0; t < 300; t++) e.step(); return e; };
-  const shaken = run(1), calm = run(0);
-  assert.ok(plateAt(shaken) < plateAt(calm) * 0.9, `agents settle where the plate is still: ${plateAt(shaken).toFixed(3)} vs ${plateAt(calm).toFixed(3)}`);
 });
 
 test("symbols: SVG sanitiser keeps geometry and rejects scripts, references and HTML", () => {

@@ -101,9 +101,16 @@ try {
     check("bloom: growth/petal scaffold on build-ups", sigs.bloom.growth > 0.1, `growth ${sigs.bloom.growth.toFixed(2)}, field ${(sigs.bloom.vis?.field ?? 0).toFixed(2)}`);
     check("atmosphere: slow diffusion/field change, no kicks", sigs.atmosphere.diffusion > 0.03 && sigs.atmosphere.kick < 0.02, `diff ${sigs.atmosphere.diffusion.toFixed(2)}`);
     check("percussion: kicks on hits", sigs.percussion.kick > 0.05, `kick ${sigs.percussion.kick.toFixed(2)}`);
-    // speaker under the dish: the picture moves every display frame (bulge, ripples, buzz), not only at simulation ticks
-    { let hits = 0, peak = 0; for (let i = 0; i < 30; i++) { const sp = await X(p, () => window.__slime.exp.speaker()); if (sp) { hits++; peak = Math.max(peak, sp.bulge, ...sp.rings.map(r => r[1])); } await sleep(60); }
-      check("speaker: real-time cone/ripple displacement follows the audio", hits > 10 && peak > 0.05, `${hits}/30 frames, peak ${peak.toFixed(2)}`); }
+    // nodal signals: waves start at the food the organism holds (never at the canvas centre) and travel through it
+    { await loadAudio(p, "regular"); await p.click('#exp .chips button:text-is("Pulse")'); await sleep(4000);
+      const g1 = await X(p, () => { const f = window.__slime.currentFrame(); return { nodes: f.growth?.sigNodes ?? [], fired: f.growth?.fired ?? 0, food: f.food.map(q => [q.x, q.y]), sig: !!f.fields.sig }; });
+      const atFood = g1.nodes.filter(([x, y]) => g1.food.some(([fx, fy]) => Math.hypot(fx - x, fy - y) < 1)).length;
+      check("signals: every food source is a signalling node; waves fire with the beat", g1.food.length > 0 && atFood === g1.food.length && g1.fired > g1.food.length, `${atFood}/${g1.food.length} food nodes, ${g1.fired} waves`);
+      await p.setViewportSize({ width: 900, height: 700 }); await X(p, () => { window.__slime.S.view.zoom = 2.3; window.__slime.S.view.cx += 40; }); await sleep(2500);
+      const g2 = await X(p, () => window.__slime.currentFrame().growth?.sigNodes ?? []);
+      await p.setViewportSize({ width: 1440, height: 900 }); await X(p, () => { window.__slime.S.view.zoom = 1; window.__slime.S.view.cx -= 40; });
+      check("signals: resizing, zooming and panning the view do not move the signal origins", JSON.stringify(g2.slice(0, g1.food.length)) === JSON.stringify(g1.nodes.slice(0, g1.food.length)), JSON.stringify(g2.slice(0, 3)));
+      check("signals: visual influence gets the travelling fronts (display field)", g1.sig); }
     // auto
     await loadAudio(p, "crunchy");
     await p.click('#exp .chips button:text-is("Auto")'); await sleep(5000);

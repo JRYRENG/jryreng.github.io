@@ -212,10 +212,16 @@ export class SymEditor {
   // ---------------- drawing (overlay only) ----------------
   draw(g: CanvasRenderingContext2D, toScreen: (x: number, y: number) => readonly [number, number, number], dpr: number) {
     const outline = (o: SymObject, ghost: boolean) => {
-      const { mask: m, x, y } = this.shape(o), [sx, sy, s] = toScreen(x, y), col = o.color ?? "#E9D5A6";
-      g.save(); g.globalAlpha = ghost ? 0.55 : 0.3; g.fillStyle = col;
-      for (let yy = 0; yy < m.h; yy += 2) for (let xx = 0; xx < m.w; xx += 2) if (m.a[yy * m.w + xx] > 0.4) g.fillRect(sx + xx * s, sy + yy * s, 2 * s, 2 * s);
-      g.restore();
+      const { mask: m, x, y } = this.shape(o), [sx, sy, s] = toScreen(x, y), col = o.color ?? "#E9D5A6", st = this.rt.get(o.id)?.status;
+      // the target is a dotted outline (never filled letters: only the slime draws the shape); shown while placing, selected or still growing
+      if (ghost || o.id === this.sel || st === undefined || st === "recruiting" || st === "growing") {
+        const on = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < m.w && yy < m.h && m.a[yy * m.w + xx] > 0.4, r = Math.max(0.8 * dpr, 0.45 * s);
+        g.save(); g.fillStyle = col;
+        if (ghost) { g.globalAlpha = 0.16; for (let yy = 0; yy < m.h; yy += 2) for (let xx = 0; xx < m.w; xx += 2) if (on(xx, yy)) g.fillRect(sx + xx * s, sy + yy * s, 2 * s, 2 * s); }
+        g.globalAlpha = ghost ? 0.85 : 0.55; g.beginPath();
+        for (let yy = 0; yy < m.h; yy++) for (let xx = 0; xx < m.w; xx++) if (on(xx, yy) && (!on(xx - 1, yy) || !on(xx + 1, yy) || !on(xx, yy - 1) || !on(xx, yy + 1)) && (xx * 7 + yy * 3) % 5 < 2) { g.moveTo(sx + (xx + 0.5) * s + r, sy + (yy + 0.5) * s); g.arc(sx + (xx + 0.5) * s, sy + (yy + 0.5) * s, r, 0, 7); }
+        g.fill(); g.restore();
+      }
       if (ghost || o.id === this.sel) {
         const H = this.handles(o), [bx, by] = toScreen(H.box[0], H.box[1]);
         g.save(); g.strokeStyle = col; g.lineWidth = dpr; g.setLineDash([5 * dpr, 4 * dpr]); g.strokeRect(bx, by, H.box[2] * s, H.box[3] * s); g.setLineDash([]);

@@ -108,7 +108,7 @@ export class ExpPanel {
     const change = () => { x.apply(); };
 
     // ---------------- Audio Morphogenesis ----------------
-    sec("Audio morphogenesis", "The dish sits on a speaker: music shakes, pulses and reshapes the colony. Nothing is captured until you choose a source; analysis stays on this device.");
+    sec("Audio morphogenesis", "Music moves the agents themselves: beats travel out from the food the colony holds, hits throw out branches, build-ups grow a flowering bush. Nothing is captured until you choose a source; analysis stays on this device.");
     cur.append(toggle("Enable audio", s.audioOn, v => { s.audioOn = v; if (!v) x.input.stop(); change(); this.build(); }));
     if (s.audioOn) {
       const srcBtns = h("div", { class: "btns" },
@@ -146,11 +146,14 @@ export class ExpPanel {
           .map(([f, l]) => slider(l, am[f], 0, 1, 0.01, v => { am[f] = v; change(); }, pct)),
         toggle("Fast response (simulation ≥ 4× while on)", s.fast, v => { s.fast = v; change(); }));
       sub("Advanced");
-      const num = (label: string, k: "fusionR" | "persistence" | "reinforce" | "budget" | "shootSpeed" | "branch" | "angular" | "bloomRate" | "curl" | "extent" | "drift", min: number, max: number, step: number, fmt: (v: number) => string, tip = "") => { const r = slider(label, m[k], min, max, step, v => { m[k] = v; change(); }, fmt); r.title = tip; return r; };
+      const num = (label: string, k: "fusionR" | "persistence" | "reinforce" | "budget" | "shootSpeed" | "branch" | "angular" | "bloomRate" | "curl" | "extent" | "drift" | "sigSpeed" | "sigAtten" | "chopContract", min: number, max: number, step: number, fmt: (v: number) => string, tip = "") => { const r = slider(label, m[k], min, max, step, v => { m[k] = v; change(); }, fmt); r.title = tip; return r; };
+      cur.append(h("p", { class: "note" }, "Nodal signals (waves start at the food the organism holds and travel through it)"),
+        num("Signal speed", "sigSpeed", 30, 300, 5, v => `${v} cells/s`, "How fast a beat travels from each node through the veins"),
+        num("Signal reach", "sigAtten", 40, 400, 10, v => `${v} cells`, "Distance over which a wave fades (attenuation length)"));
       cur.append(h("p", { class: "note" }, "Shoots and fusion"),
         toggle("Fusion (shoots join nearby branches)", m.fusion, v => { m.fusion = v; change(); }),
         num("Fusion radius", "fusionR", 2, 6, 0.5, v => `${v} cells`), num("Shoot speed", "shootSpeed", 0.3, 2.5, 0.05, v => `${v.toFixed(2)} cells/tick`),
-        num("Branching", "branch", 0, 1, 0.01, pct), num("Chop angularity", "angular", 0, 1, 0.01, pct),
+        num("Branching / fragmentation", "branch", 0, 1, 0.01, pct), num("Chop angularity (direction changes)", "angular", 0, 1, 0.01, pct), num("Chop contraction", "chopContract", 0, 1, 0.01, pct, "How hard agents draw in behind each chopped fragment"),
         num("Reinforcement", "reinforce", 0, 1, 0.01, pct, "How strongly supported, fused paths thicken into primary veins"),
         num("Persistence", "persistence", 5, 60, 1, v => `${v} s`, "How long a path or bloom holds without support or music"),
         num("New-agent budget", "budget", 0, 400, 10, v => (v ? `${v}/s` : "recruit only"), "Agents a shoot may add per second (bounded by the population cap); 0 = only existing agents are recruited"),

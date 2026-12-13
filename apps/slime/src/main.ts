@@ -148,7 +148,7 @@ function loop() {
   const lerp = Math.min(1, (performance.now() - frameAt) / frameDt);
   if (!dirty && !(S.running && lerp < 1)) return;   // keep drawing between ticks so motion stays smooth at the display rate
   dirty = false;
-  R.render(S.mode === "control" ? exp.look(S.look) : S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp, speaker: S.mode === "control" ? exp.speaker() : null });
+  R.render(S.mode === "control" ? exp.look(S.look) : S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp });
   drawOverlay();
   fpsN++;
   const now = performance.now();
@@ -480,7 +480,7 @@ async function offline(file: File, opts: { res: 720 | 1080 | 2160; fps: number; 
         do f = await nextFrame(); while (f.tick !== r.tick);
         exp.onFrame(f, now); R.setFrame(f, S.look.particleHistory); fresh = false; send("ack", {}); return f;
       },
-      render: (w, hh, now) => R.render(exp.look(S.look), { ...S.view, fit: "cover" }, w, hh, { out: "export", seed: 1, speaker: exp.speaker(now) })!,
+      render: (w, hh, now) => R.render(exp.look(S.look), { ...S.view, fit: "cover" }, w, hh, { out: "export", seed: 1 })!,
     }, t => (status.textContent = t), () => offCancel);
   } catch (e) { status.textContent = `Offline render stopped: ${(e as Error).message}`; }
   finally { offBusy = false; dirty = true; setRunning(wasRunning); }

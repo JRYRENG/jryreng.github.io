@@ -123,17 +123,8 @@ void main(){ vec2 uv = gl_FragCoord.xy * uTexel; vec3 s = texture(t, uv).rgb * 0
   s += (texture(t, uv + uDir * uTexel * 3.23).rgb + texture(t, uv - uDir * uTexel * 3.23).rgb) * 0.07; o = vec4(s, 1.); }`;
 const FINAL_FS = `#version 300 es
 precision highp float; uniform sampler2D tScene, tBloom; uniform vec2 uRes; uniform float uBloom, uGrain, uVig, uExpo, uSeed; out vec4 o;
-uniform vec4 uSpk; uniform vec3 uSc; uniform vec2 uRing[6];   // experimental speaker: bulge, buzz, time, on · dish centre px and radius px · ripple rings (radius, amplitude)
 float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 void main(){ vec2 uv = gl_FragCoord.xy / uRes;
-  if (uSpk.w > 0.) {   // the dish sits on a speaker cone: bass bulges it, hits send ripples out, rough sound makes it buzz
-    vec2 d = gl_FragCoord.xy - uSc.xy; float r = length(d) / uSc.z; vec2 dir = r > 1e-4 ? d / (r * uSc.z) : vec2(0.);
-    float dr = -uSpk.x * 0.22 * r * exp(-r * r * 1.6);
-    for (int i = 0; i < 6; i++) { float x = r - uRing[i].x * 1.4; dr += uRing[i].y * 0.035 * sin(x * 40.) * exp(-x * x * 60.); }
-    vec2 cell = floor(gl_FragCoord.xy / 3.), fr = vec2(floor(uSpk.z * 60.));
-    vec2 j = vec2(hash(cell + fr), hash(cell.yx + 3.1 + fr)) - .5;
-    uv = (gl_FragCoord.xy + dir * dr * uSc.z + j * uSpk.y * 5.) / uRes;
-  }
   vec3 c = texture(tScene, uv).rgb + texture(tBloom, uv).rgb * uBloom;
   c = 1. - exp(-c * 1.35 * uExpo);                     // soft tone map, never clips
   float v = length((uv - .5) * vec2(uRes.x / uRes.y, 1.)); c *= 1. - uVig * smoothstep(0.35, 1.0, v);
@@ -253,7 +244,7 @@ export class GLRenderer {
     return o.subarray(0, a.length);
   }
 
-  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number; speaker?: { bulge: number; jit: number; rings: [number, number][]; t: number } | null } = {}) {
+  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number } = {}) {
     const gl = this.gl, f = this.frame; if (!f || gl.isContextLost()) return;
     const [gw, gh] = this.grid, { scale, ox, oy } = GLRenderer.transform(gw, gh, W, H, view);
     const col = layerColors(look), L = (h: string) => hexToLinear(h);
@@ -320,10 +311,6 @@ export class GLRenderer {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b1.tex); gl.uniform1i(F.u("tBloom"), 1);
     gl.uniform2f(F.u("uRes"), W, H); gl.uniform1f(F.u("uBloom"), heat ? 0 : look.bloom); gl.uniform1f(F.u("uGrain"), heat ? 0 : look.grain);
     gl.uniform1f(F.u("uVig"), heat ? 0 : look.vignette); gl.uniform1f(F.u("uExpo"), look.exposure); gl.uniform1f(F.u("uSeed"), opts.seed ?? (this.seed = (this.seed + 1) % 1000));
-    const sp = heat ? null : opts.speaker;
-    gl.uniform4f(F.u("uSpk"), sp?.bulge ?? 0, sp?.jit ?? 0, sp?.t ?? 0, sp ? 1 : 0);
-    gl.uniform3f(F.u("uSc"), ox + (gw * scale) / 2, H - (oy + (gh * scale) / 2), (Math.min(gw, gh) * scale) / 2);
-    const rg = new Float32Array(12); sp?.rings.slice(0, 6).forEach(([r, a], i) => { rg[i * 2] = r; rg[i * 2 + 1] = a; }); gl.uniform2fv(F.u("uRing"), rg);
     this.drawQuad();
     if (out) {
       const px = new Uint8Array(W * H * 4);

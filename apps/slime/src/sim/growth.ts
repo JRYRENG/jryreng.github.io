@@ -6,6 +6,7 @@
 // Nothing here uses shortest paths or precomputed routes: tips only sense cells within a few cells of themselves.
 // The engine owns one Growth only while the module is on; without it the simulation is byte-for-byte the ordinary one.
 import type { Engine } from "./engine.ts";
+import { Signals, WaveKind } from "./signal.ts";
 
 export type TipKind = 0 | 1 | 2;   // 0 percussion shoot, 1 sample-chop shoot, 2 bloom petal
 export interface GrowCtl {
@@ -21,12 +22,16 @@ export interface GrowCtl {
   budget: number;                                     // new agents per second (bounded pool), 0 = recruit existing agents only
   drift: number; driftPause: boolean;                 // physical food drift radius (fraction of the short side, 0 = off)
   spt: number;                                        // seconds of music per simulation tick (1 / tick rate)
+  vis: number;                                        // visual gain (master × visual): the worker sends the travelling fronts for display only when > 0
+  phys: number;                                       // physical gain of the agents' response to passing signals (master × physical), 0..1
+  sigSpeed: number; sigAtten: number;                 // signal propagation speed (cells/s) and attenuation length (cells)
+  chopContract: number;                               // sample chop: how hard agents draw in behind a chopped wave, 0..1
 }
 export const DEFAULT_CTL: GrowCtl = {
   perc: 0, chop: 0, bloom: 0, bloomDrive: 0, pulse: 0, atmos: 0, fracture: 0, activity: 0, bloomRate: 1, curl: 1, extent: 90, fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6,
-  mode: 1, speed: 0.9, branch: 0.35, angular: 0.5, budget: 120, drift: 0, driftPause: false, spt: 1 / 32,
+  mode: 1, speed: 0.9, branch: 0.35, angular: 0.5, budget: 120, drift: 0, driftPause: false, spt: 1 / 32, vis: 0, phys: 0, sigSpeed: 140, sigAtten: 150, chopContract: 0.5,
 };
-export interface GrowEvent { t: number; kind: "perc" | "chop" | "bloom"; s: number; x: number; y: number }   // x < 0: anywhere on the organism
+export interface GrowEvent { t: number; kind: "pulse" | "perc" | "chop" | "bloom"; s: number; x: number; y: number; m?: number }   // x < 0: anywhere on the organism; m: motif id of a chopped fragment
 
 interface Tip { x: number; y: number; dir: number; e: number; age: number; kind: TipKind; path: number; ox: number; oy: number; len: number; gen: number; curv: number }
 interface Path { id: number; kind: TipKind; parent: number; cells: number[]; fused: boolean; growing: boolean; primary: boolean; hi: number; lo: number; quiet: number; sup: number }
@@ -46,11 +51,14 @@ export class Growth {
   bloomRoot: { x: number; y: number } | null = null;
   bloomQuiet = 0; bloomBoost = 0; bloomRadius = 0;
   driftMax = 0;
+  /** Nodal signalling: waves from the organism's own nodes, sampled by the engine per agent. */
+  readonly sig: Signals;
   private nextId = 1; private rng: number; private pool = 0; private t = 0;
   private anchors = new Map<object, { x: number; y: number; p: number; q: number }>();
   private head: Int32Array; private next = new Int32Array(0); private bw: number; private bh: number;
   constructor(w: number, h: number, seed: number) {
     this.pathOf = new Int32Array(w * h); this.rng = (seed * 2246822519 + 7) >>> 0 || 1;
+    this.sig = new Signals(w, h);
     this.bw = Math.ceil(w / 8); this.bh = Math.ceil(h / 8); this.head = new Int32Array(this.bw * this.bh);
   }
   random() { let x = this.rng; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; this.rng = x >>> 0 || 1; return this.rng / 4294967296; }
@@ -59,7 +67,7 @@ export class Growth {
   push(evs: GrowEvent[]) { for (const e of evs) if (this.queue.length < 64) this.queue.push(e); }
 
   /** True while anything structural is still alive (the engine drops the module once this is false and the controller is off). */
-  get busy() { return this.tips.length > 0 || this.paths.size > 0 || this.queue.length > 0 || this.anchors.size > 0; }
+  get busy() { return this.tips.length > 0 || this.paths.size > 0 || this.queue.length > 0 || this.anchors.size > 0 || this.sig.active; }
 
   // ---------------- events ----------------
   /** Picks a living start point near (x, y): an existing tip of the same kind, else the strongest biomass sampled nearby. */
@@ -98,8 +106,14 @@ export class Growth {
     const c = this.ctl;
     for (const ev of this.queue.splice(0)) {
       this.consumed.push(ev.t); if (this.consumed.length > 256) this.consumed.shift(); this.n.events++;
-      if (ev.kind === "bloom") { this.bloomBoost = Math.min(1.5, this.bloomBoost + ev.s * Math.max(0.2, c.bloom)); this.seedBloom(e, ev.x, ev.y); continue; }
+      if (ev.kind === "pulse") { this.sig.fire(WaveKind.Pulse, ev.s); continue; }
+      if (ev.kind === "bloom") {
+        if (!this.bloomRoot && this.sig.nodes.length) { const p = this.sig.placeNear(0, 14, () => this.random()); if (p) { ev.x = p.x; ev.y = p.y; } }   // the bush roots beside a node the organism holds
+        this.bloomBoost = Math.min(1.5, this.bloomBoost + ev.s * Math.max(0.2, c.bloom)); this.seedBloom(e, ev.x, ev.y); continue;
+      }
       const kind: TipKind = ev.kind === "chop" ? 1 : 0, amt = kind ? c.chop : c.perc;
+      const node = this.sig.fire(kind ? WaveKind.Chop : WaveKind.Perc, ev.s, ev.m);
+      if (node >= 0) { const p = this.sig.placeNear(node, 8 + this.random() * 70, () => this.random()); if (p) { ev.x = p.x; ev.y = p.y; } }   // shoots break out of the network the wave runs through
       if (amt <= 0.01) continue;
       const k = Math.max(1, Math.round((1 + 3 * c.branch) * amt * ev.s * (c.mode === 0 ? 0.6 : c.mode === 2 ? 1.4 : 1)));
       for (let j = 0; j < k; j++) {
@@ -128,15 +142,23 @@ export class Growth {
 
   // ---------------- per tick ----------------
   step(e: Engine) {
-    if (this.off) Object.assign(this.ctl, { perc: 0, chop: 0, bloom: 0, bloomDrive: 0, pulse: 0, atmos: 0, fracture: 0, activity: 0, drift: 0, budget: 0 });
+    if (this.off) Object.assign(this.ctl, { perc: 0, chop: 0, bloom: 0, bloomDrive: 0, pulse: 0, atmos: 0, fracture: 0, activity: 0, drift: 0, budget: 0, phys: 0 });
     const c = this.ctl; this.t++;
+    // signalling: nodes follow the food the organism holds and its hubs (about once a second); one node's walk per tick
+    const sg = this.sig; sg.speed = c.sigSpeed; sg.atten = c.sigAtten; sg.width = Math.max(c.sigSpeed * 0.18, c.sigSpeed * c.spt * 1.5);   // a front takes ~0.18 s to pass an agent (a swell, not a flick), and never less than a tick
+    if (this.t % 32 === 1) sg.setNodes(e.occ, e.food, [...(this.bloomRoot ? [this.bloomRoot] : []), ...this.junctions.slice(-6)], k => e.isBlocked(k));
+    else if (this.t % 4 === 0) sg.refresh(e.occ, k => e.isBlocked(k));   // each node's walk is redone every ~(4 × nodes) ticks
+    sg.step(c.spt);
     this.consume(e);
     this.pool = Math.min(c.budget, this.pool + c.budget * c.spt);   // agents that may be spawned (≤ 1 s worth banked)
     if (this.tips.length) this.bucket(e);
     // bloom energy: the musical drive plus decaying event boosts; quiet time counts toward retraction
     const be = Math.min(1.5, c.bloom * c.bloomDrive * 1.4 + this.bloomBoost); this.bloomBoost *= Math.exp(-c.spt / 2.5);
     this.bloomQuiet = be > 0.05 ? 0 : this.bloomQuiet + c.spt;
-    if (be > 0.3 && this.bloomRoot && this.t % Math.max(1, Math.round(0.8 / c.spt)) === 0 && this.tips.filter(t => t.kind === 2).length < 4) this.seedBloom(e, -1, -1);   // a sustained swell keeps sprouting from the tree's ends
+    if (be > 0.3 && this.t % Math.max(1, Math.round(0.8 / c.spt)) === 0 && this.tips.filter(t => t.kind === 2).length < 4) {   // a sustained swell keeps sprouting from the tree's ends
+      const p = this.bloomRoot || !this.sig.nodes.length ? null : this.sig.placeNear(0, 14, () => this.random());   // no tree yet: a build-up alone roots one beside a node (section events are not guaranteed)
+      if (this.bloomRoot || p) this.seedBloom(e, p ? p.x : -1, p ? p.y : -1);
+    }
     const keep: Tip[] = [];
     for (const t of this.tips) if (this.advance(e, t, t.kind === 2 ? be : 1)) keep.push(t); else { const p = this.paths.get(t.path); if (p) p.growing = false; }
     this.tips = keep;
@@ -276,7 +298,7 @@ export class Growth {
     let g = -1; for (const p of ps) g = Math.max(g, this.genOf(p));
     for (const p of ps) if (this.genOf(p) === g) { this.drop(p); this.n.retracted++; }
     this.tips = this.tips.filter(t => this.paths.has(t.path));
-    this.bloomQuiet = this.ctl.persistence - 1.5;   // next order lets go 1.5 s later
+    this.bloomQuiet = this.ctl.persistence * 2 / 3;   // next order lets go a third of the persistence later: the bush fades gradually
   }
 
   // ---------------- food drift (atmosphere, optional, off by default) ----------------
@@ -309,6 +331,7 @@ export class Growth {
     }
     this.bloomRadius = r;
     return { tips: this.tips.length, paths: this.paths.size, primary: primN, primaryLen: prim, secondaryLen: sec, junctions: this.junctions.length,
-      ...this.n, bloomCells, bloomOrder: order, bloomRadius: r, bloomQuiet: this.bloomQuiet, driftMax: this.driftMax };
+      ...this.n, bloomCells, bloomOrder: order, bloomRadius: r, bloomQuiet: this.bloomQuiet, driftMax: this.driftMax,
+      sigNodes: this.sig.nodes.map(n => [+n.x.toFixed(1), +n.y.toFixed(1)]), waves: this.sig.waves.length, fired: this.sig.fired };
   }
 }

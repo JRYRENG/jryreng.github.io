@@ -141,9 +141,7 @@ export class Engine {
   /** Event-driven structural growth (shoots, fusion, bloom tree, food drift); null = off. */
   growth: Growth | null = null;
   ensureGrowth() { return (this.growth ??= new Growth(this.w, this.h, this.rng)); }
-  private kick: Float32Array | null = null;
-  private thump = 0;   // latched outward shove from the "speaker" (cells), used once per tick
-  private plate: { key: string; a: Float32Array } | null = null;   // vibrating-plate amplitude per cell for the current mode   // pending sharp-turn probabilities: the peak since the last tick, used once
+  private kick: Float32Array | null = null;   // pending sharp-turn probabilities: the peak since the last tick, used once
   private rAlive = true;         // repellent field still non-zero (skip its diffusion once it has decayed away)          // waterBlocked value the mask was built for
 
   constructor(w: number, h: number, seed = 42, params: Partial<Params> = {}) {
@@ -194,8 +192,7 @@ export class Engine {
   }
   /** Sets (or clears, with null) the experimental modulation. Kicks are latched until the next tick so no event is lost between ticks. */
   setMod(m: SimMod | null) {
-    if (!m) { this.mod = null; this.kick = null; this.thump = 0; this.plate = null; return; }
-    this.thump = Math.max(this.thump, m.thump ?? 0);
+    if (!m) { this.mod = null; this.kick = null; return; }
     if (m.kick) { if (this.kick) for (let i = 0; i < m.kick.length; i++) this.kick[i] = Math.max(this.kick[i], m.kick[i]); else this.kick = m.kick.slice(); }
     if (m.field) this.eW = m.fieldWeight;
     this.mod = m;
@@ -275,25 +272,24 @@ export class Engine {
     if (ex) { own.fill(0); for (let i = 0; i < this.n; i++) own[this.idx(this.ax[i], this.ay[i])]++; }
     // ---- agents ----
     const every = p.explorers > 0 ? Math.max(1, Math.round(1 / p.explorers)) : Infinity;   // shortcut: role comes from the slot index, so compaction can swap an agent's role; the fraction stays fixed
-    const M = this.mod, kick = this.kick, thump = this.thump; this.kick = null; this.thump = 0;
-    // speaker under the dish: a vibrating plate (Chladni modes). Agents are shaken where it moves most and settle on still nodal lines.
-    let plate: Float32Array | null = null; const vib = M?.vib ?? 0;
-    if (M && vib > 0) {
-      const [n, mm] = M.mode ?? [2, 3], key = `${n},${mm},${w},${h}`;
-      if (this.plate?.key !== key) {
-        const a = new Float32Array(w * h);
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (Math.PI * x) / w, v = (Math.PI * y) / h; a[y * w + x] = Math.abs(Math.cos(n * u) * Math.cos(mm * v) - Math.cos(mm * u) * Math.cos(n * v)) / 2; }
-        this.plate = { key, a };
-      }
-      plate = this.plate.a;
-    }
-    const G = this.growth, pulse = G ? G.ctl.pulse : 0, atm = G ? G.ctl.atmos : 0, frac = G ? G.ctl.fracture : 0, ft = this.tick * 0.004, ok0 = (i: number) => (i + this.tick) % 3 === 0;
+    const M = this.mod, kick = this.kick; this.kick = null;
+    // music (experimental): waves from the organism's own nodes, plus the continuous rough and sustained textures. Each is scaled by
+    // the physical gain and the strength mode; at 0 the agents are untouched (no extra random draws).
+    const G = this.growth, gk = G ? G.ctl.phys * (G.ctl.mode === 0 ? 0.5 : G.ctl.mode === 2 ? 1.8 : 1) : 0;
+    const SG = G && gk > 0 && G.sig.active ? G.sig : null, atm = G ? G.ctl.atmos : 0, frac = G ? G.ctl.fracture : 0, ft = G ? this.tick * G.ctl.spt : 0;
     if (M?.field) { if (!this.E) this.E = new Float32Array(w * h); const E = this.E, F = M.field; for (let i = 0; i < E.length; i++) if (F[i] > 0 && !this.isBlocked(i)) E[i] += (2 * F[i] - E[i]) * Math.min(1, 0.25 * dt); }   // relaxes toward the shape: never piles up
     for (let i = 0; i < this.n; i++) {
       let x = this.ax[i], y = this.ay[i], hd = this.ah[i], rg = -1;
       const role = p.explorerPeriod > 0 ? i + Math.floor((this.tick + ((i * 2654435761) >>> 20)) / p.explorerPeriod) : i;   // staggered per agent
-      const tw = role % every === 0 ? p.explorerTrail : 1;
-      const fw = tw === 1 ? 1 : p.explorerFood;
+      let tw = role % every === 0 ? p.explorerTrail : 1, fw = tw === 1 ? 1 : p.explorerFood;
+      // a passing wave: front f (0..1.5) and wake; outward direction g along the network and its normal n (pointing off the vein)
+      let sg = SG ? SG.sample(this.idx(x, y)) : null; let nx = 0, ny = 0;
+      if (sg && sg.pf + sg.pw + sg.bf + sg.bw + sg.cf + sg.cw === 0) sg = null;   // no wave here: skip the wave math (same result)
+      if (sg) {
+        nx = -sg.gy; ny = sg.gx; const k1 = this.idx(Math.min(w - 2, Math.max(1, x + nx * 2)), Math.min(h - 2, Math.max(1, y + ny * 2))), k2 = this.idx(Math.min(w - 2, Math.max(1, x - nx * 2)), Math.min(h - 2, Math.max(1, y - ny * 2)));
+        if (C[k1] > C[k2]) { nx = -nx; ny = -ny; }
+        if ((sg.bw + sg.cw * 0.6) * gk > 0.2) { tw = 0; fw = 0; }   // in a percussive wake agents stop sensing the trail: they keep flying outward (a uniform scale would not: steering only compares sensors)
+      }
       const c = this.sense(x, y, hd, tw, fw), l = this.sense(x, y, hd - ang, tw, fw), r = this.sense(x, y, hd + ang, tw, fw);
       if (c < l || c < r) hd += l === r ? (this.random() < 0.5 ? -rot : rot) : l > r ? -rot : rot;
       hd += (this.random() - 0.5) * (tw === 1 ? p.noise : p.explorerNoise) * dt;
@@ -309,12 +305,21 @@ export class Engine {
           let d = Math.atan2(cy - y, cx - x) - hd; d = Math.atan2(Math.sin(d), Math.cos(d)); hd += d * M.pull[rg] * dt;
         }
       }
-      if (frac > 0 && this.random() < frac * 0.25) hd += (this.random() < 0.5 ? -1 : 1) * (0.9 + 0.6 * this.random());   // rough flux: sharp corners in real trajectories
-      if (atm > 0) hd += atm * 0.06 * Math.sin(x * 0.045 + Math.sin(y * 0.031 + ft) * 2 + ft * 0.7);   // pad: slow curling flow (deterministic field, no extra random draws)
+      // rough texture: a zigzag, not noise. Each agent alternates sharp left / right corners on its own short period
+      if (frac > 0) { const per = 3 + (i % 4); if ((this.tick + i) % per === 0) hd += ((((this.tick + i) / per) | 0) & 1 ? 1 : -1) * Math.min(1.3, frac * 2.5); }
+      let dep = 1, lat = 0;
+      if (sg) {
+        const pf = sg.pf * gk, pw = sg.pw * gk, bf = sg.bf * gk, cf = sg.cf * gk, cw = sg.cw * gk;
+        if (bf > 0.05 && this.random() < bf * 0.6) hd = Math.atan2(ny + sg.gy * 0.4, nx + sg.gx * 0.4) + (this.random() - 0.5) * 0.9;   // percussion: break off the vein
+        if (cf > 0.05 && ((i + this.tick) & 3) === 0) hd += (i & 1 ? 1 : -1) * Math.PI / 3 * Math.min(1, cf * 3 * G!.ctl.angular);   // chop: abrupt corner (angularity)
+        s *= 1 + 0.6 * pf + 0.8 * bf + 0.9 * cf; dep = 1 + 1.6 * pf + 0.6 * bf + 0.8 * cf;
+        lat = (3.2 * pf - 1.8 * pw - 2.4 * cw * G!.ctl.chopContract) * Math.min(4, G!.ctl.spt * 32);   // bass: the body spreads off the vein as the front passes, then draws back in the wake
+      }
+      const th = atm > 0 ? Math.sin(x * 0.012 + ft * 0.21) * 2.2 + Math.cos(y * 0.017 - ft * 0.13) * 2.2 : 0;   // sustained pad: one slow, coherent flow field
+      if (atm > 0) { let d = th - hd; d = Math.atan2(Math.sin(d), Math.cos(d)); hd += d * atm * 0.15; }
       let dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
-      if (pulse > 0 && ok0(i)) { const side = (i & 1 ? 1 : -1) * pulse * 0.7; dx += -Math.sin(hd) * side; dy += Math.cos(hd) * side; }   // low swell: the body widens sideways
-      if (plate) { const amp = vib * plate[this.idx(x, y)] * 1.6, th = this.random() * Math.PI * 2; dx += Math.cos(th) * amp; dy += Math.sin(th) * amp; }
-      if (thump > 0) { const ox = x - w / 2, oy = y - h / 2, d = Math.hypot(ox, oy) || 1, k = thump * (0.4 + 0.6 * Math.min(1, d / (Math.min(w, h) * 0.5))); dx += (ox / d) * k; dy += (oy / d) * k; }
+      if (lat) { dx += nx * lat; dy += ny * lat; }
+      if (atm > 0) { const v = atm * 0.9 * Math.min(4, G!.ctl.spt * 32); dx += Math.cos(th) * v; dy += Math.sin(th) * v; }
       const len = Math.hypot(dx, dy);
       // sub-stepped collision so fast agents never tunnel through thin walls
       let ok = true;
@@ -330,9 +335,7 @@ export class Engine {
       if (ok) { x += dx; y += dy; }
       this.ax[i] = x; this.ay[i] = y; this.ah[i] = hd;
       const k = this.idx(x, y);
-      if (ok || !ex) C[k] = Math.min(p.trailMax, C[k] + (rg >= 0 ? p.deposit * M!.deposit[rg] : p.deposit) * dt);   // with exclusion, only agents that moved deposit
-      if (pulse > 0 && ok) { const sx = Math.round(-Math.sin(hd)), sy = Math.round(Math.cos(hd)), d = p.deposit * pulse * 0.8 * dt;   // and thickens: lateral deposit
-        for (const sg of [-1, 1]) { const q = this.idx(Math.min(w - 1, Math.max(0, x + sx * sg)), Math.min(h - 1, Math.max(0, y + sy * sg))); if (!this.isBlocked(q)) C[q] = Math.min(p.trailMax, C[q] + d); } }
+      if (ok || !ex) C[k] = Math.min(p.trailMax, C[k] + (rg >= 0 ? p.deposit * M!.deposit[rg] : p.deposit) * dep * dt);   // with exclusion, only agents that moved deposit
       cnt[k] += 1;
       this.A[k] *= 1 - p.uptake * dt;
       if (ok) { vx[k] += al * dx / dt; vy[k] += al * dy / dt; }
@@ -368,8 +371,11 @@ export class Engine {
     this.A = this.diffuse(this.A, p.foodDiffusion, p.foodPersistence, 50);
     if (repel || this.rAlive) { this.R = this.diffuse(this.R, p.foodDiffusion, p.foodPersistence, 50); this.rAlive = repel || this.R.some(v => v > 1e-6); }
     // ---- occupancy history (independent of the chemical fields; used for graph extraction) ----
-    const occ = this.occ, vein = this.vein, keep = 1 - al, va = this.veinAlpha;
-    for (let i = 0; i < w * h; i++) { occ[i] = occ[i] * keep + cnt[i] * al; vein[i] += (occ[i] - vein[i]) * va; vx[i] *= keep; vy[i] *= keep; }
+    // with music the drawn biomass follows the agents within ~0.2 s (it is a running average: at the ordinary 50-tick memory a
+    // beat's displacement would show as a few per cent). Veins keep their slow memory: they are the long-term structure.
+    const ao = G && (SG || atm > 0 || frac > 0) ? Math.max(al, (1 - Math.exp(-G.ctl.spt / 0.2)) * Math.min(1, gk)) : al;   // only while music moves the agents
+    const occ = this.occ, vein = this.vein, keep = 1 - ao, va = this.veinAlpha;
+    for (let i = 0; i < w * h; i++) { occ[i] = occ[i] * keep + cnt[i] * ao; vein[i] += (occ[i] - vein[i]) * va * (al / ao); vx[i] *= keep; vy[i] *= keep; }
     this.tick++;
   }
 

@@ -25,6 +25,7 @@ function frame() {
   const f = { C: e.C.slice(), A: e.A.slice(), R: e.R.slice(), occ: e.occ.slice(), vein: e.vein.slice() } as Record<string, Float32Array>;
   if (wantVel) { f.vx = e.vx.slice(); f.vy = e.vy.slice(); }
   if (e.E) f.E = e.E.slice();
+  if (e.growth && e.growth.ctl.vis > 0 && e.growth.sig.active) f.sig = e.growth.sig.display(e.occ);   // travelling fronts, for the picture only
   const growth = e.growth ? e.growth.stats(e) : null;   // experimental scaffold field (only while a module uses it)
   const env = sentEnv !== envVersion ? e.env.slice() : null; sentEnv = envVersion;
   const t: Transferable[] = [agents.buffer, ...Object.values(f).map(a => a.buffer)];

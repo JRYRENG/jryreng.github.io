@@ -69,11 +69,13 @@ export interface ModSettings {
   spatial: "local" | "global" | "both";               // where events grow: near their region, anywhere on the organism, or alternating
   fusion: boolean; fusionR: number; persistence: number; reinforce: number; budget: number; shootSpeed: number; branch: number; angular: number;
   bloomRate: number; curl: number; extent: number;
-  drift: number; driftPhysical: boolean; driftVisual: boolean;   // food drift radius (fraction of the short side); physical drift is off by default
+  drift: number; driftPhysical: boolean; driftVisual: boolean;
+  sigSpeed: number; sigAtten: number;                 // signal propagation speed (cells/s) and attenuation length (cells)
+  chopContract: number;                               // sample chop contraction behind each chopped wave, 0..1   // food drift radius (fraction of the short side); physical drift is off by default
 }
 export const DEFAULT_SETTINGS: ModSettings = { master: 0.8, physical: 0.7, visual: 0.7, attackScale: 1, releaseScale: 1, silenceReturn: 2, preset: "auto", routes: presetRoutes("pulse"), manual: 0, reduced: false,
   amounts: { pulse: 0.8, fracture: 0.8, bloom: 0.8, chop: 0.8, atmosphere: 0.8, percussion: 0.8 }, strength: 1, spatial: "local",
-  fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6, budget: 120, shootSpeed: 0.9, branch: 0.35, angular: 0.5, bloomRate: 1, curl: 1, extent: 90, drift: 0.02, driftPhysical: false, driftVisual: false };
+  fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6, budget: 120, shootSpeed: 0.9, branch: 0.35, angular: 0.5, bloomRate: 1, curl: 1, extent: 90, drift: 0.02, driftPhysical: false, driftVisual: false, sigSpeed: 140, sigAtten: 150, chopContract: 0.5 };
 
 /** Seeded, stable spatial mask: smooth noise over the region grid. */
 export function regionMask(seed: number, which: number) {
@@ -209,12 +211,13 @@ export class Modulator {
   growth(events: AudioEvent[], spt: number): { ctl: GrowCtl; events: GrowEvent[] } {
     const s = this.settings, red = s.reduced ? 0.5 : 1, gp = s.master * s.physical * red, W = (f: Family) => this.familyWeight(f) * gp;
     const lvl = (f: Family) => { let m = 0; this.routes().forEach((ro, k) => { if ((ro.family ?? null) === f && !ro.mute && this.env[k]) for (const v of this.env[k]) m = Math.max(m, Math.abs(v * ro.depth)); }); return Math.min(1, m); };
-    const out: GrowEvent[] = [];
+    const out: GrowEvent[] = [], FW = (f: Family) => this.familyWeight(f) * s.master;   // waves start without the physical gain: visual-only still shows them
     events.forEach((e, n) => {
       const unc = e.cls.perc + e.cls.chop < 0.05 ? 0.4 : 0;   // too early to classify (no rhythm history yet): either family may take it
-      const pc = (e.cls.perc + unc) * W("percussion"), ch = (e.cls.chop + unc) * W("chop"), local = s.spatial === "local" || (s.spatial === "both" && n % 2 === 0);
+      const pc = (e.cls.perc + unc) * FW("percussion"), ch = (e.cls.chop + unc) * FW("chop"), pu = (e.cls.pulse + unc) * FW("pulse"), local = s.spatial === "local" || (s.spatial === "both" && n % 2 === 0);
       const c = local ? this.eventCentre(e, 99) : -1, x = c < 0 ? -1 : ((c % GW) + 0.5) * this.worldW / GW, y = c < 0 ? -1 : (Math.floor(c / GW) + 0.5) * this.worldH / GH;
-      if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: e.strength, x, y });
+      if (pu > 0.05) out.push({ t: e.t, kind: "pulse", s: Math.min(1.2, e.strength * pu * 1.5), x, y });   // bass hit: every node beats
+      if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: Math.min(1.2, e.strength * Math.max(pc, ch) * 1.5), x, y, m: e.motif });
       const b = W("bloom") * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.25 * e.strength * b, x, y });   // onsets during a build accelerate the bloom
     });
     for (const r of this.bloomGrow.splice(0)) out.push({ t: r.t, kind: "bloom", s: 1, x: r.x, y: r.y });
@@ -225,7 +228,7 @@ export class Modulator {
         pulse: Math.min(1, lvl("pulse") * gp * 1.2), atmos: Math.min(1, lvl("atmosphere") * gp * 1.4), fracture: Math.min(1, lvl("fracture") * gp * 1.6),
         bloomRate: s.bloomRate, curl: s.curl, extent: s.extent, activity: Math.min(1, this.rate / 4),
         fusion: s.fusion, fusionR: s.fusionR, persistence: s.persistence, reinforce: s.reinforce, mode: s.strength, speed: s.shootSpeed, branch: s.branch, angular: s.angular,
-        budget: s.budget, drift: s.driftPhysical ? s.drift : 0, driftPause: false, spt,
+        budget: s.budget, drift: s.driftPhysical ? s.drift : 0, driftPause: false, spt, phys: gp, vis: s.master * s.visual * red, sigSpeed: s.sigSpeed, sigAtten: s.sigAtten, chopContract: s.chopContract,
       }, events: out,
     };
   }
@@ -256,14 +259,12 @@ export interface SimMod {
   noise: Float32Array; jag: Float32Array; pull: Float32Array;         // additive rad/tick, probability, steering share
   kick: Float32Array | null;                                          // probability of a sharp heading change; the engine keeps the peak until a tick uses it
   diffusion: number;                                                  // global trail diffusion multiplier
-  field: Float32Array | null; fieldWeight: number;
-  vib?: number; mode?: [number, number]; thump?: number;              // speaker under the dish: plate vibration 0..1, Chladni mode, outward shove (cells)                    // scaffold attractant source (symbols, blooms) and its sensing weight
+  field: Float32Array | null; fieldWeight: number;                    // scaffold attractant source (symbols) and its sensing weight
 }
-export function toSimMod(o: ModOutput, field: Float32Array | null, fieldWeight: number, spk: { vib: number; mode: [number, number]; thump: number } | null = null): SimMod | null {
+export function toSimMod(o: ModOutput, field: Float32Array | null, fieldWeight: number): SimMod | null {
   const P = o.phys, R = RANGE;
   const mk = (a: Float32Array, f: (v: number) => number) => { const b = new Float32Array(G); for (let i = 0; i < G; i++) b[i] = f(a[i]); return b; };
-  const vib = spk ? Math.max(0, Math.min(1, spk.vib)) : 0, thump = spk ? Math.max(0, Math.min(3, spk.thump)) : 0;
-  let any = (!!field && fieldWeight > 0) || vib > 0.01 || thump > 0.05;
+  let any = !!field && fieldWeight > 0;
   for (const d of PHYS) if (d !== "petal") for (const v of P[d]) if (Math.abs(v) > 1e-4) { any = true; break; }
   if (!any) return null;
   const kickAny = P.kick.some(v => Math.abs(v) > 1e-3);
@@ -274,6 +275,5 @@ export function toSimMod(o: ModOutput, field: Float32Array | null, fieldWeight: 
     kick: kickAny ? mk(P.kick, v => Math.max(0, Math.min(0.9, 0.9 * Math.abs(v)))) : null,
     diffusion: Math.max(0.5, Math.min(1.5, 1 + R.diffusion * (P.diffusion.reduce((s, v) => s + v, 0) / G))),
     field: field && fieldWeight > 0 ? field : null, fieldWeight,
-    vib: vib > 0.01 ? vib : 0, mode: spk?.mode ?? [2, 3], thump: thump > 0.05 ? thump : 0,
   };
 }

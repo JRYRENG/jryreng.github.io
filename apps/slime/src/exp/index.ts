@@ -5,16 +5,8 @@
 // Disabled by default. No audio is captured before the person asks; nothing is stored except settings.
 import { AudioInput } from "./audio.ts";
 import { FeatureExtractor, follow, type AudioEvent, type FeatureFrame } from "./features.ts";
-import { Modulator, toSimMod, DEFAULT_SETTINGS, FAMILIES, GW, GH, G, type ModSettings, type ModOutput, type Family } from "./modulate.ts";
+import { Modulator, toSimMod, DEFAULT_SETTINGS, GW, GH, G, type ModSettings, type ModOutput } from "./modulate.ts";
 
-// How each family drives the speaker under the dish: plate vibration, outward thump on hits, cone bulge, buzz, ripple rings.
-const SPEAKER: Record<Family, { vib: number; thump: number; bulge: number; jit: number; ring: number }> = {
-  pulse: { vib: 1, thump: 0.8, bulge: 1, jit: 0.15, ring: 0.6 }, fracture: { vib: 0.8, thump: 0.4, bulge: 0.4, jit: 1, ring: 0.3 },
-  bloom: { vib: 0.5, thump: 0.2, bulge: 0.8, jit: 0.1, ring: 0.4 }, chop: { vib: 0.6, thump: 1.2, bulge: 0.5, jit: 0.2, ring: 1 },
-  atmosphere: { vib: 0.35, thump: 0, bulge: 0.6, jit: 0.05, ring: 0.2 }, percussion: { vib: 0.9, thump: 1, bulge: 0.5, jit: 0.4, ring: 1 },
-};
-const MODES: [number, number][] = [[1, 2], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5], [4, 5], [1, 6], [5, 6]];
-export interface Speaker { bulge: number; jit: number; rings: [number, number][]; t: number }
 import { lifeStage, compose, place, proceduralMask, transformMask, recognise, templateOf, CueClock, PROCEDURAL, DEFAULT_LIFE, type Cue, type Glyph, type Life, type Mask, type Match, type Method, type Content, type Proc } from "./symbols.ts";
 import { textMask } from "./glyphs.ts";
 import { SymEditor, sanitizeObjects, type SymObject } from "./editor.ts";
@@ -87,8 +79,6 @@ export class Experimental {
   private tpl: { key: string; v: { label: string; v: Float32Array }[] } | null = null;
   private bioAt = 0;
   private audioLevel = 0;
-  // speaker state, updated per feature frame (~86 Hz), independent of the simulation tick rate
-  private spk = { lvl: 0, bass: 0, rough: 0, thump: 0, mode: 1, modeAt: -1e9, rings: [] as { t: number; s: number }[] };
 
   constructor(host: Host) {
     this.host = host; this.rng = (host.seed() * 747796405 + 1) >>> 0 || 1;
@@ -122,11 +112,6 @@ export class Experimental {
     this.audioLevel = follow(this.audioLevel, f.rms, 0.0116, 0.05, 0.4);
     this.mod.update(f, events);
     this.pendingEvents.push(...events); if (this.growQ.length < 64) this.growQ.push(...events);
-    const k = this.spk, dt = 0.0116, now = this.lastNow / 1000, silent = f.silence > 0;
-    k.lvl = follow(k.lvl, silent ? 0 : f.rms, dt, 0.01, 0.15); k.bass = follow(k.bass, silent ? 0 : f.low, dt, 0.008, 0.12); k.rough = follow(k.rough, silent ? 0 : f.rough * f.high, dt, 0.01, 0.1);
-    for (const e of events) { k.thump = Math.max(k.thump, e.strength); if (k.rings.length < 6) k.rings.push({ t: now, s: e.strength }); }
-    const want = Math.min(MODES.length - 1, Math.floor(f.centroid * MODES.length));   // brighter sound → finer plate pattern, at most every 1.5 s
-    if (want !== k.mode && now - k.modeAt > 1.5) { k.mode = want; k.modeAt = now; }
     const st = this.s.sym;
     if (st.enabled) {
       const beat = f.beatConf > 0.4 && f.beatPhase < this.lastPhase - 0.5, section = f.section > 0.82 && this.lastSection <= 0.82 && f.build > 0.15;
@@ -215,7 +200,7 @@ export class Experimental {
     if (!this.offline && (!this.s.audioOn || !this.input.kind || this.input.el?.paused)) this.mod.idle(dt);   // no input: drift back to baseline
     this.symTick(dt);
     this.out = this.mod.output();
-    const st = this.s.sym, gp = this.s.mod.master * this.s.mod.physical;
+    const st = this.s.sym;
     // compose the scaffold source (≤ 7 Hz; it diffuses in the simulation, so this is smooth)
     if (f && this.fieldDirty && now - this.composedAt > 140) {
       this.composedAt = now; this.fieldDirty = false;
@@ -238,10 +223,8 @@ export class Experimental {
     // simulation adapter (≤ 30 Hz): null when everything is at baseline
     if (now - this.sentAt > 33) {
       this.sentAt = now;
-      const k = this.spk, mix = this.spkMix(), live = this.s.audioOn && !!this.input.kind, gp2 = gp * (this.s.mod.reduced ? 0.5 : 1);
-      const spk = live ? { vib: Math.min(1, k.lvl * 1.3) * mix.vib * gp2, mode: MODES[k.mode], thump: k.thump * mix.thump * 2.5 * gp2 } : null; k.thump = 0;
       this.sendGrowth();
-      const sm = this.active ? toSimMod(this.out, this.fieldOn ? this.field : null, 18, spk) : null;
+      const sm = this.active ? toSimMod(this.out, this.fieldOn ? this.field : null, 18) : null;
       if (sm) { const { field, ...rest } = sm; this.host.send("mod", { mod: rest, field: this.fieldChanged ? (this.fieldOn ? field!.slice() : null) : undefined }); this.fieldChanged = false; this.sentNull = false; }
       else if (!this.sentNull) { this.host.send("mod", { mod: null, field: null }); this.sentNull = true; }
     }
@@ -252,7 +235,7 @@ export class Experimental {
   /** Structural growth (simulation-level): timestamped events and the control, sent with the modulation; off = everything at 0
    *  so shoots and blooms finish and fade on their own and drifting food returns to its place (the baseline comes back gradually). */
   private sendGrowth() {
-    const live = this.s.audioOn && !!this.input.kind;
+    const live = this.s.audioOn && (this.offline || !!this.input.kind);   // an offline render drives the module without a live input
     if (!live) { this.growQ = []; if (this.growOn) { this.host.send("grow", { off: true }); this.growOn = false; } return; }
     const g = this.mod.growth(this.growQ.splice(0), 1 / Math.max(1, this.host.rate()));
     g.ctl.driftPause = !!this.editor.placing;
@@ -264,24 +247,9 @@ export class Experimental {
     const g = (this.host.frame() as unknown as { growth?: Record<string, number> } | null)?.growth;
     if (!g) return "No structural growth running (enable audio and play something).";
     const r = (k: string) => (typeof g[k] === "number" ? (Number.isInteger(g[k]) ? g[k] : g[k].toFixed(1)) : "–");
-    return `tips ${r("tips")} · births ${r("births")} · events ${r("events")}\nfusion ${r("fusions")}/${r("attempts")} · junctions ${r("junctions")} · blocked ${r("blocked")}\nprimary ${r("primary")} (${r("primaryLen")} cells) · secondary ${r("secondaryLen")} cells · retracted ${r("retracted")}\nrecruited ${r("recruited")} · spawned ${r("spawned")}\nbloom ${r("bloomCells")} cells · order ${r("bloomOrder")} · radius ${r("bloomRadius")} · loops ${r("petalFusions")}\nfood drift max ${r("driftMax")} cells`;
+    return `tips ${r("tips")} · births ${r("births")} · events ${r("events")}\nfusion ${r("fusions")}/${r("attempts")} · junctions ${r("junctions")} · blocked ${r("blocked")}\nprimary ${r("primary")} (${r("primaryLen")} cells) · secondary ${r("secondaryLen")} cells · retracted ${r("retracted")}\nrecruited ${r("recruited")} · spawned ${r("spawned")}\nbloom ${r("bloomCells")} cells · order ${r("bloomOrder")} · radius ${r("bloomRadius")} · loops ${r("petalFusions")}\nfood drift max ${r("driftMax")} cells\nsignal nodes ${Array.isArray(g.sigNodes) ? (g.sigNodes as unknown as unknown[]).length : 0} · waves ${r("waves")} · fired ${r("fired")}`;
   }
 
-  /** Family weights for the speaker: the chosen family, or Auto's live blend. */
-  private famW() {
-    const p = this.s.mod.preset; if (p !== "auto" && p !== "custom") return { [p]: 1 } as Partial<Record<Family, number>>;
-    if (p === "custom") return Object.fromEntries(FAMILIES.map(f => [f, 1 / 6])) as Record<Family, number>;
-    const a = this.mod.autoWeights(), t = FAMILIES.reduce((s, f) => s + a[f], 0) || 1; return Object.fromEntries(FAMILIES.map(f => [f, a[f] / t])) as Record<Family, number>;
-  }
-  private spkMix() { const w = this.famW(), m = { vib: 0, thump: 0, bulge: 0, jit: 0, ring: 0 }; for (const [f, v] of Object.entries(w)) for (const k in m) (m as Record<string, number>)[k] += (v ?? 0) * SPEAKER[f as Family][k as keyof typeof m]; return m; }
-  /** Render-side speaker for this display frame (visual influence only). Null when quiet: the picture is then untouched. */
-  speaker(now = performance.now()): Speaker | null {
-    if (!this.s.audioOn || !this.input.kind) return null;
-    const t = now / 1000, k = this.spk, g = this.s.mod.master * this.s.mod.visual * (this.s.mod.reduced ? 0.5 : 1), m = this.spkMix();
-    k.rings = k.rings.filter(r => t - r.t < 0.9);
-    const out: Speaker = { bulge: Math.min(1, Math.max(k.bass * 1.4, k.lvl * 0.9)) * m.bulge * g, jit: Math.min(1, k.rough * 3) * m.jit * g, rings: k.rings.map(r => [(t - r.t) * 0.9, r.s * (1 - (t - r.t) / 0.9) * m.ring * g]), t };
-    return out.bulge > 0.003 || out.jit > 0.003 || out.rings.length ? out : null;
-  }
 
   /** Biomass per region for the matrix (twice a second). */
   onFrame(f: FrameData, now = performance.now()) {
@@ -291,6 +259,9 @@ export class Experimental {
       for (let y = 0; y < f.h; y += 3) for (let x = 0; x < f.w; x += 3) g[Math.min(GH - 1, Math.floor((y * GH) / f.h)) * GW + Math.min(GW - 1, Math.floor((x * GW) / f.w))] += occ[y * f.w + x];
       this.mod.setWorld(f.w, f.h); this.mod.setBiomass(g);
     }
+    // visual influence of nodal signals: the fronts travelling through the organism brighten the veins they pass (display only)
+    const sig = f.fields.sig, vg = this.s.mod.master * this.s.mod.visual * (this.s.mod.reduced ? 0.5 : 1);
+    if (sig && vg > 0) { const v = f.fields.vein; for (let i = 0; i < v.length; i++) if (sig[i] > 0) v[i] = v[i] * (1 + 0.8 * sig[i] * vg) + 0.22 * sig[i] * vg; }
     // visual-only food drift: the drawn food markers wander around their places; the simulation's food stays put
     const md = this.s.mod;
     if (md.driftVisual && !md.driftPhysical && this.s.audioOn && !this.editor.placing) {

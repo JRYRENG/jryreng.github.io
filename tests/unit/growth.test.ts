@@ -107,8 +107,9 @@ test("A04 atmosphere drift: food wanders within its radius, never onto walls, an
 test("A01/P02 baseline: physical influence 0 sends no growth; an idle growth module leaves the simulation bit-identical; off removes it", () => {
   const mod = new Modulator(7, { ...DEFAULT_SETTINGS, physical: 0 });
   const g = mod.growth([{ t: 1, strength: 1, cls: { pulse: 1, fracture: 0, chop: 1, perc: 1, section: 1 }, motif: 0 }], 1 / 32);
-  assert.equal(g.events.length, 0); for (const k of ["perc", "chop", "bloom", "pulse", "atmos", "fracture"] as const) assert.equal(g.ctl[k], 0);
-  const a = twoVeins(true).e, b = twoVeins(true).e; a.growth = null; b.growth!.queue = []; Object.assign(b.growth!.ctl, { perc: 0 });
+  for (const k of ["perc", "chop", "bloom", "pulse", "atmos", "fracture", "phys"] as const) assert.equal(g.ctl[k], 0);
+  assert.ok(g.events.every(e => e.kind !== "bloom"), "waves may still start (visual influence), nothing structural");
+  const a = twoVeins(true).e, b = twoVeins(true).e; a.growth = null; b.growth!.queue = []; Object.assign(b.growth!.ctl, g.ctl); b.growth!.push(g.events);
   for (let i = 0; i < 50; i++) { a.step(); b.step(); }
   assert.equal(hash(a), hash(b));
   const c = twoVeins(true); for (let i = 0; i < 40; i++) c.e.step(); c.g.off = true; Object.assign(c.g.ctl, { persistence: 2 });
