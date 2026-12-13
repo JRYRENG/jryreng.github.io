@@ -32,14 +32,13 @@ test("signals: each food node is a source; distances follow the biomass and stay
   assert.equal(at(100, 85), 65535, "no biomass between: never reached");
 });
 
-test("signals: agents spread off the vein when the front reaches them, later where it arrives later, and draw back in after", () => {
-  const near = spread(true, 35, 55), far = spread(true, 115, 135), base = spread(false, 35, 55), baseFar = spread(false, 115, 135);
-  const peak = (a: number[], b: number[]) => { let m = 0, at = 0; a.forEach((v, i) => { if (v - b[i] > m) { m = v - b[i]; at = i; } }); return { m, at }; };
-  const pn = peak(near.out, base.out), pf = peak(far.out, baseFar.out);
-  assert.ok(pn.m > 0.6, `near the node agents spread by ${pn.m.toFixed(2)} cells`);
-  assert.ok(pf.m > 0.4, `far along the vein: ${pf.m.toFixed(2)} cells`);
-  assert.ok(pf.at > pn.at, `the front arrives later further away (tick ${pn.at} vs ${pf.at})`);
-  assert.ok(near.out.at(-1)! - base.out.at(-1)! < pn.m * 0.6, "contracts again after the wake");
+test("signals: a pulse moves real agents, near the node first and later further along (the hub's ripple and its packets)", () => {
+  const near = spread(true, 35, 55), far = spread(true, 75, 95), base = spread(false, 35, 55), baseFar = spread(false, 75, 95);
+  const first = (a: number[], b: number[]) => a.findIndex((v, i) => Math.abs(v - b[i]) > 0.15);
+  const tn = first(near.out, base.out), tf = first(far.out, baseFar.out);
+  assert.ok(tn >= 0 && tf >= 0, `both windows respond (ticks ${tn}, ${tf})`);
+  assert.ok(tf > tn, `the response arrives later further away (tick ${tn} vs ${tf})`);
+  assert.ok(near.g.pump.n.ejected > 0, "the hub contracted and ejected biomass");
 });
 
 test("signals: moving a food source moves its signalling origin; waves die out in silence and the module is released", () => {

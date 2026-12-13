@@ -189,6 +189,38 @@ export function compose(src: Float32Array, W: number, H: number, glyphs: Glyph[]
   }
 }
 
+/** The glyph's channel: cells just outside its strokes, minus a few open ports where its stroke ends and corners meet the outline.
+ *  Relative to the mask; cached per mask (masks never change once made). */
+const CHANNEL = new WeakMap<Mask, { ring: number[]; ports: number[] }>();
+export function channel(m: Mask) {
+  let c = CHANNEL.get(m); if (c) return c;
+  const ink = (x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.a[y * m.w + x] > 0.3;
+  const ring: number[] = [], ends: { x: number; y: number; n: number }[] = [];
+  for (let y = -2; y < m.h + 2; y++) for (let x = -2; x < m.w + 2; x++) {
+    if (ink(x, y)) {   // stroke ends and corners have the fewest inked cells around them
+      let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (ink(x + dx, y + dy)) n++;
+      ends.push({ x, y, n }); continue;
+    }
+    let near = false; for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5 && ink(x + dx, y + dy)) { near = true; break; }
+    if (near) ring.push(x, y);
+  }
+  ends.sort((p, q) => p.n - q.n);
+  const ports: number[] = [], sep = Math.max(6, Math.max(m.w, m.h) / 3);
+  for (const e of ends) { if (ports.length >= 8) break; let ok = true; for (let i = 0; i < ports.length; i += 2) if (Math.hypot(ports[i] - e.x, ports[i + 1] - e.y) < sep) { ok = false; break; } if (ok) ports.push(e.x, e.y); }
+  c = { ring: [], ports };   // open the outline within 4 cells of each port
+  for (let i = 0; i < ring.length; i += 2) { let open = false; for (let j = 0; j < ports.length; j += 2) if (Math.hypot(ring[i] - ports[j], ring[i + 1] - ports[j + 1]) < 4) { open = true; break; } if (!open) c.ring.push(ring[i], ring[i + 1]); }
+  CHANNEL.set(m, c); return c;
+}
+/** Barrier cells (world-sized, 1 = closed) for every shape that is present: the slime fills the glyph and joins it only at its ports. */
+export function barrier(out: Uint8Array, W: number, H: number, glyphs: Glyph[]) {
+  for (const g of glyphs) {
+    if (g.method === "emergence") continue;
+    const L = g.fixed !== undefined ? { intensity: g.fixed } : lifeStage(g.age, g.life); if (L.intensity < 0.15) continue;
+    const { ring } = channel(g.mask);
+    for (let i = 0; i < ring.length; i += 2) { const x = g.x + ring[i], y = g.y + ring[i + 1]; if (x >= 1 && y >= 1 && x < W - 1 && y < H - 1) out[y * W + x] = 1; }
+  }
+}
+
 // ---------------- pure emergence: compare biomass against templates ----------------
 export const TPL = 20;
 /** Downsamples a w×h window of `occ` (biomass) at (x, y) to a TPL×TPL grid, thresholded at its own mean so the result does not depend on density. */

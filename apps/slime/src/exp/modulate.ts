@@ -42,17 +42,18 @@ export const PRESETS: Record<Family, Route[]> = {
   fracture: [r("rough", "jag", 0.9, { attack: 0.02, release: 0.18, region: "maskA", threshold: 0.15 }), r("flux", "noise", 0.6, { attack: 0.02, release: 0.15, region: "maskA" }),
     r("high", "speed", 0.3, { attack: 0.03, release: 0.2, region: "maskA" }), r("rough", "contrast", 0.5, { attack: 0.03, release: 0.25 })],
   // sustained build plus a strong section change opens petal scaffolds around live junctions; slow translucent field
-  bloom: [r("section", "petal", 1, { trigger: "section", attack: 0.4, release: 3, cooldown: 4, region: "biomass" }), r("build", "growth", 0.5, { attack: 1, release: 3, region: "biomass" }),
+  bloom: [r("section", "petal", 1, { trigger: "section", attack: 0.4, release: 3, cooldown: 1.5, region: "biomass" }), r("build", "growth", 0.5, { attack: 1, release: 3, region: "biomass" }),
     r("build", "field", 0.6, { attack: 1.2, release: 3 }), r("build", "glow", 0.5, { attack: 1, release: 2.5 })],
-  // irregular onsets: localised kicks and contractions dispatched to stable regions; repeated fragments return to the same region
-  chop: [r("onset", "kick", 0.8, { trigger: "onset", cls: "chop", attack: 0.015, release: 0.12, region: "event" }), r("onset", "pull", 0.6, { trigger: "onset", attack: 0.02, release: 0.15, region: "event" }),
-    r("onset", "deposit", 0.5, { trigger: "onset", attack: 0.02, release: 0.18, region: "event" }), r("onset", "opacity", 0.15, { trigger: "onset", attack: 0.02, release: 0.12 })],
+  // irregular onsets: short hub contractions and packet trains (growth/pump); routes only mark the fragment's region. No kick / pull:
+  // heading kicks and region-centre contraction tore the network into jagged orphan blobs (gate A audit); both stay available in the matrix. A short local lurch (bounded speed) marks each chop.
+  chop: [r("onset", "deposit", 0.5, { trigger: "onset", attack: 0.02, release: 0.18, region: "event" }), r("onset", "speed", 1, { trigger: "onset", attack: 0.01, release: 0.1, region: "event" }),
+    r("onset", "opacity", 0.15, { trigger: "onset", attack: 0.02, release: 0.12 })],
   // sustained energy with little flux: broad slow expansion and a restrained colour drift
   atmosphere: [r("rms", "field", 0.7, { attack: 1.5, release: 3 }), r("centroid", "hue", 0.5, { attack: 2, release: 4 }), r("rms", "diffusion", 0.4, { attack: 2, release: 4 }),
     r("rms", "growth", 0.3, { attack: 2, release: 4, region: "biomass" })],
   // high-band transients: small local microbranch bursts, rate-capped, no flashing
-  percussion: [r("onset", "kick", 0.35, { trigger: "onset", cls: "perc", attack: 0.01, release: 0.08, cooldown: 0.08, region: "event" }), r("high", "deposit", 0.3, { attack: 0.01, release: 0.1, region: "event", trigger: "onset", cls: "perc" }),
-    r("high", "speed", 0.2, { attack: 0.02, release: 0.12, region: "maskB" })],
+  percussion: [r("high", "deposit", 0.3, { attack: 0.01, release: 0.1, region: "event", trigger: "onset", cls: "perc" }),
+    r("high", "speed", 0.45, { attack: 0.02, release: 0.12, region: "maskB" })],   // bright hits quicken their regions (bounded speed, no heading kicks)
 };
 export const presetRoutes = (f: Family) => PRESETS[f].map(x => ({ ...x, family: f }));
 
@@ -71,11 +72,14 @@ export interface ModSettings {
   bloomRate: number; curl: number; extent: number;
   drift: number; driftPhysical: boolean; driftVisual: boolean;
   sigSpeed: number; sigAtten: number;                 // signal propagation speed (cells/s) and attenuation length (cells)
-  chopContract: number;                               // sample chop contraction behind each chopped wave, 0..1   // food drift radius (fraction of the short side); physical drift is off by default
+  chopContract: number;                               // sample chop contraction behind each chopped wave, 0..1
+  contract: number; flow: number; segments: number; ripple: number; rippleR: number; cohesion: number; tipDisperse: number; conversion: number;   // rhythmic transport (sim/pump.ts)
+  warp: number;                                       // canvas displacement drawn from the same hub ripples (picture only)
 }
 export const DEFAULT_SETTINGS: ModSettings = { master: 0.8, physical: 0.7, visual: 0.7, attackScale: 1, releaseScale: 1, silenceReturn: 2, preset: "auto", routes: presetRoutes("pulse"), manual: 0, reduced: false,
   amounts: { pulse: 0.8, fracture: 0.8, bloom: 0.8, chop: 0.8, atmosphere: 0.8, percussion: 0.8 }, strength: 1, spatial: "local",
-  fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6, budget: 120, shootSpeed: 0.9, branch: 0.35, angular: 0.5, bloomRate: 1, curl: 1, extent: 90, drift: 0.02, driftPhysical: false, driftVisual: false, sigSpeed: 140, sigAtten: 150, chopContract: 0.5 };
+  fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6, budget: 120, shootSpeed: 0.9, branch: 0.35, angular: 0.5, bloomRate: 1, curl: 1, extent: 90, drift: 0.02, driftPhysical: false, driftVisual: false, sigSpeed: 140, sigAtten: 150, chopContract: 0.5,
+  contract: 0.35, flow: 45, segments: 2, ripple: 0.5, rippleR: 110, cohesion: 0.45, tipDisperse: 0.6, conversion: 0.5, warp: 0.5 };
 
 /** Seeded, stable spatial mask: smooth noise over the region grid. */
 export function regionMask(seed: number, which: number) {
@@ -107,6 +111,9 @@ export class Modulator {
   private last: FeatureFrame | null = null; private lastT = -1; private lastPhase = 0;
   private bio = new Float32Array(G).fill(1);  // biomass per region, 0..1
   private rate = 0;
+  // beat-drop detector: sustained energy (~0.6 s) against the slow background (~6 s); a drop is a sudden sustained jump
+  private eMid = 0; private eSlow = 0; private eT = 0; private dropAt = -1e9; private drops: { t: number; s: number }[] = [];
+  dropCount = 0;
   private auto: Record<Family, number> = { pulse: 0.3, fracture: 0, bloom: 0, chop: 0, atmosphere: 0.3, percussion: 0 };
   private bloomGrow: { x: number; y: number; t: number }[] = [];
   private manualFire = false;
@@ -164,6 +171,13 @@ export class Modulator {
         atmosphere: Math.min(1, f.rms * (1 - f.flux) * 1.4), percussion: Math.min(1, this.rate / 5) * Math.min(1, f.centroid * 1.5 + f.high),
       };
       for (const k of FAMILIES) this.auto[k] = follow(this.auto[k], silent ? 0 : goal[k], dt, 1.5, 2.5);
+      // raw (un-normalised) energy: the normalised bands adapt to a quiet intro and would hide the jump; ratios are gain-independent
+      // (silence freezes them: a drop after a pause is measured against the music before it, and pressing play is not a drop)
+      const en = 0.5 * f.level + 0.5 * f.lowRaw, slow = this.eSlow;
+      if (!silent) { this.eMid += (en - this.eMid) * Math.min(1, dt / 0.6); this.eSlow += (en - this.eSlow) * Math.min(1, dt / 6); this.eT += dt; }
+      if (!silent && this.eT > 6 && this.eMid > 2.2 * slow && this.eMid > 1e-3 && f.t - this.dropAt > 10) {   // 6 s to learn the background first
+        this.dropAt = f.t; this.dropCount++; if (this.drops.length < 4) this.drops.push({ t: f.t, s: Math.min(1.5, 0.6 + (this.eMid / Math.max(1e-4, slow) - 2.2) * 0.15) });
+      }
     }
     const routes = this.routes();
     while (this.env.length < routes.length) { this.env.push(new Float32Array(G)); this.target.push(new Float32Array(G)); this.trig.push(-1e9); }
@@ -218,9 +232,10 @@ export class Modulator {
       const c = local ? this.eventCentre(e, 99) : -1, x = c < 0 ? -1 : ((c % GW) + 0.5) * this.worldW / GW, y = c < 0 ? -1 : (Math.floor(c / GW) + 0.5) * this.worldH / GH;
       if (pu > 0.05) out.push({ t: e.t, kind: "pulse", s: Math.min(1.2, e.strength * pu * 1.5), x, y });   // bass hit: every node beats
       if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: Math.min(1.2, e.strength * Math.max(pc, ch) * 1.5), x, y, m: e.motif });
-      const b = W("bloom") * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.25 * e.strength * b, x, y });   // onsets during a build accelerate the bloom
+      const b = W("bloom") * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.5 * e.strength * b, x, y });   // onsets during a build accelerate the bloom
     });
     for (const r of this.bloomGrow.splice(0)) out.push({ t: r.t, kind: "bloom", s: 1, x: r.x, y: r.y });
+    for (const d of this.drops.splice(0)) if (gp > 0) out.push({ t: d.t, kind: "drop", s: d.s * Math.min(1, gp * 1.25), x: -1, y: -1 });   // whatever the family: a drop vitalises the organism
     const f = this.last, silent = !f || f.silence > 0;
     return {
       ctl: {
@@ -229,6 +244,7 @@ export class Modulator {
         bloomRate: s.bloomRate, curl: s.curl, extent: s.extent, activity: Math.min(1, this.rate / 4),
         fusion: s.fusion, fusionR: s.fusionR, persistence: s.persistence, reinforce: s.reinforce, mode: s.strength, speed: s.shootSpeed, branch: s.branch, angular: s.angular,
         budget: s.budget, drift: s.driftPhysical ? s.drift : 0, driftPause: false, spt, phys: gp, vis: s.master * s.visual * red, sigSpeed: s.sigSpeed, sigAtten: s.sigAtten, chopContract: s.chopContract,
+        contract: s.contract, flow: s.flow, segments: s.segments, ripple: s.ripple, rippleR: s.rippleR, cohesion: s.cohesion, tipDisperse: s.tipDisperse, conversion: s.conversion,
       }, events: out,
     };
   }

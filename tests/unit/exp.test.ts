@@ -86,7 +86,8 @@ test("matrix: visual and physical gains are independent", () => {
 });
 test("matrix: chopped onsets land in stable, local regions; silence returns to baseline", () => {
   const r = run({ preset: "chop", master: 1, physical: 1 }, "chopped");
-  const kicks = r.outs.map(o => o.phys.kick).filter(k => k.some(v => v > 0.2));
+  const kicks = r.outs.map(o => o.phys.deposit).filter(k => k.some(v => v > 0.2));   // the fragment marks its region (kick/pull left the preset: gate A)
+  assert.ok(r.outs.every(o => o.phys.kick.every(v => v === 0)), "no heading kicks from the chop preset");
   assert.ok(kicks.length > 0);
   for (const k of kicks) assert.ok(k.filter(v => v > 0.05 * Math.max(...k)).length < G / 2, "a chop touches a region, not the whole map");
   const m = r.m; const ret = m.settings.silenceReturn; for (let t = 0; t < ret + 0.1; t += 0.05) m.idle(0.05);   // within the silence-return time, not asymptotically
@@ -192,4 +193,36 @@ test("detect audio: picks a system-audio loopback input by name, else none (micr
   const mic = { kind: "audioinput", label: "MacBook Pro Microphone", deviceId: "a" };
   for (const l of ["Stereo Mix (Realtek Audio)", "BlackHole 2ch", "CABLE Output (VB-Audio Virtual Cable)", "Monitor of Built-in Audio Analog Stereo"]) assert.equal(pickLoopback([mic, { kind: "audioinput", label: l, deviceId: "b" }])?.deviceId, "b", l);
   assert.equal(pickLoopback([mic, { kind: "audiooutput", label: "BlackHole 2ch", deviceId: "c" }]), null);
+});
+
+test("beat drop: a sudden sustained jump in raw energy after a quieter passage is one drop; steady loud music and pressing play are none", () => {
+  const kick = (t: number, a: number) => { const p = t % 0.5; return a * Math.exp(-p * 18) * Math.sin(2 * Math.PI * (55 + 80 * Math.exp(-p * 30)) * p); };
+  const loud = (t: number) => kick(t, 0.8) + 0.35 * Math.sin(2 * Math.PI * 50 * t) + 0.05 * noise();
+  const drops = (f: (t: number) => number) => {
+    const r = analyseBuffer(synth(30, f), SR), m = new Modulator(7, { ...DEFAULT_SETTINGS, master: 1, physical: 1 }); m.setWorld(400, 280);
+    let ei = 0; const at: number[] = [];
+    for (const fr of r.frames) { const ev = []; while (ei < r.events.length && r.events[ei].t <= fr.t) ev.push(r.events[ei++]); const n = m.dropCount; m.update(fr, ev); if (m.dropCount > n) at.push(fr.t); }
+    return { at, ev: m.growth([], 1 / 32).events.filter(e => e.kind === "drop") };
+  };
+  const d = drops(t => t < 16 ? 0.04 * Math.sin(2 * Math.PI * 330 * t) + 0.015 * noise() + kick(t, t > 12 ? 0.1 : 0.03) : loud(t));
+  assert.equal(d.at.length, 1, `drops at ${d.at}`); assert.ok(Math.abs(d.at[0] - 16) < 0.5, `at ${d.at[0]}`);
+  assert.deepEqual(drops(loud).at, [], "steady loud music from the first second");
+  assert.deepEqual(drops(t => (t > 8 && t < 11 ? 0 : 1) * loud(t)).at, [], "a pause and the same music again");
+});
+
+test("symbol channel: walls around the strokes, open only at stroke ends; the engine treats them as walls without painting terrain", async () => {
+  const { channel, barrier } = await import("../../apps/slime/src/exp/symbols.ts");
+  const w = 30, h = 30, a = new Float32Array(w * h);   // an "L": a vertical stroke x 5..8, y 2..27 and a foot y 24..27 to x 25
+  for (let y = 2; y < 28; y++) for (let x = 5; x < 9; x++) a[y * w + x] = 1;
+  for (let y = 24; y < 28; y++) for (let x = 5; x < 26; x++) a[y * w + x] = 1;
+  const m = { w, h, a, order: new Float32Array(w * h), label: "L" }, c = channel(m);
+  const ports: number[][] = []; for (let i = 0; i < c.ports.length; i += 2) ports.push([c.ports[i], c.ports[i + 1]]);
+  assert.ok(ports.some(([x, y]) => y < 6) && ports.some(([x]) => x > 21), `ports at both stroke ends: ${JSON.stringify(ports)}`);
+  assert.ok(c.ring.length / 2 > 60, "a closed wall along the rest of the outline");
+  for (let i = 0; i < c.ring.length; i += 2) assert.ok(a[c.ring[i + 1] * w + c.ring[i]] === undefined || !(a[c.ring[i + 1] * w + c.ring[i]] > 0.3), "walls never cover the stroke");
+  const W = 60, H = 50, bar = new Uint8Array(W * H);
+  barrier(bar, W, H, [{ mask: m, x: 10, y: 10, age: 0, life: DEFAULT_LIFE, method: "guidance", strength: 1, id: 1, fixed: 1 } as never]);
+  const e = new Engine(W, H, 1, DEFAULT_PARAMS); const env0 = e.env.slice(); e.bar = bar;
+  const k = bar.indexOf(1); assert.ok(k >= 0 && e.isBlocked(k), "a wall cell blocks agents");
+  assert.deepEqual(e.env, env0, "the terrain itself is not painted");
 });

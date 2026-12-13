@@ -141,15 +141,25 @@ export class ExpPanel {
         chips(["local", "global", "both"] as const, m.spatial, v => { m.spatial = v; change(); }, v => ({ local: "Local", global: "Anywhere", both: "Both" })[v]),
         h("p", { class: "note" }, "Sound grows from the network that is already there."),
         h("div", { class: "btns" }, h("button", { class: "btn", type: "button", title: "Clears the dish and starts a new organism from spores", onclick: () => { if (confirm("Seed a new organism? The current slime is cleared.")) x.reseed(); } }, "Seed a new organism…")),
+        slider("Pumping (hubs contract on the beat)", m.contract, 0, 1, 0.01, v => { m.contract = v; change(); }, pct),
+        slider("Canvas ripples (picture only)", m.warp, 0, 1, 0.01, v => { m.warp = v; change(); }, pct),
         h("p", { class: "note" }, "Amounts (families blend):"),
         ...([["percussion", "Branching (percussion)"], ["bloom", "Bloom"], ["pulse", "Pulse"], ["fracture", "Fracture"], ["atmosphere", "Atmosphere"], ["chop", "Sample chop"]] as [Family, string][])
           .map(([f, l]) => slider(l, am[f], 0, 1, 0.01, v => { am[f] = v; change(); }, pct)),
         toggle("Fast response (simulation ≥ 4× while on)", s.fast, v => { s.fast = v; change(); }));
       sub("Advanced");
-      const num = (label: string, k: "fusionR" | "persistence" | "reinforce" | "budget" | "shootSpeed" | "branch" | "angular" | "bloomRate" | "curl" | "extent" | "drift" | "sigSpeed" | "sigAtten" | "chopContract", min: number, max: number, step: number, fmt: (v: number) => string, tip = "") => { const r = slider(label, m[k], min, max, step, v => { m[k] = v; change(); }, fmt); r.title = tip; return r; };
+      const num = (label: string, k: "fusionR" | "persistence" | "reinforce" | "budget" | "shootSpeed" | "branch" | "angular" | "bloomRate" | "curl" | "extent" | "drift" | "sigSpeed" | "sigAtten" | "chopContract" | "flow" | "segments" | "ripple" | "rippleR" | "cohesion" | "tipDisperse" | "conversion", min: number, max: number, step: number, fmt: (v: number) => string, tip = "") => { const r = slider(label, m[k], min, max, step, v => { m[k] = v; change(); }, fmt); r.title = tip; return r; };
       cur.append(h("p", { class: "note" }, "Nodal signals (waves start at the food the organism holds and travel through it)"),
         num("Signal speed", "sigSpeed", 30, 300, 5, v => `${v} cells/s`, "How fast a beat travels from each node through the veins"),
         num("Signal reach", "sigAtten", 40, 400, 10, v => `${v} cells`, "Distance over which a wave fades (attenuation length)"));
+      cur.append(h("p", { class: "note" }, "Transport (packets of real biomass pumped from each hub)"),
+        num("Flow speed", "flow", 10, 120, 1, v => `${v} cells/s`, "How fast a packet travels down a tube"),
+        num("Segmentation", "segments", 1, 4, 1, v => `${v} per exit`, "Packets each exit splits a contraction into"),
+        num("Cohesion", "cohesion", 0.1, 1, 0.01, pct, "How tightly a packet's agents keep together"),
+        num("Tip dispersion", "tipDisperse", 0, 1, 0.01, pct, "How widely a packet scatters where a tube ends"),
+        num("Growth conversion", "conversion", 0, 1, 0.01, pct, "How much new growth a dispersed packet feeds at a tip"),
+        num("Ripple strength", "ripple", 0, 1.5, 0.01, pct, "How hard each hub's ripple moves the agents it passes (simulation)"),
+        num("Ripple radius", "rippleR", 30, 220, 5, v => `${v} cells`, "How far a hub's ripple reaches"));
       cur.append(h("p", { class: "note" }, "Shoots and fusion"),
         toggle("Fusion (shoots join nearby branches)", m.fusion, v => { m.fusion = v; change(); }),
         num("Fusion radius", "fusionR", 2, 6, 0.5, v => `${v} cells`), num("Shoot speed", "shootSpeed", 0.3, 2.5, 0.05, v => `${v.toFixed(2)} cells/tick`),
@@ -231,13 +241,10 @@ export class ExpPanel {
         toggle("Debug overlay (marked, never exported)", st.debug, v => { st.debug = v; change(); }),
         h("p", { class: "note", "data-symstatus": "" }, ""));
       sub("Automatic symbols (sequences, collage, cues, audio triggers)");
-      cur.append(h("div", { class: "row" }, h("label", {}, "Content")), chips(["random", "text", "procedural", "custom", "collage"] as Content[], st.content, v => { st.content = v; change(); this.build(); }, v => ({ random: "Random letters", text: "Word sequence", procedural: "Procedural", custom: "Custom shape", collage: "Collage" })[v]));
-      if (st.content === "random" || st.method === "emergence") cur.append(textRow("Allowed characters", st.allowed, 60, v => { st.allowed = v; change(); }));
-      if (st.content === "text") cur.append(textRow("Words (one per symbol)", st.text, 120, v => { st.text = v; change(); }));
-      if (st.content === "procedural" || st.content === "collage") cur.append(h("div", { class: "row" }, h("label", {}, "Motif"), h("select", { "aria-label": "Motif", onchange: (e: Event) => { st.proc = (e.target as HTMLSelectElement).value as Proc | "any"; change(); } }, ...["any", ...PROCEDURAL].map(p => h("option", { value: p, selected: st.proc === p }, p)))));
-      if (st.content === "custom") cur.append(h("div", { class: "btns" },
-        h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile(".svg,image/svg+xml"); if (!f) return; try { if (f.size > 200_000) throw new Error("SVG is larger than 200 kB"); x.customMask = svgMask(await f.text(), st.size); toast("Shape loaded"); } catch (e) { toast(`Shape refused: ${(e as Error).message}`, 5000); } } }, "Load SVG"),
-        h("button", { class: "btn", type: "button", onclick: async () => { const f = await pickFile("image/png,image/jpeg,image/webp"); if (!f) return; try { x.customMask = await imageMask(f, st.size); toast("Image mask loaded"); } catch (e) { toast(`Image refused: ${(e as Error).message}`, 5000); } } }, "Load image mask")));
+      if (st.content !== "text") st.content = "random";   // the text is either chosen at random or pasted (older saved choices fall back to random)
+      cur.append(h("div", { class: "row" }, h("label", {}, "Text")), chips(["random", "text"] as Content[], st.content, v => { st.content = v; change(); this.build(); }, v => ({ random: "Random", text: "Pasted" })[v as "random" | "text"]));
+      if (st.content === "random" || st.method === "emergence") cur.append(textRow("Random from these characters", st.allowed, 60, v => { st.allowed = v; change(); }));
+      if (st.content === "text") cur.append(textRow("Paste text (one word per symbol)", st.text, 400, v => { st.text = v; change(); }));
       cur.append(slider("Size", st.size, 30, 160, 1, v => { st.size = v; change(); }, v => `${v} cells`),
         slider("Grow", st.life.grow, 2, 60, 0.5, v => { st.life.grow = v; change(); }, sec1), slider("Hold", st.life.hold, 0, 90, 0.5, v => { st.life.hold = v; change(); }, sec1),
         slider("Dissolve", st.life.dissolve, 1, 60, 0.5, v => { st.life.dissolve = v; change(); }, sec1),

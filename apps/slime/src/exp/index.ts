@@ -7,11 +7,12 @@ import { AudioInput } from "./audio.ts";
 import { FeatureExtractor, follow, type AudioEvent, type FeatureFrame } from "./features.ts";
 import { Modulator, toSimMod, DEFAULT_SETTINGS, GW, GH, G, type ModSettings, type ModOutput } from "./modulate.ts";
 
-import { lifeStage, compose, place, proceduralMask, transformMask, recognise, templateOf, CueClock, PROCEDURAL, DEFAULT_LIFE, type Cue, type Glyph, type Life, type Mask, type Match, type Method, type Content, type Proc } from "./symbols.ts";
+import { lifeStage, compose, barrier, place, proceduralMask, transformMask, recognise, templateOf, CueClock, PROCEDURAL, DEFAULT_LIFE, type Cue, type Glyph, type Life, type Mask, type Match, type Method, type Content, type Proc } from "./symbols.ts";
 import { textMask } from "./glyphs.ts";
 import { SymEditor, sanitizeObjects, type SymObject } from "./editor.ts";
 import { layerColors, type Look } from "../render/look.ts";
-import type { FrameData } from "../render/renderer.ts";
+import type { FrameData, Speaker } from "../render/renderer.ts";
+type SpeakerData = { rings: number[]; hubs: number[]; buzz: number; packets: number[]; nuclei: number[] };
 
 export const EXP_VERSION = 1;
 export type SymTrigger = "manual" | "interval" | "random" | "onset" | "beat" | "section" | "chop" | "cues";
@@ -210,6 +211,10 @@ export class Experimental {
         const react = st.audioReactive && this.s.audioOn ? 1 + this.audioLevel : 1;
         if (st.enabled) compose(this.field, f.w, f.h, [...this.glyphs, ...this.objGlyphs], i => env[i] === 1 || env[i] === 5, 0.6 * st.influence * st.speed * react);
         this.fieldOn = this.field.some(v => v > 0); this.fieldChanged = true;
+        // the shapes' channels: walls with ports, so the slime fills the glyph and joins it only at its corners and stroke ends
+        const bar = new Uint8Array(N); if (st.enabled) barrier(bar, f.w, f.h, [...this.glyphs, ...this.objGlyphs]);
+        let key = 0, n = 0; for (let i = 0; i < N; i++) if (bar[i]) { key = (key * 31 + i) | 0; n++; }
+        if (key !== this.barKey || n !== this.barN) { this.barKey = key; this.barN = n; this.bar = n ? bar : null; this.host.send("barrier", { bar: n ? bar.slice() : null }); this.barShown = false; }
       }
     }
     // emergence: compare the biomass with glyph templates every 2 s (a similarity score, may report no match)
@@ -231,6 +236,7 @@ export class Experimental {
     if (this.active) this.host.dirty();
   }
   private fieldChanged = false;
+  bar: Uint8Array | null = null; private barKey = 0; private barN = 0; private barShown = true;
   private growQ: AudioEvent[] = []; private growOn = false;
   /** Structural growth (simulation-level): timestamped events and the control, sent with the modulation; off = everything at 0
    *  so shoots and blooms finish and fade on their own and drifting food returns to its place (the baseline comes back gradually). */
@@ -262,28 +268,47 @@ export class Experimental {
     // visual influence of nodal signals: the fronts travelling through the organism brighten the veins they pass (display only)
     const sig = f.fields.sig, vg = this.s.mod.master * this.s.mod.visual * (this.s.mod.reduced ? 0.5 : 1);
     if (sig && vg > 0) { const v = f.fields.vein; for (let i = 0; i < v.length; i++) if (sig[i] > 0) v[i] = v[i] * (1 + 0.8 * sig[i] * vg) + 0.22 * sig[i] * vg; }
+    // packets in flight glow a little where their real agents are (display only; the mass itself is the agents)
+    const sk = (f as unknown as { growth?: { speaker?: SpeakerData } }).growth?.speaker; this.spk = sk ?? null;
+    if (sk && vg > 0) { const v = f.fields.vein, P = sk.packets; for (let i = 0; i < P.length; i += 3) {
+      const cx = P[i], cy = P[i + 1], a = 0.07 * Math.sqrt(P[i + 2]) * vg;
+      for (let y = Math.max(0, Math.floor(cy - 2)); y <= Math.min(f.h - 1, Math.ceil(cy + 2)); y++) for (let x = Math.max(0, Math.floor(cx - 2)); x <= Math.min(f.w - 1, Math.ceil(cx + 2)); x++) v[y * f.w + x] += a * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / 2);
+    } }
     // visual-only food drift: the drawn food markers wander around their places; the simulation's food stays put
     const md = this.s.mod;
     if (md.driftVisual && !md.driftPhysical && this.s.audioOn && !this.editor.placing) {
       const t = now / 1000, R = md.drift * Math.min(f.w, f.h);
       f.food = f.food.map((q, i) => { const a = t * 0.13 + i * 2.1 + 0.8 * Math.sin(t * 0.07 + i), r = R * (0.6 + 0.4 * Math.sin(t * 0.19 + i * 1.7)); return { ...q, x: q.x + r * Math.cos(a), y: q.y + r * Math.sin(a) }; });
     }
-    // visual influence of symbols: show the actual diffused guidance field (simulation data) as a translucent chemical layer
-    // (scaled into the food layer's range: it is drawn log-compressed for food levels up to 50)
-    const E = f.fields.E;
-    if (this.s.sym.enabled && this.s.sym.visual > 0 && E) {
-      if (this.ghost?.length !== E.length) this.ghost = new Float32Array(E.length);
-      const d = this.ghost; for (let i = 0; i < E.length; i++) d[i] = Math.min(50, E[i] * 45); f.fields.A = d;
+    // symbols are shown by their channel walls (drawn like terrain walls, picture only): no food-coloured ghost
+    if (f.env) this.baseEnv = f.env.slice();
+    const show = this.s.sym.enabled && this.s.sym.visual > 0 ? this.bar : null;
+    if ((!this.barShown || show !== this.drawnBar) && this.baseEnv && this.baseEnv.length === f.w * f.h) {
+      const env = this.baseEnv.slice(); if (show && show.length === env.length) for (let i = 0; i < env.length; i++) if (show[i] && env[i] === 0) env[i] = 1;
+      f.envShown = env; this.barShown = true; this.drawnBar = show;
     }
   }
-  private ghost: Float32Array | null = null;
+  private baseEnv: Uint8Array | null = null; private drawnBar: Uint8Array | null = null;
+  private spk: SpeakerData | null = null;
+  /** Canvas warp from the hubs' own rings and buzz (visual gain × canvas displacement); null when nothing should move. */
+  speaker(now: number): Speaker | null {
+    const m = this.s.mod, gain = m.master * m.visual * m.warp * (m.reduced ? 0.5 : 1), k = this.spk;
+    const mark = m.master * m.visual;
+    if (!this.active || !k || (gain <= 0 && mark <= 0)) return null;
+    // a nucleus tightens while its own ring is young (its hub just contracted)
+    const nuc: number[] = []; for (let i = 0; i < k.nuclei.length; i += 3) {
+      let c = 0; for (let j = 0; j < k.rings.length; j += 4) if (Math.hypot(k.rings[j] - k.nuclei[i], k.rings[j + 1] - k.nuclei[i + 1]) < 1) c = Math.max(c, k.rings[j + 3] * Math.exp(-k.rings[j + 2] / 25));
+      nuc.push(k.nuclei[i], k.nuclei[i + 1], k.nuclei[i + 2], Math.min(1, c));
+    }
+    return { rings: k.rings, hubs: k.hubs, reach: m.rippleR * 0.5, buzz: k.buzz, gain, t: now / 1000, nuclei: nuc, mark };
+  }
 
   /** Render adapter: a modulated copy of the look. The base look (and every slider) is left as it is. */
   look(L: Look): Look {
-    const v = this.out?.vis, sv = this.s.sym.enabled ? this.s.sym.visual : 0;
-    if (!this.active || (!v && !sv)) return L;
+    const v = this.out?.vis;
+    if (!this.active || !v) return L;
     const o: Look = { ...L };
-    if (v) {
+    {
       o.trailThickness = L.trailThickness * (1 + 0.45 * Math.max(-1, Math.min(1, v.width)));   // keep silhouettes clean: the speaker supplies the motion
       o.biomassOpacity = Math.min(1, Math.max(0.1, L.biomassOpacity * (1 + 0.35 * v.opacity)));
       o.veinContrast = L.veinContrast * (1 + 0.5 * v.contrast);
@@ -291,7 +316,6 @@ export class Experimental {
       if (v.field > 0.02) { o.chemOn = true; o.chemOpacity = L.chemOn ? Math.min(1, L.chemOpacity * (1 + 0.5 * v.field)) : 0.45 * v.field; }
       if (Math.abs(v.hue) > 0.01) { const c = layerColors(L); o.biomassColor = hue(c.biomass, 14 * v.hue); o.veinColor = hue(c.vein, 10 * v.hue); o.chemColor = hue(c.chem, 18 * v.hue); }
     }
-    if (sv > 0) { const c = layerColors(L); o.foodChemOn = true; o.foodChemOpacity = Math.min(1, 1.1 * sv); o.foodChemColor = c.stops[Math.max(0, c.stops.length - 2)]; }   // a pale pastel ghost of the guide
     return o;
   }
 
@@ -321,6 +345,7 @@ export class Experimental {
     this.s.audioOn = false; this.s.sym.enabled = false; this.glyphs = []; this.queue = []; this.fx = null; this.pendingEvents = [];
     this.fieldOn = false; this.field = null; this.match = null; this.out = null; this.mod = new Modulator(this.host.seed(), this.s.mod);   // no stale envelopes on return
     this.host.send("mod", { mod: null, field: null }); this.sentNull = true; this.sendGrowth();
+    if (this.bar) { this.bar = null; this.barKey = this.barN = 0; this.barShown = false; this.host.send("barrier", { bar: null }); }
     this.onChange();
   }
   /** Offline renders start from a fresh matrix and symbol RNG, so the same file and the same starting state give the same video. */

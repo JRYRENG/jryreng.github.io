@@ -7,10 +7,12 @@
 import { CELL } from "../sim/engine.ts";
 import { hexToLinear, layerColors, ROLE, type Look } from "./look.ts";
 
-export interface FrameData {
+export interface FrameData {   // envShown: terrain as drawn (experimental symbol walls), never simulated
   w: number; h: number; tick: number; n: number; agents: Float32Array;
-  fields: Record<string, Float32Array>; env: Uint8Array | null; food: { x: number; y: number; r: number; amount: number; consumable: boolean }[];
+  fields: Record<string, Float32Array>; env: Uint8Array | null; envShown?: Uint8Array | null; food: { x: number; y: number; r: number; amount: number; consumable: boolean }[];
 }
+/** Experimental canvas warp, in grid cells: rings [x, y, radius, amplitude]..., hubs [x, y]..., hub reach, buzz 0..1, gain, time s. */
+export interface Speaker { rings: number[]; hubs: number[]; reach: number; buzz: number; gain: number; t: number; nuclei: number[]; mark: number }
 export interface View { cx: number; cy: number; zoom: number; fit: "contain" | "cover"; rot?: number }
 export type HeatField = "none" | "C" | "A" | "occ";
 
@@ -42,6 +44,7 @@ uniform vec2 uGrid, uOffset, uRes; uniform float uScale;
 uniform vec3 cBg, cChem, cFood, cBio, cVein, cCore, cWall, cWater, cHaz;
 uniform float oChem, oFood, oBio, vContrast, oMap, uVeinOn, uHeat, uHeatMax;
 uniform vec4 uFood[48]; uniform float uFoodN, uMarkers;
+uniform vec4 uNuc[8]; uniform float uNucN, uNucA;   // experimental nuclei: centre (cells), radius, contraction 0..1
 uniform vec3 cRamp[5];
 out vec4 o;
 vec2 g2uv(vec2 g){ return g / uGrid; }
@@ -94,6 +97,15 @@ void main(){
   float vline = smoothstep(0.5 - va, 0.5 + va, B.a) * body;
   col = mix(col, cVein, vline * (0.3 + 0.6 * vein) * uVeinOn);
   col += cVein * vein * vline * uVeinOn * 0.2;
+  // nuclei: the centre of a lumped mass (a transport hub) reads as a cream kernel in a thin membrane, not just denser biomass;
+  // it tightens when its hub contracts
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uNucN) break;
+    vec4 nu = uNuc[i]; float d = length(g - nu.xy), r = nu.z * (1. - 0.3 * nu.w), fw = max(fwidth(d) * 1.5, 0.15);
+    float mem = smoothstep(fw * 2.5, 0., abs(d - r * 1.3)), ker = exp(-d * d / (r * r * 0.35));
+    col = mix(col, cBg, mem * 0.55 * uNucA);                                       // a darker membrane separates it from the bright biomass
+    col = mix(col, mix(cFood, cCore, 0.4) * (1.25 + 0.35 * nu.w), ker * 0.8 * uNucA);   // and a warm kernel that flares as its hub contracts
+  }
   vec2 wl = contour(es.r);
   col = mix(col, cWall, wl.x * max(oMap, 0.6));
   col = mix(col, mix(cWall, cVein, 0.32), wl.y * 0.7 * max(oMap, 0.6));   // wall outline
@@ -123,8 +135,21 @@ void main(){ vec2 uv = gl_FragCoord.xy * uTexel; vec3 s = texture(t, uv).rgb * 0
   s += (texture(t, uv + uDir * uTexel * 3.23).rgb + texture(t, uv - uDir * uTexel * 3.23).rgb) * 0.07; o = vec4(s, 1.); }`;
 const FINAL_FS = `#version 300 es
 precision highp float; uniform sampler2D tScene, tBloom; uniform vec2 uRes; uniform float uBloom, uGrain, uVig, uExpo, uSeed; out vec4 o;
+// experimental: every food hub is its own speaker. uRip = ring (centre px, radius px, amplitude), uHub = hub (centre px, reach px),
+// uSpk = (warp gain, buzz, time s, px per cell). Same rings the simulation's agents feel; this only moves the picture.
+uniform vec4 uRip[12]; uniform vec3 uHub[12]; uniform vec4 uSpk; uniform float uRipN, uHubN;
 float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 void main(){ vec2 uv = gl_FragCoord.xy / uRes;
+  if (uSpk.x > 0.) {
+    vec2 q = gl_FragCoord.xy, disp = vec2(0.); float bz = 0., sg = 6. * uSpk.w;
+    for (int i = 0; i < 12; i++) { if (float(i) >= uRipN) break;
+      vec2 d = q - uRip[i].xy; float r = length(d), x = (r - uRip[i].z) / sg;
+      if (r > 1e-3 && abs(x) < 3.) disp += d / r * uRip[i].w * exp(-.5 * x * x) * sin(x * 2.69) * 1.4 * uSpk.w; }
+    if (uSpk.y > 0.001) for (int i = 0; i < 12; i++) { if (float(i) >= uHubN) break;   // the buzz only when there is rough sound
+      float r = length(q - uHub[i].xy); if (r < uHub[i].z) bz += (1. - r / uHub[i].z) * (.4 + .6 * abs(cos(r / uSpk.w * .45))); }
+    vec2 cell = floor(q / 3.), fr = vec2(floor(uSpk.z * 60.)), j = vec2(hash(cell + fr), hash(cell.yx + 3.1 + fr)) - .5;
+    uv = (q + disp * uSpk.x + j * uSpk.y * min(1., bz) * 5.) / uRes;
+  }
   vec3 c = texture(tScene, uv).rgb + texture(tBloom, uv).rgb * uBloom;
   c = 1. - exp(-c * 1.35 * uExpo);                     // soft tone map, never clips
   float v = length((uv - .5) * vec2(uRes.x / uRes.y, 1.)); c *= 1. - uVig * smoothstep(0.35, 1.0, v);
@@ -188,8 +213,8 @@ export class GLRenderer {
     const fresh = !this.frame || f.w !== this.grid[0] || f.h !== this.grid[1];
     this.grid = [f.w, f.h];
     for (const k of ["C", "A", "occ", "vein"]) this.fieldTex(k, f.fields[k], f.w, f.h);
-    if (f.env || fresh) {
-      const env = f.env ?? new Uint8Array(f.w * f.h), m = new Uint8Array(f.w * f.h * 4);
+    if (f.envShown || f.env || fresh) {
+      const env = f.envShown ?? f.env ?? new Uint8Array(f.w * f.h), m = new Uint8Array(f.w * f.h * 4);
       for (let i = 0; i < env.length; i++) {
         const t = env[i];
         m[4 * i] = t === CELL.WALL ? 255 : 0; m[4 * i + 1] = t === CELL.WATER ? 255 : 0;
@@ -244,7 +269,7 @@ export class GLRenderer {
     return o.subarray(0, a.length);
   }
 
-  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number } = {}) {
+  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number; speaker?: Speaker | null } = {}) {
     const gl = this.gl, f = this.frame; if (!f || gl.isContextLost()) return;
     const [gw, gh] = this.grid, { scale, ox, oy } = GLRenderer.transform(gw, gh, W, H, view);
     const col = layerColors(look), L = (h: string) => hexToLinear(h);
@@ -275,6 +300,9 @@ export class GLRenderer {
     gl.uniform1f(P.u("uHeat"), heat); gl.uniform1f(P.u("uHeatMax"), opts.heatMax ?? 12);
     gl.uniform3fv(P.u("cRamp"), new Float32Array(["#050506", ...col.stops.slice(0, 3), "#FFFFFF"].slice(0, 5).flatMap(L)));
     const fd = new Float32Array(48 * 4); f.food.slice(0, 48).forEach((q, i) => fd.set([q.x, q.y, q.r, q.consumable ? q.amount : 1], i * 4));
+    const nu = new Float32Array(32), sk = heat ? null : opts.speaker, nn = sk && sk.mark > 0 ? Math.min(8, sk.nuclei.length >> 2) : 0;
+    if (nn) nu.set(sk!.nuclei.slice(0, nn * 4));
+    gl.uniform4fv(P.u("uNuc"), nu); gl.uniform1f(P.u("uNucN"), nn); gl.uniform1f(P.u("uNucA"), sk ? Math.min(1, sk.mark) : 0);
     gl.uniform4fv(P.u("uFood"), fd); gl.uniform1f(P.u("uFoodN"), Math.min(48, f.food.length)); gl.uniform1f(P.u("uMarkers"), look.markersOn && heat === 0 ? 1 : 0);
     this.drawQuad();
     // ---- particles: agent history ring, older snapshots fainter ----
@@ -310,6 +338,11 @@ export class GLRenderer {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scene.tex); gl.uniform1i(F.u("tScene"), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b1.tex); gl.uniform1i(F.u("tBloom"), 1);
     gl.uniform2f(F.u("uRes"), W, H); gl.uniform1f(F.u("uBloom"), heat ? 0 : look.bloom); gl.uniform1f(F.u("uGrain"), heat ? 0 : look.grain);
+    const sp = heat ? null : opts.speaker, rp = new Float32Array(48), hb = new Float32Array(36), nr = sp ? Math.min(8, sp.rings.length >> 2) : 0, nh = sp ? Math.min(12, sp.hubs.length >> 1) : 0;
+    for (let i = 0; i < nr; i++) { const r = sp!.rings; rp.set([ox + r[i * 4] * scale, H - (oy + r[i * 4 + 1] * scale), r[i * 4 + 2] * scale, r[i * 4 + 3]], i * 4); }
+    for (let i = 0; i < nh; i++) hb.set([ox + sp!.hubs[i * 2] * scale, H - (oy + sp!.hubs[i * 2 + 1] * scale), sp!.reach * scale], i * 3);
+    gl.uniform4fv(F.u("uRip"), rp); gl.uniform3fv(F.u("uHub"), hb); gl.uniform1f(F.u("uRipN"), nr); gl.uniform1f(F.u("uHubN"), nh);
+    gl.uniform4f(F.u("uSpk"), sp && (nr || sp.buzz > 0.01) ? sp.gain : 0, sp ? sp.buzz * sp.gain : 0, sp ? sp.t : 0, scale);
     gl.uniform1f(F.u("uVig"), heat ? 0 : look.vignette); gl.uniform1f(F.u("uExpo"), look.exposure); gl.uniform1f(F.u("uSeed"), opts.seed ?? (this.seed = (this.seed + 1) % 1000));
     this.drawQuad();
     if (out) {
@@ -329,7 +362,7 @@ export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D; frame: FrameData | null = null; private img: ImageData | null = null; private off = document.createElement("canvas");
   constructor(public canvas: HTMLCanvasElement) { this.ctx = canvas.getContext("2d")!; }
   get maxSize() { return 4096; }
-  setFrame(f: FrameData) { this.frame = f; if (f.env) this.env = f.env; }
+  setFrame(f: FrameData) { this.frame = f; if (f.envShown || f.env) this.env = f.envShown ?? f.env; }
   private env: Uint8Array | null = null;
   render(look: Look, view: View, W: number, H: number, opts: { out?: "screen" | "export"; heat?: HeatField; heatMax?: number } = {}) {
     const f = this.frame; if (!f) return;

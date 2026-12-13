@@ -31,12 +31,12 @@ export class Signals {
   private dirty = true;   // the wave field must be rebuilt (clock, waves or walks changed)
 
   /** Nodes are the organism's own structures: food it occupies, plus hubs supplied by the growth module (junctions, bloom root). */
-  setNodes(occ: Float32Array, food: { x: number; y: number; r: number; amount?: number }[], hubs: { x: number; y: number }[], blocked: (k: number) => boolean) {
+  setNodes(occ: Float32Array, food: { x: number; y: number; r: number; amount?: number }[], hubs: { x: number; y: number; nucleus?: boolean }[], blocked: (k: number) => boolean) {
     let m = 0; for (let k = 0; k < occ.length; k++) m += occ[k];
     this.thr = Math.max(0.15, 1.6 * m / occ.length);   // veins and bodies only: a wave must not spread through the haze of wandering explorers
     const out: SigNode[] = [];
     for (const f of food) out.push({ x: f.x, y: f.y, gain: 1, delay: 0, key: `f${Math.round(f.x)},${Math.round(f.y)}` });
-    for (const h of hubs) if (out.length < MAX_NODES && out.every(n => Math.hypot(n.x - h.x, n.y - h.y) > 20)) out.push({ x: h.x, y: h.y, gain: 0.7, delay: 0, key: `h${Math.round(h.x)},${Math.round(h.y)}` });
+    for (const h of hubs) if (out.length < MAX_NODES && out.every(n => Math.hypot(n.x - h.x, n.y - h.y) > 20)) out.push({ x: h.x, y: h.y, gain: h.nucleus ? 0.85 : 0.7, delay: 0, key: `${h.nucleus ? "n" : "h"}${Math.round(h.x)},${Math.round(h.y)}` });
     out.length = Math.min(out.length, MAX_NODES);
     const prev = this.nodes, prevD = this.dist, prevO = this.ord, prevA = this.at; this.dist = []; this.ord = []; this.at = [];
     out.forEach((n, i) => {   // independent intensity and phase: local biomass and a stable per-position hash

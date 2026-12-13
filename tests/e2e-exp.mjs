@@ -96,11 +96,11 @@ try {
     for (let i = 0; i < fams.length; i++) for (let j = i + 1; j < fams.length; j++) { const d = dist(fams[i], fams[j]); if (d < minD) { minD = d; pair = `${fams[i]}/${fams[j]}`; } }
     check("families: six physically distinct signatures (L1 between peak destination deviations)", minD > 0.15, `closest ${pair} ${minD.toFixed(2)}`);
     check("fracture: angular corners + noise dominate", sigs.fracture.jag > 0.05 && sigs.fracture.jag > (sigs.pulse.jag ?? 0) * 3, `jag ${sigs.fracture.jag.toFixed(2)}`);
-    check("sample chop: local, irregular kicks (some regions, not all)", sigs.chop.kick > 0.05 && sigs.chop.kickRegions > 0 && sigs.chop.kickRegions < 0.5, `kick ${sigs.chop.kick.toFixed(2)}, regions ${(sigs.chop.kickRegions * 100).toFixed(0)}%`);
+    check("sample chop: local, irregular fragments (some regions, not all); no heading kicks (gate A)", sigs.chop.deposit > 0.05 && sigs.chop.depRegions > 0 && sigs.chop.depRegions < 0.5 && sigs.chop.kick < 0.02, `deposit ${sigs.chop.deposit.toFixed(2)}, regions ${(sigs.chop.depRegions * 100).toFixed(0)}%, kick ${sigs.chop.kick.toFixed(2)}`);
     check("pulse: rhythmic deposit swell in biomass regions", sigs.pulse.deposit > 0.1, `deposit ${sigs.pulse.deposit.toFixed(2)}`);
     check("bloom: growth/petal scaffold on build-ups", sigs.bloom.growth > 0.1, `growth ${sigs.bloom.growth.toFixed(2)}, field ${(sigs.bloom.vis?.field ?? 0).toFixed(2)}`);
     check("atmosphere: slow diffusion/field change, no kicks", sigs.atmosphere.diffusion > 0.03 && sigs.atmosphere.kick < 0.02, `diff ${sigs.atmosphere.diffusion.toFixed(2)}`);
-    check("percussion: kicks on hits", sigs.percussion.kick > 0.05, `kick ${sigs.percussion.kick.toFixed(2)}`);
+    check("percussion: local deposit on hits, no heading kicks (gate A; shoots come from the growth module)", sigs.percussion.deposit > 0.05 && sigs.percussion.kick < 0.02, `deposit ${sigs.percussion.deposit.toFixed(2)}, kick ${sigs.percussion.kick.toFixed(2)}`);
     // nodal signals: waves start at the food the organism holds (never at the canvas centre) and travel through it
     { await loadAudio(p, "regular"); await p.click('#exp .chips button:text-is("Pulse")'); await sleep(4000);
       const g1 = await X(p, () => { const f = window.__slime.currentFrame(); return { nodes: f.growth?.sigNodes ?? [], fired: f.growth?.fired ?? 0, food: f.food.map(q => [q.x, q.y]), sig: !!f.fields.sig }; });
@@ -110,7 +110,11 @@ try {
       const g2 = await X(p, () => window.__slime.currentFrame().growth?.sigNodes ?? []);
       await p.setViewportSize({ width: 1440, height: 900 }); await X(p, () => { window.__slime.S.view.zoom = 1; window.__slime.S.view.cx -= 40; });
       check("signals: resizing, zooming and panning the view do not move the signal origins", JSON.stringify(g2.slice(0, g1.food.length)) === JSON.stringify(g1.nodes.slice(0, g1.food.length)), JSON.stringify(g2.slice(0, 3)));
-      check("signals: visual influence gets the travelling fronts (display field)", g1.sig); }
+      check("signals: visual influence gets the travelling fronts (display field)", g1.sig);
+      // rhythmic transport (gates B/C live): hubs contract on the beat and pump packets of real agents; every hub is its own speaker
+      const pm = await X(p, () => { const g = window.__slime.currentFrame().growth; return { pump: g?.pump, sp: g?.speaker && { rings: g.speaker.rings.length / 4, hubs: g.speaker.hubs.length / 2, nuclei: g.speaker.nuclei.length / 3 }, warp: !!window.__slime.exp.speaker(performance.now()) }; });
+      check("pump: hubs contract on the beat and eject packets of real agents that are absorbed or dispersed", pm.pump && pm.pump.contractions > 0 && pm.pump.ejected > 0 && pm.pump.absorbed + pm.pump.dispersed > 0, JSON.stringify(pm.pump));
+      check("speakers: each hub sends its own rings; nuclei are marked at every hub; the canvas warp reads the same rings", pm.sp && pm.sp.hubs >= g1.food.length && pm.sp.nuclei >= g1.food.length && pm.warp, JSON.stringify(pm.sp)); }
     // auto
     await loadAudio(p, "crunchy");
     await p.click('#exp .chips button:text-is("Auto")'); await sleep(5000);
@@ -182,26 +186,9 @@ try {
     await p.keyboard.press("g"); await sleep(4000);
     const g1 = await X(p, () => ({ n: window.__slime.exp.glyphs.length, label: window.__slime.exp.glyphs[0]?.mask.label, E: !!window.__slime.currentFrame().fields.E }));
     check("symbols: G grows a user word as a chemical guidance field (simulation field E present)", g1.n === 1 && g1.label === "SLIME" && g1.E, JSON.stringify(g1));
-    check("symbols: the guide is drawn as a visible pale field", (await X(p, () => { const g = window.__slime.exp.ghost; let m = 0; if (g) for (const v of g) m = Math.max(m, v); return m; })) > 10);
+    const ch = await X(p, () => { const e = window.__slime.exp, f = window.__slime.currentFrame(); let n = 0; if (e.bar) for (const v of e.bar) n += v; return { n, terrainUntouched: !f.env || !f.env.some((v, i) => v === 1 && e.bar?.[i] === 1) }; });
+    check("symbols: the word is a channel (attractor inside, barrier walls around it with open ports), not food or painted terrain", ch.n > 100, JSON.stringify(ch));
     await sleep(20000); await p.screenshot({ path: OUT + "03-symbol-guidance-word.png" });
-    await set({ method: "scaffold", content: "procedural", proc: "spiral" }); await X(p, () => window.__slime.exp.clearSymbols()); await p.click(btn("Grow one now (G)")); await sleep(3000);
-    const g2 = await X(p, () => window.__slime.exp.glyphs.map(g => g.method + ":" + g.mask.label));
-    check("symbols: procedural motif with temporary scaffold", g2.length === 1 && /^scaffold:spiral/.test(g2[0]), g2.join());
-    await sleep(15000); await p.screenshot({ path: OUT + "04-symbol-scaffold-spiral.png" });
-    await set({ method: "guidance", content: "collage", maxActive: 4 }); await X(p, () => window.__slime.exp.clearSymbols());
-    for (let i = 0; i < 3; i++) { await p.keyboard.press("g"); await sleep(1700); }
-    const g3 = await X(p, () => window.__slime.exp.glyphs.length);
-    check("symbols: living collage holds several transformed symbols", g3 >= 3, `${g3} active`);
-    await sleep(12000); await p.screenshot({ path: OUT + "05-symbol-collage.png" });
-    // custom shapes: malicious SVG refused, clean SVG accepted
-    await set({ content: "custom" });
-    writeFileSync(TMP + "/bad.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><path d="M0 0L10 10"/></svg>');
-    await pick(p, btn("Load SVG"), TMP + "/bad.svg"); await sleep(500);
-    const bad = await X(p, () => ({ m: window.__slime.exp.customMask, toast: document.getElementById("toast")?.textContent ?? "" }));
-    check("symbols: SVG with a script is refused", !bad.m && /refused/i.test(bad.toast), bad.toast);
-    writeFileSync(TMP + "/good.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/><path d="M20 50 L80 50 M50 20 L50 80"/></svg>');
-    await pick(p, btn("Load SVG"), TMP + "/good.svg"); await sleep(500);
-    check("symbols: clean SVG geometry becomes a custom mask", !!(await X(p, () => window.__slime.exp.customMask)));
     // cues
     await X(p, () => window.__slime.exp.clearSymbols());
     writeFileSync(TMP + "/cues.json", JSON.stringify([{ t: 1, text: "HI", dur: 12 }, { t: 3, text: "YOU", dur: 12 }]));

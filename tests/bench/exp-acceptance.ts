@@ -58,11 +58,24 @@ export function run(fixture: string, o: RunOpts = {}) {
     o.snap?.(now, e);
     rows.push({ stepMs, t: now, bd: e.growth?.ctl.bloomDrive ?? 0, bw: e.growth?.ctl.bloom ?? 0, fr: e.growth?.ctl.fracture ?? 0, turn: turn / n, sharp: sharp / n, disp: disp / n, trail: tc, area: oc, net, off: off / n, coh: coh / Math.max(1, cn), agents: e.n });
   }
-  const ex = extract(e.occ, costRaster(e.env, true), e.w, e.h, []), ns = netStats(ex.net), gs = e.growth ? e.growth.stats(e) : null;
+  const orph = orphans(e), ex = extract(e.occ, costRaster(e.env, true), e.w, e.h, []), ns = netStats(ex.net), gs = e.growth ? e.growth.stats(e) : null;
   const mean = (k: string, a = 0, b = rows.length) => rows.slice(a, b).reduce((s, r) => s + r[k], 0) / Math.max(1, b - a);
   return { fixture, events: A.events.map(x => +x.t.toFixed(3)), consumed: e.growth ? e.growth.consumed.map(x => +x.toFixed(3)) : [], rows, growth: gs, net: ns,
     junctionsList: e.growth?.junctions.length ?? 0, maxDrift, food: e.food.map(f => ({ x: f.x, y: f.y })), anchors,
-    sum: { net0: rows[0].net, netEnd: rows.at(-1)!.net, netSwing: +(Math.max(...rows.map(r => r.net)) - Math.min(...rows.map(r => r.net))).toFixed(0), off: +mean("off").toFixed(3), coh: +mean("coh").toFixed(3), waves: (e.growth as { sig?: { fired: number } } | null)?.sig?.fired ?? 0, turn: mean("turn"), sharp: mean("sharp"), disp: mean("disp"), trail0: rows[0].trail, trailEnd: rows.at(-1)!.trail, trailMax: Math.max(...rows.map(r => r.trail)), area0: rows[0].area, areaEnd: rows.at(-1)!.area, agentsEnd: rows.at(-1)!.agents, stepP50: pct(rows.map(r => r.stepMs), 0.5), stepP95: pct(rows.map(r => r.stepMs), 0.95) } };
+    sum: { orphans: orph, net0: rows[0].net, netEnd: rows.at(-1)!.net, netSwing: +(Math.max(...rows.map(r => r.net)) - Math.min(...rows.map(r => r.net))).toFixed(0), off: +mean("off").toFixed(3), coh: +mean("coh").toFixed(3), waves: (e.growth as { sig?: { fired: number } } | null)?.sig?.fired ?? 0, turn: mean("turn"), sharp: mean("sharp"), disp: mean("disp"), trail0: rows[0].trail, trailEnd: rows.at(-1)!.trail, trailMax: Math.max(...rows.map(r => r.trail)), area0: rows[0].area, areaEnd: rows.at(-1)!.area, agentsEnd: rows.at(-1)!.agents, stepP50: pct(rows.map(r => r.stepMs), 0.5), stepP95: pct(rows.map(r => r.stepMs), 0.95) } };
+}
+/** Stranded globs: blobs of biomass (occ > 0.5, ≥ 6 cells) cut off from the main network and holding no food. */
+export function orphans(e: Engine) {
+  const { w, h, occ } = e, lab = new Int32Array(w * h), q = new Int32Array(w * h), sizes: number[] = [], fed: boolean[] = [];
+  const isFood = (k: number) => e.food.some(f => Math.hypot((k % w) - f.x, ((k / w) | 0) - f.y) <= f.r + 2);
+  for (let s = 0; s < w * h; s++) {
+    if (occ[s] <= 0.5 || lab[s]) continue;
+    const id = sizes.length + 1; let t = 0, n = 0, f = false; lab[s] = id; q[t++] = s;
+    while (n < t) { const k = q[n++]; if (!f && isFood(k)) f = true; const x = k % w; for (const j of [k - 1, k + 1, k - w, k + w]) if (j >= 0 && j < w * h && Math.abs((j % w) - x) <= 1 && !lab[j] && occ[j] > 0.5) { lab[j] = id; q[t++] = j; } }
+    sizes.push(t); fed.push(f);
+  }
+  const big = sizes.indexOf(Math.max(0, ...sizes));
+  return sizes.filter((z, i) => i !== big && z >= 6 && !fed[i]).length;
 }
 const pct = (a: number[], q: number) => +a.slice().sort((x, y) => x - y)[Math.floor(a.length * q)].toFixed(2);
 /** Mean change of trail area in the 0.2 s after each event vs the 0.2 s before it (time alignment of the response). */

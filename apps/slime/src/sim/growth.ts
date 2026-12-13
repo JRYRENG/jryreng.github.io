@@ -7,6 +7,7 @@
 // The engine owns one Growth only while the module is on; without it the simulation is byte-for-byte the ordinary one.
 import type { Engine } from "./engine.ts";
 import { Signals, WaveKind } from "./signal.ts";
+import { Pump, isHub, type Packet, type Release } from "./pump.ts";
 
 export type TipKind = 0 | 1 | 2;   // 0 percussion shoot, 1 sample-chop shoot, 2 bloom petal
 export interface GrowCtl {
@@ -26,33 +27,50 @@ export interface GrowCtl {
   phys: number;                                       // physical gain of the agents' response to passing signals (master × physical), 0..1
   sigSpeed: number; sigAtten: number;                 // signal propagation speed (cells/s) and attenuation length (cells)
   chopContract: number;                               // sample chop: how hard agents draw in behind a chopped wave, 0..1
+  // rhythmic transport (pump.ts): share of a hub's agents ejected per beat, packet speed (cells/s), packets per tube per beat,
+  // ripple push and reach (cells), glob cohesion, spread of agents released at a tube end, chemical laid there
+  contract: number; flow: number; segments: number; ripple: number; rippleR: number; cohesion: number; tipDisperse: number; conversion: number;
 }
 export const DEFAULT_CTL: GrowCtl = {
   perc: 0, chop: 0, bloom: 0, bloomDrive: 0, pulse: 0, atmos: 0, fracture: 0, activity: 0, bloomRate: 1, curl: 1, extent: 90, fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6,
   mode: 1, speed: 0.9, branch: 0.35, angular: 0.5, budget: 120, drift: 0, driftPause: false, spt: 1 / 32, vis: 0, phys: 0, sigSpeed: 140, sigAtten: 150, chopContract: 0.5,
+  contract: 0.35, flow: 45, segments: 2, ripple: 0.5, rippleR: 110, cohesion: 0.45, tipDisperse: 0.6, conversion: 0.5,
 };
-export interface GrowEvent { t: number; kind: "pulse" | "perc" | "chop" | "bloom"; s: number; x: number; y: number; m?: number }   // x < 0: anywhere on the organism; m: motif id of a chopped fragment
+export interface GrowEvent { t: number; kind: "pulse" | "perc" | "chop" | "bloom" | "drop"; s: number; x: number; y: number; m?: number }   // x < 0: anywhere on the organism; m: motif id of a chopped fragment
 
 interface Tip { x: number; y: number; dir: number; e: number; age: number; kind: TipKind; path: number; ox: number; oy: number; len: number; gen: number; curv: number }
-interface Path { id: number; kind: TipKind; parent: number; cells: number[]; fused: boolean; growing: boolean; primary: boolean; hi: number; lo: number; quiet: number; sup: number }
+interface Path { id: number; kind: TipKind; parent: number; cells: number[]; fused: boolean; growing: boolean; primary: boolean; hi: number; lo: number; quiet: number; sup: number; ghost?: boolean }   // ghost: a drop-surge shoot that leaves no trace unless it connects
 export interface Junction { x: number; y: number; a: number; b: number; t: number }
 
-const MAX_TIPS = 160, MAX_PATHS = 240, MAX_CELLS = 600, MAX_PETALS = 90, MAX_GEN = 5;
+/** Adds `amt` around (x, y) with a small Gaussian (σ ≈ 0.8 cell) over the 3×3 cells nearest it; blocked cells get nothing. */
+function splat(e: Engine, F: Float32Array, x: number, y: number, amt: number, cap: number) {
+  const cx = Math.floor(x), cy = Math.floor(y); let ws = 0; const wv = SPLAT_W;
+  for (let j = 0, dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++, j++) { const px = cx + dx + 0.5 - x, py = cy + dy + 0.5 - y; wv[j] = Math.exp(-(px * px + py * py) / 1.28); ws += wv[j]; }
+  for (let j = 0, dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++, j++) {
+    const qx = cx + dx, qy = cy + dy; if (qx < 0 || qy < 0 || qx >= e.w || qy >= e.h) continue;
+    const k = qy * e.w + qx; if (e.isBlocked(k)) continue; F[k] = Math.min(cap, F[k] + (amt * wv[j]) / ws);
+  }
+}
+const SPLAT_W = new Float32Array(9);
+const MAX_TIPS = 160, MAX_PATHS = 240, MAX_CELLS = 600, MAX_PETALS = 140, MAX_GEN = 5;
 export class Growth {
   ctl: GrowCtl = { ...DEFAULT_CTL };
   off = false;   // the controller stopped: every amount goes to 0 and the engine drops this module once nothing is alive
   tips: Tip[] = [];
   paths = new Map<number, Path>();
   junctions: Junction[] = [];
+  nuclei: { x: number; y: number; r: number }[] = [];   // centres of lumped mass (they become transport hubs)
   pathOf: Int32Array;                 // cell → id of the shoot path that colonised it (0 = none): the spatial hash for fusion
   queue: GrowEvent[] = [];
   consumed: number[] = [];            // timestamps of consumed events, in order (each event is used exactly once)
-  n = { births: 0, attempts: 0, fusions: 0, blocked: 0, spawned: 0, recruited: 0, retracted: 0, events: 0, petals: 0, petalFusions: 0 };
+  n = { births: 0, attempts: 0, fusions: 0, blocked: 0, spawned: 0, recruited: 0, retracted: 0, events: 0, petals: 0, petalFusions: 0, drops: 0, surge: 0 };
+  vital = 0;   // energy from a beat drop: decays over ~6 s; while it lasts the organism shoots, spawns and pumps harder
   bloomRoot: { x: number; y: number } | null = null;
   bloomQuiet = 0; bloomBoost = 0; bloomRadius = 0;
   driftMax = 0;
   /** Nodal signalling: waves from the organism's own nodes, sampled by the engine per agent. */
   readonly sig: Signals;
+  readonly pump = new Pump();
   private nextId = 1; private rng: number; private pool = 0; private t = 0;
   private anchors = new Map<object, { x: number; y: number; p: number; q: number }>();
   private head: Int32Array; private next = new Int32Array(0); private bw: number; private bh: number;
@@ -67,7 +85,7 @@ export class Growth {
   push(evs: GrowEvent[]) { for (const e of evs) if (this.queue.length < 64) this.queue.push(e); }
 
   /** True while anything structural is still alive (the engine drops the module once this is false and the controller is off). */
-  get busy() { return this.tips.length > 0 || this.paths.size > 0 || this.queue.length > 0 || this.anchors.size > 0 || this.sig.active; }
+  get busy() { return this.tips.length > 0 || this.paths.size > 0 || this.queue.length > 0 || this.anchors.size > 0 || this.sig.active || this.pump.busy || this.vital > 0; }
 
   // ---------------- events ----------------
   /** Picks a living start point near (x, y): an existing tip of the same kind, else the strongest biomass sampled nearby. */
@@ -96,7 +114,7 @@ export class Growth {
     const id = this.nextId++; this.paths.set(id, { id, kind, parent, cells: [], fused: false, growing: true, primary: false, hi: 0, lo: 0, quiet: 0, sup: 0 }); return id;
   }
   private addTip(x: number, y: number, dir: number, kind: TipKind, parent: number, e = 1, gen = 0) {
-    if (this.tips.length >= MAX_TIPS) return null;
+    if (this.tips.length >= MAX_TIPS + (this.vital > 0 ? 96 : 0)) return null;   // a drop's surge may exceed the usual number of live shoots
     if (kind === 2 && [...this.paths.values()].filter(q => q.kind === 2).length >= MAX_PETALS) return null;
     const path = this.newPath(kind, parent); if (!path) return null;
     const t: Tip = { x, y, dir, e, age: 0, kind, path, ox: x, oy: y, len: 0, gen, curv: (this.random() - 0.5) * 0.12 };
@@ -106,13 +124,25 @@ export class Growth {
     const c = this.ctl;
     for (const ev of this.queue.splice(0)) {
       this.consumed.push(ev.t); if (this.consumed.length > 256) this.consumed.shift(); this.n.events++;
-      if (ev.kind === "pulse") { this.sig.fire(WaveKind.Pulse, ev.s); continue; }
+      if (ev.kind === "pulse") { this.sig.fire(WaveKind.Pulse, ev.s); this.pump.beat(this.sig, ev.s * (1 - this.lines(e, ev.s))); continue; }   // every hub contracts on the beat
+      if (ev.kind === "drop") {   // a beat drop: a surge of energy. Every hub contracts hard and shoots burst out all over the organism;
+        // they are ordinary shoots, so some fuse into the network and some end nowhere and fade
+        this.n.drops++; this.vital = Math.min(1.5, this.vital + ev.s); this.pool += 200 * ev.s;
+        this.sig.fire(WaveKind.Perc, ev.s); this.pump.beat(this.sig, Math.min(1.5, 1.4 * ev.s));
+        for (let j = 0, k = Math.round((10 + 14 * ev.s) * (c.mode === 0 ? 0.6 : c.mode === 2 ? 1.4 : 1)); j < k; j++) {
+          const node = this.sig.nodes.length ? Math.floor(this.random() * this.sig.nodes.length) : -1, p = node >= 0 ? this.sig.placeNear(node, 6 + this.random() * 90, () => this.random()) : null;
+          const o = this.origin(e, p ? p.x : -1, p ? p.y : -1, 0); if (!o) break;
+          const t = this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 1 + 0.5 * ev.s); if (t) { this.n.surge++; this.paths.get(t.path)!.ghost = true; }
+        }
+        continue;
+      }
       if (ev.kind === "bloom") {
         if (!this.bloomRoot && this.sig.nodes.length) { const p = this.sig.placeNear(0, 14, () => this.random()); if (p) { ev.x = p.x; ev.y = p.y; } }   // the bush roots beside a node the organism holds
         this.bloomBoost = Math.min(1.5, this.bloomBoost + ev.s * Math.max(0.2, c.bloom)); this.seedBloom(e, ev.x, ev.y); continue;
       }
       const kind: TipKind = ev.kind === "chop" ? 1 : 0, amt = kind ? c.chop : c.perc;
       const node = this.sig.fire(kind ? WaveKind.Chop : WaveKind.Perc, ev.s, ev.m);
+      this.pump.beat(this.sig, ev.s * (kind ? 0.6 : 0.7) * (1 - this.lines(e, ev.s)), kind ? node : -1);   // a hit: every hub ejects a smaller packet; a chopped fragment: one hub, a short contraction
       if (node >= 0) { const p = this.sig.placeNear(node, 8 + this.random() * 70, () => this.random()); if (p) { ev.x = p.x; ev.y = p.y; } }   // shoots break out of the network the wave runs through
       if (amt <= 0.01) continue;
       const k = Math.max(1, Math.round((1 + 3 * c.branch) * amt * ev.s * (c.mode === 0 ? 0.6 : c.mode === 2 ? 1.4 : 1)));
@@ -122,6 +152,18 @@ export class Growth {
       }
     }
   }
+  /** Under Bloom the beat's material does not pulse between veins: that share of it grows new lines (shoots that may fuse) instead.
+   *  Returns the share taken from the pump (0 without bloom). */
+  private lines(e: Engine, s: number) {
+    const b = Math.min(1, this.ctl.bloom * 1.5); if (b < 0.2) return 0;
+    for (let j = 0, k = Math.round((1 + 3 * b) * s); j < k; j++) { const o = this.origin(e, -1, -1, 0); if (!o) break; this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.6 + 0.5 * b); }
+    return b;
+  }
+  /** Material delivered to an unfinished tube end becomes new growth: a shoot carrying on in the packet's direction. */
+  private delivered(p: Packet, how: Release) {
+    const c = this.ctl; if (how !== "tip" || c.conversion <= 0 || this.off) return;
+    this.addTip(p.x, p.y, Math.atan2(p.dy, p.dx) + (this.random() - 0.5) * 0.7, 0, 0, Math.min(1.2, 0.3 + p.m / 80) * c.conversion);
+  }
   /** Bloom is one cumulative tree: the first event roots it at a living junction, later events grow new petals from its live ends. */
   private seedBloom(e: Engine, x: number, y: number) {
     const live = this.tips.filter(t => t.kind === 2);
@@ -129,9 +171,9 @@ export class Growth {
       const o = this.origin(e, x, y, 2); if (!o) return;
       this.bloomRoot = { x: o.x, y: o.y }; const k = 5 + Math.floor(this.random() * 3), r0 = this.random() * Math.PI * 2;
       for (let j = 0; j < k; j++) this.addTip(o.x, o.y, r0 + (j / k) * Math.PI * 2, 2, o.parent, 1, 0);
-    } else if (live.length < 12) {   // re-sprout from the outer ends of the existing tree: the bush thickens and widens
+    } else if (live.length < 20) {   // re-sprout from the outer ends of the existing tree: the bush thickens and widens
       const ends = [...this.paths.values()].filter(p => p.kind === 2 && p.cells.length > 4).sort((a, b) => b.cells.length - a.cells.length).slice(0, 8);
-      for (const p of ends.slice(0, 3)) {
+      for (const p of ends.slice(0, 5)) {
         const i = p.cells[p.cells.length - 1], px = i % e.w + 0.5, py = ((i / e.w) | 0) + 0.5, i0 = p.cells[Math.max(0, p.cells.length - 5)];
         const d = Math.atan2(py - (((i0 / e.w) | 0) + 0.5), px - (i0 % e.w + 0.5));
         this.addTip(px, py, d + (this.random() - 0.5) * 1.2, 2, p.id, 1, Math.min(MAX_GEN, 1 + this.genOf(p)));
@@ -142,15 +184,22 @@ export class Growth {
 
   // ---------------- per tick ----------------
   step(e: Engine) {
+    if (this.off) this.vital = 0;
     if (this.off) Object.assign(this.ctl, { perc: 0, chop: 0, bloom: 0, bloomDrive: 0, pulse: 0, atmos: 0, fracture: 0, activity: 0, drift: 0, budget: 0, phys: 0 });
     const c = this.ctl; this.t++;
     // signalling: nodes follow the food the organism holds and its hubs (about once a second); one node's walk per tick
     const sg = this.sig; sg.speed = c.sigSpeed; sg.atten = c.sigAtten; sg.width = Math.max(c.sigSpeed * 0.18, c.sigSpeed * c.spt * 1.5);   // a front takes ~0.18 s to pass an agent (a swell, not a flick), and never less than a tick
-    if (this.t % 32 === 1) sg.setNodes(e.occ, e.food, [...(this.bloomRoot ? [this.bloomRoot] : []), ...this.junctions.slice(-6)], k => e.isBlocked(k));
+    if (this.t % 32 === 1) { this.findNuclei(e); sg.setNodes(e.occ, e.food, [...this.nuclei.map(n => ({ x: n.x, y: n.y, nucleus: true })), ...(this.bloomRoot ? [this.bloomRoot] : []), ...this.junctions.slice(-6)], k => e.isBlocked(k)); }
     else if (this.t % 4 === 0) sg.refresh(e.occ, k => e.isBlocked(k));   // each node's walk is redone every ~(4 × nodes) ticks
     sg.step(c.spt);
     this.consume(e);
-    this.pool = Math.min(c.budget, this.pool + c.budget * c.spt);   // agents that may be spawned (≤ 1 s worth banked)
+    this.pump.step(e, sg, c, () => this.random(), (p, how) => this.delivered(p, how));
+    const bud = c.budget + 250 * this.vital;   // a drop's energy is new biomass too
+    this.pool = Math.min(bud + 200 * this.vital, this.pool + bud * c.spt);   // agents that may be spawned (≤ 1 s worth banked)
+    if (this.vital > 0.02) {   // the surge carries on for a few seconds: more shoots, decaying
+      if (this.random() < this.vital * 2.5 * c.spt) { const o = this.origin(e, -1, -1, 0), t = o ? this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.8 + 0.4 * this.vital) : null; if (t) this.paths.get(t.path)!.ghost = true; }
+      this.vital *= Math.exp(-c.spt / 6);
+    } else this.vital = 0;
     if (this.tips.length) this.bucket(e);
     // bloom energy: the musical drive plus decaying event boosts; quiet time counts toward retraction
     const be = Math.min(1.5, c.bloom * c.bloomDrive * 1.4 + this.bloomBoost); this.bloomBoost *= Math.exp(-c.spt / 2.5);
@@ -160,7 +209,10 @@ export class Growth {
       if (this.bloomRoot || p) this.seedBloom(e, p ? p.x : -1, p ? p.y : -1);
     }
     const keep: Tip[] = [];
-    for (const t of this.tips) if (this.advance(e, t, t.kind === 2 ? be : 1)) keep.push(t); else { const p = this.paths.get(t.path); if (p) p.growing = false; }
+    for (const t of this.tips) if (this.advance(e, t, t.kind === 2 ? be : 1)) keep.push(t); else {
+      const p = this.paths.get(t.path); if (!p) continue; p.growing = false;
+      if (p.ghost && !p.fused) { this.erase(e, p); this.drop(p); this.n.retracted++; }   // a surge line that found nothing vanishes without a trace
+    }
     this.tips = keep;
     if (this.t % 8 === 0) this.adapt(e);
     if (this.bloomQuiet > c.persistence) this.retractBloom();
@@ -180,7 +232,7 @@ export class Growth {
       t.dir += (this.random() - 0.5) * 0.25;
       if (t.kind === 1 && this.random() < c.angular * 0.08) t.dir += (this.random() < 0.5 ? -1 : 1) * (Math.PI / 4 + this.random() * Math.PI / 4);
     }
-    const spd = bloom ? c.speed * 0.45 * c.bloomRate * Math.min(1.2, be) : c.speed * (0.5 + 0.5 * Math.min(1.5, t.e));
+    const spd = bloom ? c.speed * 0.75 * c.bloomRate * Math.min(1.2, be) : c.speed * (0.5 + 0.5 * Math.min(1.5, t.e));
     const steps = Math.max(1, Math.ceil(spd * 2));
     for (let s = 0; s < steps; s++) {
       const nx = t.x + Math.cos(t.dir) * (spd / steps), ny = t.y + Math.sin(t.dir) * (spd / steps);
@@ -193,8 +245,8 @@ export class Growth {
       }
       t.x = nx; t.y = ny; t.len += spd / steps;
       if (owner === 0 || owner === t.path) { if (owner === 0) this.pathOf[k] = t.path; if (p.cells[p.cells.length - 1] !== k && p.cells.length < MAX_CELLS) p.cells.push(k); }
-      e.C[k] = Math.min(e.params.trailMax, e.C[k] + (bloom ? 1.2 : 2.2));
-      if (bloom) { if (!e.E) e.E = new Float32Array(e.w * e.h); e.E[k] = Math.min(8, e.E[k] + 2.5 * Math.min(1, be)); }
+      splat(e, e.C, nx, ny, bloom ? 1.2 : 2.2, e.params.trailMax);   // soft sub-cell deposit: a smooth stroke, never a one-cell pixel line
+      if (bloom) { if (!e.E) e.E = new Float32Array(e.w * e.h); splat(e, e.E, nx, ny, 2.5 * Math.min(1, be), 8); }
     }
     this.recruit(e, t);
     if (this.pool >= 1 && e.n < e.params.maxAgents && t.age % 2 === 0) { const b = e.n; e.spawn(t.x - Math.cos(t.dir), t.y - Math.sin(t.dir), 1.2, 1); if (e.n > b) { e.ah[b] = t.dir; this.pool--; this.n.spawned++; } }
@@ -202,12 +254,12 @@ export class Growth {
     if (t.len > c.fusionR + 2) { const f = this.lookAhead(e, t, p); if (f && c.fusion) { this.fuse(e, t, p, f.k, f.owner); return false; } if (f && !c.fusion) return false; }
     // branching
     if (!bloom && this.random() < c.branch * 0.03 * t.e && t.len > 6) { const ch = this.addTip(t.x, t.y, t.dir + (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.5 * this.random()), t.kind, t.path, t.e * 0.7); if (ch) ch.len = 0; }
-    if (bloom && t.len > 10 + 4 * t.gen && t.gen < MAX_GEN) {   // a petal forks at the end of its segment; the order of the tree grows
+    if (bloom && t.len > 6 + 3 * t.gen && t.gen < MAX_GEN) {   // short segments: the flower opens quickly, order after order   // a petal forks at the end of its segment; the order of the tree grows
       const spread = 0.45 + 0.2 * this.random();
       for (const sgn of [-1, 1]) this.addTip(t.x, t.y, t.dir + sgn * spread, 2, t.path, 1, t.gen + 1);
       return false;
     }
-    if (bloom && t.len > 14 + 4 * t.gen) return false;   // last order: the petal ends here and keeps its trail
+    if (bloom && t.len > 10 + 3 * t.gen) return false;   // last order: the petal ends here and keeps its trail
     return true;
   }
   /** Cells within the fusion radius in a cone ahead. A candidate is a living cell (trail and biomass) of a different path that
@@ -241,7 +293,7 @@ export class Growth {
     const x1 = (k % e.w) + 0.5, y1 = ((k / e.w) | 0) + 0.5, n = Math.max(1, Math.ceil(Math.hypot(x1 - t.x, y1 - t.y) * 2));
     for (let i = 1; i <= n; i++) {
       const x = t.x + ((x1 - t.x) * i) / n, y = t.y + ((y1 - t.y) * i) / n, j = e.idx(x, y);
-      e.C[j] = Math.min(e.params.trailMax, e.C[j] + 3); e.occ[j] = Math.max(e.occ[j], 0.5 * (e.occ[k] + e.occ[p.cells[Math.max(0, p.cells.length - 3)] ?? k]));
+      splat(e, e.C, x, y, 3, e.params.trailMax);   // biomass comes from the agents spawned along the gap, not written into the occupancy
       if (!this.pathOf[j]) this.pathOf[j] = t.path; if (p.cells.length < MAX_CELLS) p.cells.push(j);
       if (i % 2 === 0 && e.n < e.params.maxAgents) { const b = e.n; e.spawn(x, y, 0.8, 1); if (e.n > b) { e.ah[b] = Math.atan2(y1 - t.y, x1 - t.x) + (i % 4 ? 0 : Math.PI); this.n.spawned++; } }
     }
@@ -282,13 +334,18 @@ export class Growth {
       const supported = p.primary || (p.fused && score > 0.6);
       if (supported && !this.off) {
         p.quiet = 0; const g = c.reinforce * (p.primary ? 2.5 : 0.6);
-        for (const k of p.cells) { e.C[k] = Math.min(e.params.trailMax, e.C[k] + g); if (p.primary) e.vein[k] = Math.min(1, e.vein[k] + 0.004 * c.reinforce); }
+        for (const k of p.cells) { const x = k % e.w + 0.5, y = ((k / e.w) | 0) + 0.5; splat(e, e.C, x, y, g, e.params.trailMax); if (p.primary) splat(e, e.vein, x, y, 0.004 * c.reinforce, 1); }
       } else {
         p.quiet += dt;
         if (c.mode === 2 && p.kind !== 2) for (const k of p.cells) if (e.C[k] > 0.4) e.C[k] *= 0.88;   // aggressive: weak paths thin to a faint trace
         if (p.kind !== 2 && p.quiet > c.persistence && (this.off || !(c.mode !== 2 && p.fused && p.primary))) { this.drop(p); this.n.retracted++; }
       }
     }
+  }
+  /** Wipes a path's trail and vein (and the soft halo the splats laid around it). */
+  private erase(e: Engine, p: Path) {
+    for (const k of p.cells) { const x = k % e.w, y = (k / e.w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= e.w || Y >= e.h) continue; const i = Y * e.w + X; e.C[i] *= 0.1; e.vein[i] *= 0.3; if (e.E) e.E[i] *= 0.3; } }
   }
   private drop(p: Path) { for (const k of p.cells) if (this.pathOf[k] === p.id) this.pathOf[k] = 0; this.paths.delete(p.id); }
   /** Long silence: the bloom tree lets go from its outermost order inward; its trail fades naturally. */
@@ -323,6 +380,33 @@ export class Growth {
   /** Anchor of a drifting food source (its placed position), for tests and diagnostics. */
   anchorOf(f: object) { return this.anchors.get(f) ?? null; }
 
+  /** Nuclei: centres of the organism's lumped mass. Dense, filled 8×8 blocks that are the local maximum of their neighbourhood, refined to the
+   *  occupancy-weighted centroid; away from food (already a hub) and from each other. A nucleus within 6 cells of last second's keeps its
+   *  place, so nodes (and their walks) stay stable while the mass breathes. */
+  findNuclei(e: Engine) {
+    const B = 8, bw = Math.ceil(e.w / B), bh = Math.ceil(e.h / B), m = new Float32Array(bw * bh), fill = new Uint8Array(bw * bh), occ = e.occ;
+    for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) { const b = ((y / B) | 0) * bw + ((x / B) | 0), o = occ[y * e.w + x]; m[b] += o; if (o > 0.3) fill[b]++; }
+    let tot = 0; for (const v of m) tot += v; const thr = Math.max(B * B * 0.35, 4 * tot / m.length);   // clearly denser than the network around it
+    const cand: { x: number; y: number; r: number; m: number }[] = [];
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      const v = m[by * bw + bx]; if (v < thr || fill[by * bw + bx] < B * B * 0.8) continue;   // a lump fills its block in 2-D; a vein only crosses it
+      let top = true; for (let dy = -1; dy <= 1 && top; dy++) for (let dx = -1; dx <= 1; dx++) { const X = bx + dx, Y = by + dy; if ((dx || dy) && X >= 0 && Y >= 0 && X < bw && Y < bh && m[Y * bw + X] > v) { top = false; break; } }
+      if (!top) continue;
+      let sx = 0, sy = 0, s = 0;
+      for (let y = Math.max(0, (by - 1) * B); y < Math.min(e.h, (by + 2) * B); y++) for (let x = Math.max(0, (bx - 1) * B); x < Math.min(e.w, (bx + 2) * B); x++) { const o = occ[y * e.w + x]; if (o > 0.3) { sx += x * o; sy += y * o; s += o; } }
+      if (s > 0) cand.push({ x: sx / s + 0.5, y: sy / s + 0.5, r: Math.min(7, 2 + Math.sqrt(s) * 0.25), m: s });
+    }
+    cand.sort((a, b) => b.m - a.m);
+    const out: { x: number; y: number; r: number }[] = [];
+    for (const c of cand) {
+      if (out.length >= 6) break;
+      if (e.food.some(f => Math.hypot(f.x - c.x, f.y - c.y) < f.r + 20) || out.some(o => Math.hypot(o.x - c.x, o.y - c.y) < 24)) continue;
+      const old = this.nuclei.find(o => Math.hypot(o.x - c.x, o.y - c.y) < 6);
+      out.push(old ? { x: old.x, y: old.y, r: c.r } : { x: Math.round(c.x), y: Math.round(c.y), r: c.r });
+    }
+    this.nuclei = out;
+  }
+
   stats(e: Engine) {
     let prim = 0, sec = 0, primN = 0, bloomCells = 0, order = 0, r = 0;
     for (const p of this.paths.values()) {
@@ -332,6 +416,11 @@ export class Growth {
     this.bloomRadius = r;
     return { tips: this.tips.length, paths: this.paths.size, primary: primN, primaryLen: prim, secondaryLen: sec, junctions: this.junctions.length,
       ...this.n, bloomCells, bloomOrder: order, bloomRadius: r, bloomQuiet: this.bloomQuiet, driftMax: this.driftMax,
-      sigNodes: this.sig.nodes.map(n => [+n.x.toFixed(1), +n.y.toFixed(1)]), waves: this.sig.waves.length, fired: this.sig.fired };
+      sigNodes: this.sig.nodes.map(n => [+n.x.toFixed(1), +n.y.toFixed(1)]), waves: this.sig.waves.length, fired: this.sig.fired,
+      pump: { ...this.pump.n, members: this.pump.members, inFlight: this.pump.packets.size, ripples: this.pump.ripples.length },
+      // for the picture: each hub as a speaker (its rings, its buzz from the rough texture) and the packets in flight
+      speaker: { rings: this.pump.rings(), hubs: this.sig.nodes.filter(n => isHub(n.key)).flatMap(n => [n.x, n.y]), buzz: this.ctl.fracture,
+        nuclei: [...this.sig.nodes.filter(n => n.key[0] === "f").map(n => ({ x: n.x, y: n.y, r: 5 })), ...this.nuclei].flatMap(n => [n.x, n.y, n.r]),   // every hub's lump has a nucleus
+        packets: [...this.pump.packets.values()].flatMap(p => [+p.x.toFixed(1), +p.y.toFixed(1), p.m]) } };
   }
 }

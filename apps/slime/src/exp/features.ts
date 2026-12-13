@@ -6,6 +6,8 @@
 export interface FeatureFrame {
   t: number;            // seconds, centre of the analysis window, from the audio timestamps (not render frames)
   rms: number; peak: number;                     // 0..1 normalised against a rolling maximum
+  level: number;        // raw RMS and raw low-band energy (not normalised: only their ratios over time mean anything, e.g. a beat drop)
+  lowRaw: number;
   low: number; mid: number; high: number;        // band energies 20–120 Hz, 120–2000 Hz, 2–10 kHz (Nyquist limited), normalised
   centroid: number;     // spectral centroid / Nyquist, 0..1
   flux: number;         // normalised positive log-spectral flux
@@ -172,7 +174,7 @@ export class FeatureExtractor {
     const deriv = Math.max(-1, Math.min(1, ((rms - this.prevRms) / dt) / Math.max(this.nRms.v, 0.02) / 20)) * gate;
     this.prevRms = rms;
     return {
-      t, rms: this.nRms.norm(rms, dt) * gate, peak: this.nPeak.norm(pk, dt) * gate,
+      t, level: rms * gate, lowRaw: Math.sqrt(band(bins.low)) * gate, rms: this.nRms.norm(rms, dt) * gate, peak: this.nPeak.norm(pk, dt) * gate,
       low: this.nLow.norm(band(bins.low), dt) * gate, mid: this.nMid.norm(band(bins.mid), dt) * gate, high: this.nHigh.norm(band(bins.high), dt) * gate,
       centroid: msum > EPS ? Math.min(1, wsum / msum / (N / 2)) * gate : 0, flux: fluxN, onset, rough: Math.min(1, flat * 1.6) * gate * Math.min(1, rms / Math.max(this.nRms.v * 0.3, 1e-3)),
       deriv, silence: silent, beatPhase, beatConf, ioiVar, sim, section, build,

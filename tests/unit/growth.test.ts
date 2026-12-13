@@ -70,14 +70,15 @@ test("A06 reinforcement: fused, supported paths thicken into primary veins; an u
   assert.equal(h.paths.size, 0, "pruned after its persistence"); assert.ok(h.n.retracted >= 1);
 });
 
-test("A07 bloom: one cumulative tree that extends with each event, holds through a short gap and lets go in long silence", () => {
+test("A07 bloom: one cumulative tree that opens fast and extends with the events, holds through a short gap and lets go in long silence", () => {
   const e = dish(5); for (let x = 60; x < 100; x++) for (let y = 48; y < 53; y++) { e.C[y * W + x] = 8; e.occ[y * W + x] = 0.4; e.vein[y * W + x] = 0.3; }
   const g = e.ensureGrowth(); Object.assign(g.ctl, { bloom: 1, bloomDrive: 0.8, persistence: 5, extent: 60 });
   const cells = () => [...g.paths.values()].filter(p => p.kind === 2).reduce((s, p) => s + p.cells.length, 0);
   const seen: number[] = [];
   for (let k = 0; k < 4; k++) { g.push([{ t: k * 2, kind: "bloom", s: 1, x: 80, y: 50 }]); for (let i = 0; i < 64; i++) e.step(); seen.push(cells()); }
   const root = g.bloomRoot!; assert.ok(root, "rooted");
-  for (let k = 1; k < seen.length; k++) assert.ok(seen[k] > seen[k - 1], `cumulative: ${seen}`);
+  assert.ok(seen[1] > seen[0] && seen[0] > 200, `a sudden bloom: most of the bush within two events: ${seen}`);
+  for (let k = 1; k < seen.length; k++) assert.ok(seen[k] >= seen[k - 1], `cumulative (never shrinks while the music lasts): ${seen}`);
   assert.equal(g.bloomRoot, root, "the same tree, never respawned");
   const st = g.stats(e); assert.ok(st.bloomOrder >= 2 && st.bloomRadius > 15, `order ${st.bloomOrder} radius ${st.bloomRadius.toFixed(1)}`);
   g.ctl.bloomDrive = 0; for (let i = 0; i < 64; i++) e.step();   // 2 s gap
