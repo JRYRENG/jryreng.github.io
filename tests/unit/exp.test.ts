@@ -219,6 +219,9 @@ test("symbol channel: walls around the strokes, open only at stroke ends; the en
   const ports: number[][] = []; for (let i = 0; i < c.ports.length; i += 2) ports.push([c.ports[i], c.ports[i + 1]]);
   assert.ok(ports.some(([x, y]) => y < 6) && ports.some(([x]) => x > 21), `ports at both stroke ends: ${JSON.stringify(ports)}`);
   assert.ok(c.ring.length / 2 > 60, "a closed wall along the rest of the outline");
+  const wall = (x: number, y: number) => { for (let i = 0; i < c.ring.length; i += 2) if (c.ring[i] === x && c.ring[i + 1] === y) return true; return false; };
+  assert.ok(wall(13, 12) && wall(1, 12), "a clear margin 5 cells wide on both sides of the stroke");
+  assert.ok(!wall(2, -1) && !wall(27, 22), "a corridor through the margin at each stroke end");
   for (let i = 0; i < c.ring.length; i += 2) assert.ok(a[c.ring[i + 1] * w + c.ring[i]] === undefined || !(a[c.ring[i + 1] * w + c.ring[i]] > 0.3), "walls never cover the stroke");
   const W = 60, H = 50, bar = new Uint8Array(W * H);
   barrier(bar, W, H, [{ mask: m, x: 10, y: 10, age: 0, life: DEFAULT_LIFE, method: "guidance", strength: 1, id: 1, fixed: 1 } as never]);

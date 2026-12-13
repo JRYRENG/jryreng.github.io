@@ -214,7 +214,7 @@ export class Experimental {
         // the shapes' channels: walls with ports, so the slime fills the glyph and joins it only at its corners and stroke ends
         const bar = new Uint8Array(N); if (st.enabled) barrier(bar, f.w, f.h, [...this.glyphs, ...this.objGlyphs]);
         let key = 0, n = 0; for (let i = 0; i < N; i++) if (bar[i]) { key = (key * 31 + i) | 0; n++; }
-        if (key !== this.barKey || n !== this.barN) { this.barKey = key; this.barN = n; this.bar = n ? bar : null; this.host.send("barrier", { bar: n ? bar.slice() : null }); this.barShown = false; }
+        if (key !== this.barKey || n !== this.barN) { this.barKey = key; this.barN = n; this.bar = n ? bar : null; this.host.send("barrier", { bar: n ? bar.slice() : null }); }
       }
     }
     // emergence: compare the biomass with glyph templates every 2 s (a similarity score, may report no match)
@@ -236,7 +236,7 @@ export class Experimental {
     if (this.active) this.host.dirty();
   }
   private fieldChanged = false;
-  bar: Uint8Array | null = null; private barKey = 0; private barN = 0; private barShown = true;
+  bar: Uint8Array | null = null; private barKey = 0; private barN = 0;
   private growQ: AudioEvent[] = []; private growOn = false;
   /** Structural growth (simulation-level): timestamped events and the control, sent with the modulation; off = everything at 0
    *  so shoots and blooms finish and fade on their own and drifting food returns to its place (the baseline comes back gradually). */
@@ -280,15 +280,8 @@ export class Experimental {
       const t = now / 1000, R = md.drift * Math.min(f.w, f.h);
       f.food = f.food.map((q, i) => { const a = t * 0.13 + i * 2.1 + 0.8 * Math.sin(t * 0.07 + i), r = R * (0.6 + 0.4 * Math.sin(t * 0.19 + i * 1.7)); return { ...q, x: q.x + r * Math.cos(a), y: q.y + r * Math.sin(a) }; });
     }
-    // symbols are shown by their channel walls (drawn like terrain walls, picture only): no food-coloured ghost
-    if (f.env) this.baseEnv = f.env.slice();
-    const show = this.s.sym.enabled && this.s.sym.visual > 0 ? this.bar : null;
-    if ((!this.barShown || show !== this.drawnBar) && this.baseEnv && this.baseEnv.length === f.w * f.h) {
-      const env = this.baseEnv.slice(); if (show && show.length === env.length) for (let i = 0; i < env.length; i++) if (show[i] && env[i] === 0) env[i] = 1;
-      f.envShown = env; this.barShown = true; this.drawnBar = show;
-    }
+    // symbol walls are invisible: the word shows only as the slime that fills it
   }
-  private baseEnv: Uint8Array | null = null; private drawnBar: Uint8Array | null = null;
   private spk: SpeakerData | null = null;
   /** Canvas warp from the hubs' own rings and buzz (visual gain × canvas displacement); null when nothing should move. */
   speaker(now: number): Speaker | null {
@@ -345,7 +338,7 @@ export class Experimental {
     this.s.audioOn = false; this.s.sym.enabled = false; this.glyphs = []; this.queue = []; this.fx = null; this.pendingEvents = [];
     this.fieldOn = false; this.field = null; this.match = null; this.out = null; this.mod = new Modulator(this.host.seed(), this.s.mod);   // no stale envelopes on return
     this.host.send("mod", { mod: null, field: null }); this.sentNull = true; this.sendGrowth();
-    if (this.bar) { this.bar = null; this.barKey = this.barN = 0; this.barShown = false; this.host.send("barrier", { bar: null }); }
+    if (this.bar) { this.bar = null; this.barKey = this.barN = 0; this.host.send("barrier", { bar: null }); }
     this.onChange();
   }
   /** Offline renders start from a fresh matrix and symbol RNG, so the same file and the same starting state give the same video. */

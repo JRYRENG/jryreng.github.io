@@ -79,7 +79,7 @@ export interface ModSettings {
 export const DEFAULT_SETTINGS: ModSettings = { master: 0.8, physical: 0.7, visual: 0.7, attackScale: 1, releaseScale: 1, silenceReturn: 2, preset: "auto", routes: presetRoutes("pulse"), manual: 0, reduced: false,
   amounts: { pulse: 0.8, fracture: 0.8, bloom: 0.8, chop: 0.8, atmosphere: 0.8, percussion: 0.8 }, strength: 1, spatial: "local",
   fusion: true, fusionR: 4, persistence: 20, reinforce: 0.6, budget: 120, shootSpeed: 0.9, branch: 0.35, angular: 0.5, bloomRate: 1, curl: 1, extent: 90, drift: 0.02, driftPhysical: false, driftVisual: false, sigSpeed: 140, sigAtten: 150, chopContract: 0.5,
-  contract: 0.35, flow: 45, segments: 2, ripple: 0.5, rippleR: 110, cohesion: 0.45, tipDisperse: 0.6, conversion: 0.5, warp: 0.5 };
+  contract: 0.35, flow: 45, segments: 2, ripple: 0.5, rippleR: 110, cohesion: 0.45, tipDisperse: 0.6, conversion: 0.5, warp: 1 };
 
 /** Seeded, stable spatial mask: smooth noise over the region grid. */
 export function regionMask(seed: number, which: number) {

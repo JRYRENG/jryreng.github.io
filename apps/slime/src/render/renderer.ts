@@ -143,12 +143,13 @@ void main(){ vec2 uv = gl_FragCoord.xy / uRes;
   if (uSpk.x > 0.) {
     vec2 q = gl_FragCoord.xy, disp = vec2(0.); float bz = 0., sg = 6. * uSpk.w;
     for (int i = 0; i < 12; i++) { if (float(i) >= uRipN) break;
-      vec2 d = q - uRip[i].xy; float r = length(d), x = (r - uRip[i].z) / sg;
-      if (r > 1e-3 && abs(x) < 3.) disp += d / r * uRip[i].w * exp(-.5 * x * x) * sin(x * 2.69) * 1.4 * uSpk.w; }
+      vec2 d = q - uRip[i].xy; float r = length(d), x = (r - uRip[i].z) / (sg * (.6 + .8 * min(1., uRip[i].w)));   // a hard hit swells wide, a light one ripples tight
+      if (r > 1e-3 && abs(x) < 3.) disp += d / r * uRip[i].w * exp(-.5 * x * x) * sin(x * 2.69) * 16. * uSpk.w; }   // up to ~16 cells per unit of ring amplitude: a ring you can see
     if (uSpk.y > 0.001) for (int i = 0; i < 12; i++) { if (float(i) >= uHubN) break;   // the buzz only when there is rough sound
       float r = length(q - uHub[i].xy); if (r < uHub[i].z) bz += (1. - r / uHub[i].z) * (.4 + .6 * abs(cos(r / uSpk.w * .45))); }
     vec2 cell = floor(q / 3.), fr = vec2(floor(uSpk.z * 60.)), j = vec2(hash(cell + fr), hash(cell.yx + 3.1 + fr)) - .5;
-    uv = (q + disp * uSpk.x + j * uSpk.y * min(1., bz) * 5.) / uRes;
+    disp *= uSpk.x; float dl = length(disp), cap = 6. * uSpk.w; if (dl > cap) disp *= cap / dl;   // never tears the picture
+    uv = (q + disp + j * uSpk.y * min(1., bz) * 5.) / uRes;
   }
   vec3 c = texture(tScene, uv).rgb + texture(tBloom, uv).rgb * uBloom;
   c = 1. - exp(-c * 1.35 * uExpo);                     // soft tone map, never clips
