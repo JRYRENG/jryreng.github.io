@@ -117,3 +117,56 @@ test("A01/P02 baseline: physical influence 0 sends no growth; an idle growth mod
   for (let i = 0; i < 2000 && c.e.growth; i++) c.e.step();
   assert.equal(c.e.growth, null, "module released after everything finished");
 });
+
+test("fracture quake: a fault cuts every tube it crosses, pushes the sides apart, grows thin chains; junctions are found", () => {
+  const e = new Engine(W, H, 5, { growth: 0, starve: 0 }), g = e.ensureGrowth();
+  // a T of tubes 3 cells wide: a band y 49..51 across, and a stem x 79..81 down from it
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((y >= 49 && y <= 51 && x >= 10 && x < 150) || (x >= 79 && x <= 81 && y > 51 && y < 95)) { e.occ[y * W + x] = 1; e.C[y * W + x] = 5; }
+  assert.ok(g.junction(e, 80, 50), "where the stem meets the band: a junction");
+  assert.ok(!g.junction(e, 30, 50) && !g.junction(e, 80, 80), "inside a plain tube: none");
+  const before = e.occ.reduce((s, v) => s + (v > 0.3 ? 1 : 0), 0);
+  (g as unknown as { shake(e: Engine, f: number): void }).shake(e, 1);
+  const q = g.quake!; assert.ok(q && g.quakes === 1, "a quake");
+  const after = e.occ.reduce((s, v) => s + (v > 0.3 ? 1 : 0), 0);
+  assert.ok(before - after > 8, `the fault cut ${before - after} living cells, thick or thin`);
+  assert.ok(g.n.chains >= 4, `thin chains started: ${g.n.chains} (the organism had none)`);
+  // the sides move apart: agents next to the fault end further from it with the quake than without
+  const spread = (on: boolean) => {
+    const f = new Engine(W, H, 9, { growth: 0, starve: 0 }), h = f.ensureGrowth(); Object.assign(h.ctl, { phys: 1, spt: 1 / 32 });
+    for (let j = 0; j < 400; j++) f.spawn(q.x + (j % 20 - 10) * q.tx + ((j / 20 | 0) - 10) * 0.5 * -q.ty, q.y + (j % 20 - 10) * q.ty + ((j / 20 | 0) - 10) * 0.5 * q.tx, 0, 1);
+    for (let k = 0; k < 30; k++) { h.quake = on ? { ...q, left: 1 } : null; f.step(); }
+    let s = 0; for (let i = 0; i < f.n; i++) s += Math.abs((f.ay[i] - q.y) * q.tx - (f.ax[i] - q.x) * q.ty); return s / f.n;
+  };
+  const a = spread(true), b = spread(false);
+  console.log(`# quake: cut ${before - after} cells, ${g.n.chains} chains, mean distance from fault ${b.toFixed(1)} -> ${a.toFixed(1)}`);
+  assert.ok(a > b + 1.5, "the sides separate");
+});
+
+test("families: chop grows on a 60° lattice, atmosphere draws long wisps and nuclei follow their drifting lumps, bloom's breeze moves the agents", () => {
+  // sample chop: every chop shoot points along a multiple of 60°
+  const c = twoVeins(true); Object.assign(c.g.ctl, { perc: 0, chop: 1, angular: 1 });
+  for (let k = 0; k < 6; k++) c.g.push([{ t: k * 0.2, kind: "chop", s: 1, x: 40 + k * 15, y: 40 }]);
+  let chops = 0, off = 0; for (let k = 0; k < 60; k++) { c.e.step(); for (const t of (c.g as unknown as { tips: { kind: number; dir: number }[] }).tips) if (t.kind === 1) { chops++; const r = t.dir / (Math.PI / 3); if (Math.abs(r - Math.round(r)) > 1e-6) off++; } }
+  assert.ok(chops > 20 && off === 0, `${chops} chop tip-steps, ${off} off the lattice`);
+  // atmosphere: wispy strands that run long
+  const a = twoVeins(true); Object.assign(a.g.ctl, { perc: 0, atmos: 0.9 });
+  for (let k = 0; k < 32 * 6; k++) a.e.step();
+  const wl = Math.max(0, ...[...(a.g as unknown as { paths: Map<number, { cells: number[] }> }).paths.values()].map(p => p.cells.length));
+  assert.ok(a.g.n.wisps >= 2 && wl > 25, `${a.g.n.wisps} wisps, longest path ${wl} cells`);
+  // a nucleus follows its lump as it drifts (no longer pinned to where it was first found)
+  {
+    const e = dish(3), g = e.ensureGrowth(), find = () => (g as unknown as { findNuclei(e: Engine): void }).findNuclei(e);
+    const lump = (cx: number) => { e.occ.fill(0); for (let y = 44; y <= 56; y++) for (let x = cx - 6; x <= cx + 6; x++) if (Math.hypot(x - cx, y - 50) <= 6.5) e.occ[y * W + x] = 2; };
+    lump(80); find(); const x0 = g.nuclei[0]?.x; lump(84); find(); const x1 = g.nuclei[0]?.x;
+    assert.ok(x0 !== undefined && x1 !== undefined && x1 - x0 >= 1.5, `nucleus ${x0} -> ${x1} as its lump moved 4 cells`);
+  }
+  // bloom: the breeze pushes the agents downwind
+  const wind = (on: boolean) => {
+    const e = dish(4), g = e.ensureGrowth(); Object.assign(g.ctl, on ? { bloom: 1, bloomDrive: 1, phys: 1 } : { phys: 1 });
+    for (let j = 0; j < 300; j++) e.spawn(40 + (j % 30) * 2, 30 + ((j / 30) | 0) * 4, 0, 1);
+    const x0 = Float32Array.from(e.ax.subarray(0, e.n)); for (let k = 0; k < 30; k++) e.step();
+    let s = 0; for (let i = 0; i < x0.length; i++) s += e.ax[i] - x0[i]; return s / x0.length;
+  };
+  const bw = wind(true), bn = wind(false);
+  assert.ok(bw > bn + 1, `downwind drift ${bw.toFixed(1)} vs ${bn.toFixed(1)} cells`);
+});

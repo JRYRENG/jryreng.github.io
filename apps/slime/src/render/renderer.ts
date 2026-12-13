@@ -101,9 +101,9 @@ void main(){
   // it tightens when its hub contracts
   for (int i = 0; i < 8; i++) {
     if (float(i) >= uNucN) break;
-    vec4 nu = uNuc[i]; float d = length(g - nu.xy), r = nu.z * (1. - 0.3 * nu.w), fw = max(fwidth(d) * 1.5, 0.15);
-    float mem = smoothstep(fw * 2.5, 0., abs(d - r * 1.3)), ker = exp(-d * d / (r * r * 0.35));
-    col = mix(col, cBg, mem * 0.55 * uNucA);                                       // a darker membrane separates it from the bright biomass
+    vec4 nu = uNuc[i]; float d = length(g - nu.xy), r = nu.z * (1. - 0.3 * nu.w);
+    float hz = exp(-d * d / (r * r * 2.6)), ker = exp(-d * d / (r * r * 0.35));
+    col = mix(col, mix(cFood, vec3(1.), 0.55), hz * 0.3 * uNucA);                  // a translucent haze sets it apart from the bright biomass
     col = mix(col, mix(cFood, cCore, 0.4) * (1.25 + 0.35 * nu.w), ker * 0.8 * uNucA);   // and a warm kernel that flares as its hub contracts
   }
   vec2 wl = contour(es.r);

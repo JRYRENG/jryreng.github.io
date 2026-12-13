@@ -63,7 +63,7 @@ self.onmessage = (ev: MessageEvent) => {
       case "params": if (e) Object.assign(e.params, m.params); break;
       case "reshape": e?.reshape(m.seed); break;
       case "mod": if (m.field !== undefined) keptField = m.field; e?.setMod(m.mod ? { ...m.mod, field: keptField } : null); if (!m.mod) keptField = null; break;   // experimental modulation (null = off); the scaffold field is only resent when it changes
-      case "grow": if (e) { if (m.off) { if (e.growth) e.growth.off = true; } else { const g = e.ensureGrowth(); g.off = false; Object.assign(g.ctl, m.ctl); g.push(m.events ?? []); } } break;   // experimental structural growth
+      case "grow": if (e) { if (m.off) { if (e.growth) e.growth.off = true; } else { const g = e.ensureGrowth(); g.off = false; g.setCtl(m.ctl ?? {}); g.push(m.events ?? []); } } break;   // experimental structural growth
       case "barrier": if (e) e.bar = m.bar && m.bar.length === e.w * e.h ? m.bar : null; break;   // symbol channels (walls with ports), never painted into the terrain
       case "spawnAt": if (e) { const p = m.pts as number[]; for (let i = 0; i + 1 < p.length && i < 2000; i += 2) e.spawn(p[i], p[i + 1], 0.8, 1); } break;   // symbol editor: new agents inside a shape (bounded by the population cap)
       case "run": running = m.running; if (m.rate) rate = m.rate; break;

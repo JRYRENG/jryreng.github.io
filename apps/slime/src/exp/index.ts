@@ -121,6 +121,7 @@ export class Experimental {
     this.pendingEvents.push(...events); if (this.growQ.length < 64) this.growQ.push(...events);
     const k = this.cone, dt = 0.0116, silent = f.silence > 0;
     k.lvl = follow(k.lvl, silent ? 0 : f.rms, dt, 0.01, 0.15); k.bass = follow(k.bass, silent ? 0 : f.low, dt, 0.008, 0.12); k.rough = follow(k.rough, silent ? 0 : f.rough * f.high, dt, 0.01, 0.1);
+    k.drop *= Math.exp(-dt / 1.2); if (this.mod.dropCount !== k.drops) { k.drops = this.mod.dropCount; k.drop = 1; }   // a beat drop: the cone heaves for a second or two
     k.hit *= Math.exp(-dt / 0.09); for (const e of events) k.hit = Math.max(k.hit, e.strength * (0.4 + 0.6 * e.cls.chop));   // ~90 ms per chop
     const st = this.s.sym;
     if (st.enabled) {
@@ -292,7 +293,7 @@ export class Experimental {
     // symbol walls are invisible: the word shows only as the slime that fills it
   }
   private spk: SpeakerData | null = null;
-  private cone = { lvl: 0, bass: 0, rough: 0, hit: 0 };
+  private cone = { lvl: 0, bass: 0, rough: 0, hit: 0, drop: 0, drops: 0 };
   /** Family weights for the canvas speaker: the chosen family, or Auto's live blend. */
   private coneMix() {
     const p = this.s.mod.preset, m = { bulge: 0, jit: 0, stut: 0 };
@@ -306,7 +307,7 @@ export class Experimental {
     const m = this.s.mod, g = m.master * m.visual * (m.reduced ? 0.5 : 1), mark = m.master * m.visual, k = this.spk;
     if (!this.active || (g <= 0 && mark <= 0)) return null;
     const t = now / 1000, c = this.cone, x = this.coneMix(), on = this.s.audioOn && !!this.input.kind;
-    const bulge = on ? Math.min(1, Math.max(c.bass * 1.4, c.lvl * 0.9)) * x.bulge * g : 0, jit = on ? Math.min(1, Math.max(Math.min(1, c.rough * 3) * x.jit, c.hit * 1.6 * x.stut)) * g : 0;
+    const bulge = on ? Math.min(1, Math.max(c.bass * 1.4, c.lvl * 0.9) * x.bulge + c.drop * 0.8) * g : 0, jit = on ? Math.min(1, Math.max(Math.min(1, c.rough * 3) * x.jit, c.hit * 1.6 * x.stut)) * g : 0;
     const rings: [number, number][] = [];   // owner's choice: the cone balloons and buzzes, but sends no rings
     // a nucleus tightens while its hub's own pump ring is young (its hub just contracted)
     const nuc: number[] = []; if (k) for (let i = 0; i < k.nuclei.length; i += 3) {

@@ -34,6 +34,8 @@ const RANGE: Record<Dest, number> = { speed: 0.5, deposit: 0.9, noise: 1.2, jag:
 
 const r = (src: Source, dst: Dest, depth: number, o: Partial<Route> = {}): Route => ({ src, dst, depth, curve: "lin", threshold: 0.05, attack: 0.05, release: 0.3, region: "all", trigger: "continuous", cooldown: 0, ...o });
 /** Initial tuning suggestions (AUDIO.md), not settings measured on any track. Tune with the supplied stems. */
+/** Owner's choice: every family but fracture acts harder on the organism (events, shoots, envelopes). */
+const BOOST = 1.5;
 export const PRESETS: Record<Family, Route[]> = {
   // low band and low onsets swell the transport locally: thicker deposits and a little growth where the biomass is
   pulse: [r("low", "deposit", 1, { attack: 0.05, release: 0.25, region: "biomass" }), r("onset", "growth", 0.6, { trigger: "onset", cls: "pulse", attack: 0.04, release: 0.35, region: "event" }),
@@ -225,22 +227,22 @@ export class Modulator {
   growth(events: AudioEvent[], spt: number): { ctl: GrowCtl; events: GrowEvent[] } {
     const s = this.settings, red = s.reduced ? 0.5 : 1, gp = s.master * s.physical * red, W = (f: Family) => this.familyWeight(f) * gp;
     const lvl = (f: Family) => { let m = 0; this.routes().forEach((ro, k) => { if ((ro.family ?? null) === f && !ro.mute && this.env[k]) for (const v of this.env[k]) m = Math.max(m, Math.abs(v * ro.depth)); }); return Math.min(1, m); };
-    const out: GrowEvent[] = [], FW = (f: Family) => this.familyWeight(f) * s.master;   // waves start without the physical gain: visual-only still shows them
+    const out: GrowEvent[] = [], FW = (f: Family) => this.familyWeight(f) * s.master * BOOST;   // waves start without the physical gain: visual-only still shows them
     events.forEach((e, n) => {
       const unc = e.cls.perc + e.cls.chop < 0.05 ? 0.4 : 0;   // too early to classify (no rhythm history yet): either family may take it
       const pc = (e.cls.perc + unc) * FW("percussion"), ch = (e.cls.chop + unc) * FW("chop"), pu = (e.cls.pulse + unc) * FW("pulse"), local = s.spatial === "local" || (s.spatial === "both" && n % 2 === 0);
       const c = local ? this.eventCentre(e, 99) : -1, x = c < 0 ? -1 : ((c % GW) + 0.5) * this.worldW / GW, y = c < 0 ? -1 : (Math.floor(c / GW) + 0.5) * this.worldH / GH;
-      if (pu > 0.05) out.push({ t: e.t, kind: "pulse", s: Math.min(1.2, e.strength * pu * 1.5), x, y });   // bass hit: every node beats
-      if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: Math.min(1.2, e.strength * Math.max(pc, ch) * 1.5), x, y, m: e.motif });
-      const b = W("bloom") * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.5 * e.strength * b, x, y });   // onsets during a build accelerate the bloom
+      if (pu > 0.05) out.push({ t: e.t, kind: "pulse", s: Math.min(1.6, e.strength * pu * 1.5), x, y });   // bass hit: every node beats
+      if (Math.max(pc, ch) > 0.05) out.push({ t: e.t, kind: ch > pc ? "chop" : "perc", s: Math.min(1.6, e.strength * Math.max(pc, ch) * 1.5), x, y, m: e.motif });
+      const b = W("bloom") * BOOST * (this.last?.build ?? 0); if (b > 0.1) out.push({ t: e.t, kind: "bloom", s: 0.5 * e.strength * b, x, y });   // onsets during a build accelerate the bloom
     });
     for (const r of this.bloomGrow.splice(0)) out.push({ t: r.t, kind: "bloom", s: 1, x: r.x, y: r.y });
     for (const d of this.drops.splice(0)) if (gp > 0) out.push({ t: d.t, kind: "drop", s: d.s * Math.min(1, gp * 1.25), x: -1, y: -1 });   // whatever the family: a drop vitalises the organism
     const f = this.last, silent = !f || f.silence > 0;
     return {
       ctl: {
-        perc: W("percussion"), chop: W("chop"), bloom: W("bloom"), bloomDrive: silent ? 0 : Math.min(1, (f!.build * 1.4 + Math.max(0, f!.section - 0.55) + 0.4 * f!.rms)) * Math.min(1, this.familyWeight("bloom") * 1.5),
-        pulse: Math.min(1, lvl("pulse") * gp * 1.2), atmos: Math.min(1, lvl("atmosphere") * gp * 1.4), fracture: Math.min(1, lvl("fracture") * gp * 1.6),
+        perc: W("percussion") * BOOST, chop: W("chop") * BOOST, bloom: W("bloom") * BOOST, bloomDrive: silent ? 0 : Math.min(1, (f!.build * 1.4 + Math.max(0, f!.section - 0.55) + 0.4 * f!.rms) * BOOST) * Math.min(1, this.familyWeight("bloom") * 1.5),
+        pulse: Math.min(1, lvl("pulse") * gp * 1.2 * BOOST), atmos: Math.min(1, lvl("atmosphere") * gp * 1.4 * BOOST), fracture: Math.min(1, lvl("fracture") * gp * 1.6),
         bloomRate: s.bloomRate, curl: s.curl, extent: s.extent, activity: Math.min(1, this.rate / 4),
         fusion: s.fusion, fusionR: s.fusionR, persistence: s.persistence, reinforce: s.reinforce, mode: s.strength, speed: s.shootSpeed, branch: s.branch, angular: s.angular,
         budget: s.budget, drift: s.driftPhysical ? s.drift : 0, driftPause: false, spt, phys: gp, vis: s.master * s.visual * red, sigSpeed: s.sigSpeed, sigAtten: s.sigAtten, chopContract: s.chopContract,

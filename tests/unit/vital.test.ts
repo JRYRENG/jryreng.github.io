@@ -52,8 +52,17 @@ test("beat drop: a surge of shoots, new biomass and hard contractions in the sec
   assert.ok(a.d.spawned > b.d.spawned * 1.3, "energy becomes new biomass");
   assert.ok(a.d.fusions > b.d.fusions, "some of the new veins connect");
   assert.ok(a.d.ejected > b.d.ejected, "the hubs contract harder");
-  assert.ok(ga.vital < 0.6, "the surge decays");
+  assert.ok(ga.vital < 0.9, "the surge decays (under a third of its peak of 3)");
   const left = [...ga.paths.values()].filter(p => p.ghost), dead = left.filter(p => !p.fused && !p.growing);
   console.log(`# surge lines still present at 24 s: ${left.length} (connected ${left.filter(p => p.fused).length}, dead ends ${dead.length})`);
   assert.equal(dead.length, 0, "surge lines that found nothing left no trace");
+});
+
+test("beat drop amplifies whatever the music is doing, then lets go", () => {
+  const e = new Engine(60, 40, 3, {}), g = e.ensureGrowth(), base = { perc: 0.4, chop: 0.3, bloom: 0.2, pulse: 0.3, atmos: 0.2, fracture: 0.2, bloomDrive: 0.3 };
+  g.setCtl(base); assert.equal(g.ctl.perc, 0.4, "no drop: as sent");
+  g.vital = 3; g.setCtl(base);
+  for (const k of Object.keys(base) as (keyof typeof base)[]) assert.ok(g.ctl[k] > base[k] * 2, `${k} amplified: ${g.ctl[k]}`);
+  g.setCtl(base); assert.ok(Math.abs(g.ctl.perc - 1.0) < 1e-9, "re-sent controls are amplified once, never compounded");
+  g.vital = 0; g.setCtl(base); assert.equal(g.ctl.perc, 0.4, "after the drop: as sent");
 });

@@ -287,6 +287,8 @@ export class Engine {
     const PU = G && gk > 0 ? G.pump : null, pk = this.pk, rip = PU && PU.rippleCount ? gk * G!.ctl.ripple * Math.min(4, G!.ctl.spt * 32) : 0;
     // fracture shiver (restored from patch 02, now per hub): every food node is its own speaker, shaking the particles around it in
     // radial bands that fade with distance. Position jitter only, so the network shimmers without being torn apart.
+    const QK = G && gk > 0 ? G.quake : null;
+    const NU = G && gk > 0 ? G.nuclei : [], bz = G && gk > 0 ? G.breeze * gk * 0.45 * Math.min(4, G.ctl.spt * 32) : 0;
     const shv = G && gk > 0 && frac > 0 ? frac * gk * 1.6 : 0, shR = G ? G.ctl.rippleR * 0.5 : 0, hubs: number[] = [];
     if (shv) for (const nd of G!.sig.nodes) if (isHub(nd.key)) hubs.push(nd.x, nd.y);
     for (let i = 0; i < this.n; i++) {
@@ -346,7 +348,12 @@ export class Engine {
       let dx = Math.cos(hd) * s, dy = Math.sin(hd) * s;
       if (lat) { dx += nx * lat; dy += ny * lat; }
       if (atm > 0) { const v = atm * 0.9 * Math.min(4, G!.ctl.spt * 32); dx += Math.cos(th) * v; dy += Math.sin(th) * v; }
+      if (atm > 0 && NU.length) for (let q = 0; q < NU.length; q++) { const n = NU[q], r = Math.hypot(x - n.x, y - n.y); if (r < n.r + 4) {   // the pad carries each nucleus whole: its lump drifts with the flow at its centre
+        const tn = Math.sin(n.x * 0.012 + ft * 0.21) * 2.2 + Math.cos(n.y * 0.017 - ft * 0.13) * 2.2, v = atm * 1.2 * Math.min(4, G!.ctl.spt * 32); dx += Math.cos(tn) * v; dy += Math.sin(tn) * v; break; } }
+      if (bz > 0) { const gu = 0.5 + 0.5 * Math.sin((x * 0.94 + y * 0.34) * 0.03 - ft * 1.4); dx += 0.94 * bz * gu; dy += 0.34 * bz * gu; }   // bloom: a spring breeze, gusts rolling across the dish
       if (rip && ((i + this.tick) & 1) === 0) { const f = PU!.push(x, y, 1.5); dx += f.x * rip * 2; dy += f.y * rip * 2; }   // every other tick, twice as hard: the same mean push at half the cost   // hub ripples: an expanding ring pushes and pulls the agents it passes
+      if (QK) { const rx = x - QK.x, ry = y - QK.y, al = rx * QK.tx + ry * QK.ty, d = ry * QK.tx - rx * QK.ty;   // the quake: each side of the fault moves away from it
+        if (Math.abs(al) < QK.len && Math.abs(d) < 14) { const m = QK.a * (1 - Math.abs(d) / 14) * (d < 0 ? -1 : 1); dx += -QK.ty * m; dy += QK.tx * m; } }
       if (shv && hubs.length) {
         let a = 0; for (let q = 0; q < hubs.length; q += 2) { const d = Math.hypot(x - hubs[q], y - hubs[q + 1]); if (d < shR) a += (1 - d / shR) * (0.4 + 0.6 * Math.abs(Math.cos(d * 0.45))); }
         if (a > 0) { const m = shv * Math.min(1, a), t = this.random() * Math.PI * 2; dx += Math.cos(t) * m; dy += Math.sin(t) * m; }
