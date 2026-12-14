@@ -16,7 +16,7 @@ npm run test:e2e:cloudsynth   # browser acceptance run against the production bu
 ```
 
 URL options for demos and tests: `?fresh=1` (ignore the saved project), `?t=0.5` (time of day),
-`?storm=1`, `?aurora=1`, `?mode=lab`.
+`?storm=1`, `?aurora=1`, `?mode=lab`, `?notour=1` (skip the first-visit tour).
 
 Requirements: WebGL 2 with `EXT_color_buffer_float` (float render targets), AudioWorklet. A clear message
 is shown when the GPU can't run the simulation.
@@ -126,15 +126,34 @@ Autonomy: **the sky** composes everything, **together** lets each instrument fol
 Continue evolving seeds the conductor with them. The sequencer looks ahead 120 ms on a Worker clock, so
 timing does not depend on the frame rate.
 
+**Pad only / full tune.** A new sky plays only its pads (and texture instruments): slow chords that
+follow the weather, a bed to write and play over. The *Full tune* switch in the dock (or B) brings in
+bass, melody, arpeggios, bird chirps and the weather percussion. Constellations and your own clips play
+either way. Older project files open in pad-only mode.
+
+**Sounds and moods** (`src/music/sounds.ts`). Sound presets are starting points for songs: pads (Haze,
+Glass, Choir, Warm strings), melody makers (Night bell, Tape keys, Breath lead, Hazy pluck, Wide saw lead)
+and a Sub glide bass. Each sets the synth from the role's defaults with a fixed waveform; the sky keeps
+modulating it (clouds close the filter, wind moves the LFOs). Picking one plays a short phrase in the
+project's key. Moods (Night haze, Dusk choir, Rain keys, Glass dawn) set key, scale, tempo, the sky and every
+instrument's sound at once, adding a melody instrument if there is none. Bass and texture fifths come
+from the scale, so they stay in key in minor modes too.
+
 ## Modes
 
-Sculpt (paint, erase, wind, heat, moisture brushes per layer; place clouds, vortices, lightning, stars;
-drag the sun and moon), Compose (autonomy, key/scale/tempo/meter, instruments and their skies,
-constellation, arrangement timeline, piano roll with freehand melody paths, quantise, chords, bends,
+Sculpt (paint, wind, heat, moisture brushes per layer; the eraser wipes cloud and deletes any star, cloud
+or vortex it touches; place clouds, vortices, lightning, stars; drag the sun and moon), Compose (moods,
+pad only / full tune, autonomy, key/scale/tempo/meter, instruments and their skies,
+constellation with place / erase / clear tools, arrangement timeline, piano roll with draw, freehand
+path, velocity and eraser tools, quantise, chords, bends,
 automation lanes), Perform (on-screen keys, computer keyboard, Web MIDI with bend, mod wheel and sustain,
 the sky as a playing surface, gestures), Visualize (file, microphone, tab or system audio, with detection
 and explanations of what each browser allows), Laboratory (synthesis, sampler, granular, modulation
 matrix, physics, engine settings and meters), Cinema (drifting camera, interface fades).
+
+A guided tour (14 steps, a spotlight on each control) opens on the first visit and again from Help →
+Take the tour. Shortcuts: 1–6 modes, Space play, B pad only / full tune, E eraser, R record a take, M
+sound, H hide, P panorama, ? help.
 
 ## Files
 
@@ -166,9 +185,12 @@ matrix, physics, engine settings and meters), Cinema (drifting camera, interface
   survives a reload; an audio file drives the visualizer; the fields stay finite; no console errors.
   Results: `docs/cloudsynth-e2e-results.json`, screenshots `docs/screenshots/cloudsynth-*.png`.
 
-Last run: 61/61 unit tests (all suites in the repo), 25/25 CloudSynth acceptance checks on two
-consecutive runs. Sample measurements: cutoff 7.7 kHz under a clear sun → 0.22 kHz overcast; pressure RMS
-0.004 with sound → sky off vs ≈0.9 on; WAV mix peak ≈0.6; 8 fps in SwiftShader (software, no GPU).
+Last run: 66/66 unit tests (all suites in the repo, including `cloudsynth-sounds.test.ts` for the pad-only
+start, the full-tune switch, presets and moods), 34/34 CloudSynth acceptance checks on two consecutive
+runs. The acceptance run also walks the whole tour, checks that a new sky plays only the pad (no bass,
+arpeggio or percussion voices) until the switch is on, and exercises every eraser. Sample measurements:
+pressure RMS 0.006 with sound → sky off vs ≈0.9 on; WAV mix peak ≈0.5; 6–8 fps in SwiftShader
+(software, no GPU).
 
 ## Limitations (honest)
 

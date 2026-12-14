@@ -112,6 +112,8 @@ export interface DrumHit { beat: number; kind: "kick" | "snare" | "hat" | "tom" 
 export type Autonomy = "auto" | "hybrid" | "manual";
 export interface Music {
   key: number; scale: string; tempo: number; meter: [number, number]; autonomy: Autonomy; seed: number;
+  /** false: only pads (and stars) play, a calm bed; true: the conductor plays every role and the percussion. */
+  full: boolean;
   complexity: number; density: number; loop: { on: boolean; start: number; end: number }; swing: number; percussion: number;
 }
 
@@ -216,7 +218,7 @@ export function defaultInstrument(skyId: string, role: Role = "pad", name?: stri
 }
 
 export const defaultMusic = (): Music => ({
-  key: 2, scale: "lydian", tempo: 76, meter: [4, 4], autonomy: "auto", seed: 1234, complexity: 0.45, density: 0.5,
+  key: 2, scale: "lydian", tempo: 76, meter: [4, 4], autonomy: "auto", seed: 1234, full: false, complexity: 0.45, density: 0.5,
   loop: { on: false, start: 0, end: 16 }, swing: 0, percussion: 0.5,
 });
 

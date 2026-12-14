@@ -25,12 +25,9 @@ export function bindPointer(app: App) {
     c.setPointerCapture(e.pointerId);
     const sky = p.pane.sky, base = { id: e.pointerId, sx: p.sx, sy: p.sy, lx: p.sx, ly: p.sy, lt: performance.now(), skyId };
     if (app.mode === "perform") { drag = { ...base, kind: "play" }; playAt(p.sx, p.sy, true); return; }
-    if (app.mode === "compose") { // compose: click adds a constellation star (Shift-click removes the nearest)
-      app.store.update("Constellation", pr => {
-        const s = pr.skies.find(x => x.id === skyId)!;
-        if (e.shiftKey) { const i = nearestStar(s.stars, p.sx, p.sy); if (i >= 0) s.stars.splice(i, 1); }
-        else s.stars.push({ id: uid("st"), x: p.sx, y: Math.max(0.05, p.sy), brightness: 0.6 + Math.random() * 0.4 });
-      });
+    if (app.mode === "compose") { // compose: click adds a constellation star; the eraser (or Shift) removes stars, also by dragging
+      if (app.composeTool === "erase" || e.shiftKey) { drag = { ...base, kind: "erase-stars" }; eraseAt(p.rt, skyId, p.sx, p.sy, true); return; }
+      app.store.update("Constellation", pr => { pr.skies.find(x => x.id === skyId)!.stars.push({ id: uid("st"), x: p.sx, y: Math.max(0.05, p.sy), brightness: 0.6 + Math.random() * 0.4 }); });
       return;
     }
     if (app.mode !== "sculpt") return;
@@ -40,7 +37,7 @@ export function bindPointer(app: App) {
     const near = (o: { x: number; y: number }) => Math.hypot((o.x - p.sx) * p.rt.cam.aspect * 2, o.y - p.sy) < 0.07;
     if (t === "sun" || (t === "select" && near(sun))) { drag = { ...base, kind: "sun" }; return; }
     if (t === "moon" || (t === "select" && near(moon))) { drag = { ...base, kind: "moon" }; return; }
-    if (t in BRUSH_MODE) { drag = { ...base, kind: "brush" }; brush(p.rt, p.sx, p.sy, 0, 0); return; }
+    if (t in BRUSH_MODE) { drag = { ...base, kind: "brush" }; brush(p.rt, p.sx, p.sy, 0, 0); if (t === "erase") eraseAt(p.rt, skyId, p.sx, p.sy, false); return; }
     if (t === "cloud") {
       const id = uid("c"), layer = app.layer;
       app.store.update("Place cloud", pr => { pr.skies.find(x => x.id === skyId)!.clouds.push({ id, x: toField(p.rt, p.sx, layer), y: p.sy, rx: 0.07, ry: 0.08, density: 0.9, layer, kind: layer === 0 ? "cirrus" : "cumulus", anchored: false }); });
@@ -75,7 +72,8 @@ export function bindPointer(app: App) {
     const now = performance.now(), dtm = Math.max(1, now - drag.lt) / 1000;
     const vx = (p.sx - drag.lx) / dtm, vy = (p.sy - drag.ly) / dtm;
     switch (drag.kind) {
-      case "brush": brush(p.rt, p.sx, p.sy, vx, vy); break;
+      case "brush": brush(p.rt, p.sx, p.sy, vx, vy); if (app.tool === "erase") eraseAt(p.rt, drag.skyId, p.sx, p.sy, false); break;
+      case "erase-stars": eraseAt(p.rt, drag.skyId, p.sx, p.sy, true); break;
       case "sun": app.store.update("Move the sun", pr => { pr.skies.find(x => x.id === drag!.skyId)!.timeOfDay = timeFromSunDrag(p.sx, Math.max(-0.2, p.sy)); }); break;
       case "moon": app.store.update("Move the moon", pr => { const s = pr.skies.find(x => x.id === drag!.skyId)!; const base = timeFromSunDrag(p.sx, Math.max(-0.2, p.sy)); s.moon.offset = (((base - s.timeOfDay) % 1) + 1) % 1 - 0.5; }); break;
       case "size": app.store.update("Shape cloud", pr => { const cl = pr.skies.find(x => x.id === drag!.skyId)!.clouds.find(x => x.id === drag!.obj); if (cl) { cl.rx = Math.max(0.03, Math.abs(p.sx - drag!.sx) * p.rt.cam.aspect + 0.03); cl.ry = Math.max(0.03, Math.abs(p.sy - drag!.sy) + 0.03); } }); break;
@@ -103,6 +101,22 @@ export function bindPointer(app: App) {
     rt.sim.brush = { x: toField(rt, sx, lay), y: sy, r: app.brushSize, amount: app.brushAmount, mode, layer, vx: wx, vy: wy };
   }
 
+  /** Delete whatever lies under the eraser: stars (screen space), cloud objects and vortices (field space,
+   *  through each layer's parallax). One undo step per drag ("Erase" edits coalesce). */
+  function eraseAt(rt: NonNullable<ReturnType<App["pick"]>>["rt"], skyId: string, sx: number, sy: number, starsOnly: boolean) {
+    const sky = app.project.skies.find(s => s.id === skyId); if (!sky) return;
+    const r = starsOnly ? 0.035 : Math.max(0.03, app.brushSize * 0.8), asp = rt.cam.aspect;
+    const scr = (fx: number, layer: number) => { let x = (fx - rt.cam.x * PARALLAX[layer]) / asp; x -= Math.floor(x); return x; };
+    const dx = (a: number) => { const d = Math.abs(a - sx); return Math.min(d, 1 - d) * asp; };
+    const stars = sky.stars.filter(s => Math.hypot(dx(s.x), s.y - sy) < r).map(s => s.id);
+    const clouds = starsOnly ? [] : sky.clouds.filter(c => { const ex = dx(scr(rt.sim.objX(c), c.layer)) / Math.max(0.03, c.rx), ey = (c.y - sy) / Math.max(0.03, c.ry); return Math.hypot(ex, ey) < 0.85 + r * 2; }).map(c => c.id);
+    const vorts = starsOnly ? [] : sky.vortices.filter(v => Math.hypot(dx(scr(v.x, 1)), v.y - sy) < Math.max(r, v.radius * 0.6)).map(v => v.id);
+    if (!stars.length && !clouds.length && !vorts.length) return;
+    app.store.update("Erase", pr => { const s = pr.skies.find(x => x.id === skyId)!; s.stars = s.stars.filter(x => !stars.includes(x.id)); s.clouds = s.clouds.filter(x => !clouds.includes(x.id)); s.vortices = s.vortices.filter(x => !vorts.includes(x.id)); });
+    for (const id of clouds) rt.sim.drift.delete(id);
+    if (app.selected && clouds.includes(app.selected)) { app.selected = null; app.emit("select"); }
+  }
+
   function playAt(sx: number, sy: number, first: boolean) {
     // horizontal position picks a scale degree across two octaves, height opens the filter
     const P = app.project, sc = scaleOf(P.music.scale), deg = Math.floor(sx * 15);
@@ -118,10 +132,4 @@ export function bindPointer(app: App) {
 
   // touch hint once
   if (matchMedia("(pointer: coarse)").matches) setTimeout(() => hint("Drag on the sky to shape it. Two fingers are not needed: pick a tool on the left."), 1200);
-}
-
-function nearestStar(stars: { x: number; y: number }[], x: number, y: number) {
-  let bi = -1, bd = 0.05;
-  stars.forEach((s, i) => { const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; bi = i; } });
-  return bi;
 }

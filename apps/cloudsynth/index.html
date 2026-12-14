@@ -45,12 +45,13 @@
     <dialog id="help">
       <form method="dialog"><button class="close" aria-label="Close">×</button></form>
       <h2>An instrument inside a living atmosphere</h2>
+      <p><button type="button" id="tour-start" class="btn primary">Take the tour</button></p>
       <p>The sky is simulated, not animated. Every cell of each cloud layer holds density, moisture, temperature, wind, pressure, charge and the energy your music puts into it. Wind carries clouds, moist air that rises condenses into new cloud, heavy cloud rains, and every note sends a real pressure wave that pushes the wind and the clouds.</p>
       <p>The same numbers play the synthesizer. The time of day morphs the waveform (dawn triangle, daylight square, evening sine, night saw and supersaw). Cloud over the sun closes the filter, f<sub>c</sub> = f<sub>min</sub>(f<sub>max</sub>/f<sub>min</sub>)<sup>1−ρ̄</sup>. Wind drives the LFOs, drift and panning, rain becomes noise and droplets, fog is reverb, lightning is distortion and a transient, thunder is low noise and bass, birds play arpeggios, stars are a sequencer and the aurora moves the wavetable and chorus. Every mapping is editable in Laboratory.</p>
       <h3>Modes</h3>
-      <p><b>Sculpt</b> paint and erase cloud, push wind, heat the air, place clouds, vortices and lightning. <b>Compose</b> the conductor, piano roll, constellations and arrangement. <b>Perform</b> play the sky or your keyboard. <b>Visualize</b> let any music move the sky. <b>Laboratory</b> synthesis, modulation and physics. <b>Cinema</b> just watch and record.</p>
+      <p><b>Sculpt</b> paint cloud, erase anything, push wind, heat the air, place clouds, vortices and lightning. <b>Compose</b> the conductor, piano roll, constellations and arrangement. <b>Perform</b> play the sky or your keyboard. <b>Visualize</b> let any music move the sky. <b>Laboratory</b> synthesis, modulation and physics. <b>Cinema</b> just watch and record.</p>
       <h3>Keys</h3>
-      <p><kbd>1</kbd>–<kbd>6</kbd> modes · <kbd>Space</kbd> play / stop · <kbd>M</kbd> sound · <kbd>A</kbd> simple / advanced · <kbd>H</kbd> hide interface · <kbd>F</kbd> fullscreen · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>P</kbd> panorama · in Perform, <kbd>A</kbd>–<kbd>K</kbd> and <kbd>W</kbd>–<kbd>U</kbd> play notes, <kbd>Z</kbd>/<kbd>X</kbd> octave.</p>
+      <p><kbd>1</kbd>–<kbd>6</kbd> modes · <kbd>Space</kbd> play / stop · <kbd>M</kbd> sound · <kbd>A</kbd> simple / advanced · <kbd>H</kbd> hide interface · <kbd>F</kbd> fullscreen · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>P</kbd> panorama · <kbd>B</kbd> pad only / full tune · <kbd>E</kbd> eraser · in Perform, <kbd>A</kbd>–<kbd>K</kbd> and <kbd>W</kbd>–<kbd>U</kbd> play notes, <kbd>Z</kbd>/<kbd>X</kbd> octave.</p>
       <p class="note">Everything runs locally in this tab: no account, no server, nothing uploaded. Projects are stored in this browser (IndexedDB) and can be saved as files.</p>
     </dialog>
     <script type="module" src="./src/main.ts"></script>

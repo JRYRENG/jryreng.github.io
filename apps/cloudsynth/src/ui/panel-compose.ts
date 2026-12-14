@@ -2,7 +2,8 @@
 // constellations, the arrangement timeline, the piano roll and automation lanes.
 import type { PanelCtx } from "./panels.ts";
 import { num, flag, pct, insOf } from "./panels.ts";
-import { h, slider, section, note, chips, select, btn, toast, pickFile } from "./dom.ts";
+import { h, slider, section, note, chips, select, btn, toast, pickFile, toggle } from "./dom.ts";
+import { MOODS, SOUNDS, applyMood, applySound, soundById } from "../music/sounds.ts";
 import { SCALES, NOTE_NAMES, scaleOf, quantize, chordPitchClasses } from "../music/theory.ts";
 import type { Project, Role, Autonomy, Clip } from "../state/project.ts";
 import { PianoRoll, type RollTool } from "./pianoroll.ts";
@@ -23,7 +24,15 @@ export function composePanel(ctx: PanelCtx) {
   const { app } = ctx, P = app.project, M = (p: Project) => p.music;
   const out: (Node | null)[] = [];
 
+  out.push(section("Mood", "sets key, tempo, sky and sounds"));
+  out.push(h("div", { class: "moods", role: "group", "aria-label": "Moods" }, ...MOODS.map(m => h("button", { type: "button", "data-mood": m.id, title: m.blurb, onclick: () => {
+    let added: string[] = [];
+    app.store.update(`Mood: ${m.label}`, p => { added = applyMood(p, m); });
+    toast(`${m.label}: ${m.blurb}${added.length ? `. Added ${added.join(", ")}.` : ""}`, 4200); ctx.rerender();
+  } }, h("b", {}, m.label), h("small", {}, m.blurb)))));
+
   out.push(section("Who plays"));
+  out.push(toggle("Full tune (bass, melody, birds, percussion). Off: only the pads play", P.music.full, v => { app.store.update(v ? "Full tune on" : "Pad only", p => { p.music.full = v; }); if (v && app.soundOn && !app.seq.transport.playing) app.play(); ctx.rerender(); }));
   out.push(chips(["auto", "hybrid", "manual"] as const, P.music.autonomy, v => { app.store.update("Autonomy", p => { p.music.autonomy = v; }); ctx.rerender(); }, v => ({ auto: "The sky", hybrid: "Together", manual: "Me" })[v]));
   out.push(note(AUTONOMY_TEXT[P.music.autonomy]));
   out.push(h("div", { class: "btnrow" },
@@ -52,6 +61,7 @@ export function composePanel(ctx: PanelCtx) {
     const row = h("details", { open: ins.id === app.instrument },
       h("summary", {}, h("i", { class: "swatch", style: `background:${ins.color}` }), `${ins.name} · ${ins.kind === "granular" ? "grains" : ins.role} · ${sky?.name ?? ""}${ins.mix.mute ? " · muted" : ""}`),
       h("div", { class: "row" }, h("label", {}, "Name"), h("input", { type: "text", value: ins.name, onchange: (e: Event) => app.store.update("Rename", p => { I(p).name = (e.target as HTMLInputElement).value || I(p).name; }) })),
+      select("Sound", [["", ins.kind === "granular" ? "grain cloud" : "custom"], ...SOUNDS.map(s => [s.id, `${s.label} (${s.group.toLowerCase()})`] as [string, string])], "", v => { const pr = soundById(v); if (!pr) return; app.store.update(`Sound: ${pr.label}`, p => { applySound(I(p), pr); }); toast(`${ins.name}: ${pr.blurb}`); ctx.rerender(); app.auditionSound(ins.id); }),
       select("Role", ROLES, ins.role, v => app.store.update("Role", p => { I(p).role = v; })),
       select("Plays", [["generative", "what the sky composes"], ["arrangement", "my clips"], ["both", "both"]] as [Project["instruments"][0]["source"], string][], ins.source, v => app.store.update("Note source", p => { I(p).source = v; if (p.music.autonomy === "auto" && v !== "generative") p.music.autonomy = "hybrid"; })),
       num(app, "Octave", I, "octave", -3, 3, 1, v => (v > 0 ? `+${v}` : String(v))),
@@ -76,7 +86,7 @@ export function composePanel(ctx: PanelCtx) {
   // ---------- constellation ----------
   const sky = P.skies.find(s => s.id === P.view.sky)!;
   out.push(section("Constellation", `${sky.stars.length} stars`));
-  out.push(note("Click the sky to place stars, Shift-click to remove. The stars play in the order you placed them: height is pitch (snapped to the scale), brightness is velocity, distance between stars is time."));
+  out.push(note("Click the sky to place stars. Pick the eraser on the left (or hold Shift, or press E) and click or drag over stars to remove them; the bin clears them all. The stars play in the order you placed them: height is pitch (snapped to the scale), brightness is velocity, distance between stars is time."));
   out.push(select("Stars play", [["", "the arp / pluck (automatic)"] as [string, string], ...P.instruments.filter(i => i.skyId === sky.id).map(i => [i.id, i.name] as [string, string])], sky.constellationTarget ?? "", v => app.store.update("Constellation target", p => { p.skies.find(s => s.id === sky.id)!.constellationTarget = v || null; })));
   if (sky.stars.length) out.push(h("div", { class: "btnrow" }, btn("Clear stars", () => { app.store.update("Clear stars", p => { p.skies.find(s => s.id === sky.id)!.stars = []; }); ctx.rerender(); })));
 
@@ -118,7 +128,7 @@ export function composePanel(ctx: PanelCtx) {
     };
     clipWrap.append(
       section("Piano roll", `${clip.name} · ${ins?.name ?? ""}`),
-      chips(["draw", "path", "velocity"] as const, rollTool, v => { rollTool = v; roll.tool = v; }, v => ({ draw: "Draw", path: "Freehand path", velocity: "Velocity" })[v]),
+      chips(["draw", "path", "velocity", "erase"] as const, rollTool, v => { rollTool = v; roll.tool = v; }, v => ({ draw: "Draw", path: "Freehand path", velocity: "Velocity", erase: "Eraser" })[v]),
       chips(["1", "0.5", "0.25", "0.3333", "0.1667", "0"] as const, String(rollGrid) as "0.25", v => { rollGrid = +v; roll.grid = +v; }, v => ({ "1": "1/4", "0.5": "1/8", "0.25": "1/16", "0.3333": "1/8T", "0.1667": "1/16T", "0": "free" })[v], "adv"),
       roll.canvas,
       note("Click to add, drag to move, drag the right edge to resize, right-click or Alt-click to delete. Scroll to see other octaves. Freehand path: draw a line and it becomes notes in the scale.", "simple-only"),

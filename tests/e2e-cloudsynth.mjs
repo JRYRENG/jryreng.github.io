@@ -31,6 +31,19 @@ try {
   await p.goto(BASE + "?fresh=1"); await sleep(3500);
   const boot = await A(() => ({ ok: !!window.__cs, steps: window.__cs?.rt()?.sim.steps, panel: document.getElementById("panel").childElementCount }));
   check("boots: app, simulation and panel", boot.ok && boot.steps > 100 && boot.panel > 3, `${boot.steps} sim steps`);
+  // ---------- the guided tour opens on the first visit and every step finds its control ----------
+  const tourOpen = await p.isVisible(".tour-card");
+  const steps = []; let guard = 0;
+  while (await p.isVisible(".tour-card") && guard++ < 30) {
+    steps.push(await A(() => ({ t: document.querySelector("#tour-title").textContent, centred: document.querySelector(".tour").classList.contains("center") })));
+    if (steps.length === 7) await p.screenshot({ path: SHOTS + "cloudsynth-00-tour.png" });
+    await p.click(".tour-card .btn.primary"); await sleep(250);
+  }
+  const lost = steps.slice(1).filter(s => s.centred).map(s => s.t);
+  check("tour: opens on the first visit and every step points at its control", tourOpen && steps.length >= 12 && !lost.length && !(await p.isVisible(".tour")), `${steps.length} steps${lost.length ? `; no target for: ${lost.join(", ")}` : ""}`);
+  const reopened = await A(async () => { const s = localStorage.getItem("cloudsynth:toured"); document.querySelector('[data-act="help"]').click(); await new Promise(r => setTimeout(r, 200)); document.getElementById("tour-start").click(); await new Promise(r => setTimeout(r, 300)); const open = !!document.querySelector(".tour-card"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await new Promise(r => setTimeout(r, 200)); return { s, open, closed: !document.querySelector(".tour") }; });
+  check("tour: remembered once seen, reopens from Help, Esc closes it", reopened.s === "1" && reopened.open && reopened.closed, JSON.stringify(reopened));
+
   const px = async () => p.screenshot({ clip: { x: 0, y: 60, width: 900, height: 420 } });
   const s0 = await px(); await sleep(2500); const s1 = await px();
   check("sky evolves on its own (no input)", !s0.equals(s1));
@@ -40,6 +53,15 @@ try {
   await p.mouse.click(450, 300); await sleep(5000);
   const snd = await A(async () => { const a = window.__cs, g = a.graph; let peak = 0, voices = 0; for (let k = 0; k < 20; k++) { peak = Math.max(peak, g.meter?.peak ?? 0); voices = Math.max(voices, [...g.channels.values()].reduce((s, c) => s + c.voices, 0)); await new Promise(r => setTimeout(r, 100)); } return { on: a.soundOn, playing: a.seq.transport.playing, peak, voices }; });
   check("first gesture starts sound and the sky plays music", snd.on && snd.playing && snd.peak > 0.02, `max peak over 2 s ${f3(snd.peak)}, up to ${snd.voices} voices`);
+  // ---------- a new sky starts with only the pad; the full-tune switch brings in every instrument ----------
+  const voicesBy = () => A(async () => { const a = window.__cs, by = {}; for (let k = 0; k < 30; k++) { for (const i of a.project.instruments) by[i.role] = Math.max(by[i.role] ?? 0, a.graph.channels.get(i.id)?.voices ?? 0); await new Promise(r => setTimeout(r, 100)); } return by; });
+  const calm = await voicesBy();
+  check("first start: only the pad plays (no bass, arpeggio or percussion)", calm.pad > 0 && !calm.arp && !calm.bass, JSON.stringify(calm));
+  await p.click(".transport .tune"); await sleep(4000);
+  const full = await voicesBy();
+  const fullOn = await A(() => ({ full: window.__cs.project.music.full, label: document.querySelector(".transport .tune").textContent }));
+  check("full-tune switch: bass and arpeggio join the pad", fullOn.full && fullOn.label === "Full tune" && full.pad > 0 && full.bass > 0 && full.arp > 0, `${JSON.stringify(full)}, button "${fullOn.label}"`);
+
   let maxPeak = 0; for (let i = 0; i < 20; i++) { maxPeak = Math.max(maxPeak, await A(() => window.__cs.graph.meter?.peak ?? 0)); await sleep(150); }
   check("master limiter keeps the output below full scale", maxPeak < 0.95 && maxPeak > 0.01, `max peak ${f3(maxPeak)} (ceiling −0.8 dBFS = 0.912)`);
 
@@ -82,16 +104,52 @@ try {
   await A(() => { const a = window.__cs; a.store.update("inf", p => { p.mod.influence.sound2env = 0.7; }, false); a.play(); });
 
   // ---------- sculpting writes into the fields ----------
-  const dens = () => A(() => { const D = window.__cs.rt().sim.readback.D; let s = 0; for (let i = 0; i < D.length; i += 4) s += D[i + 1]; return s / (D.length / 4); });
-  const d0 = await dens();
-  await p.mouse.move(300, 260); await p.mouse.down(); for (let k = 0; k < 30; k++) { await p.mouse.move(300 + k * 15, 260 + Math.sin(k / 3) * 30); await sleep(60); } await p.mouse.up(); await sleep(800);
-  const d1 = await dens();
-  check("sculpt: painting adds cloud density to the middle layer", d1 > d0 * 1.05, `${f3(d0)} → ${f3(d1)}`);
+  // middle-layer cloud mass with the wind and sound -> sky paused, so the only change is the brush;
+  // each stroke is compared with the same sky left alone for the same time (control)
+  const calmSky = await A(() => { const a = window.__cs, w = a.sky.weather, keep = { wind: w.wind, turbulence: w.turbulence, inf: a.project.mod.influence.sound2env }; a.store.update("t", p => { const W = p.skies[0].weather; W.wind = 0; W.turbulence = 0; p.mod.influence.sound2env = 0; }, false); return keep; });
+  await sleep(1500);
+  const mass = () => A(() => { const D = window.__cs.rt().sim.readback.D; let s = 0; for (let i = 0; i < D.length; i += 4) s += D[i + 1]; return s / (D.length / 4); });
+  const stroke = async () => { await p.mouse.move(300, 260); await p.mouse.down(); for (let k = 0; k < 30; k++) { await p.mouse.move(300 + k * 15, 260 + Math.sin(k / 3) * 30); await sleep(60); } await p.mouse.up(); await sleep(800); };
+  const idle = async () => { const t0 = Date.now(); await sleep(30 * 60 + 800 + 30 * 25); return Date.now() - t0; };
+  // erase a strip first, then paint back into it (paint adds in proportion to the room left, 1.2 - density)
   await A(() => { window.__cs.tool = "erase"; });
-  await p.mouse.move(300, 260); await p.mouse.down(); for (let k = 0; k < 30; k++) { await p.mouse.move(300 + k * 15, 260 + Math.sin(k / 3) * 30); await sleep(60); } await p.mouse.up(); await sleep(800);
-  const d2 = await dens();
-  check("sculpt: erasing removes it again", d2 < d1, `${f3(d1)} → ${f3(d2)}`);
+  const e0 = await mass(); await idle(); const e1 = await mass();
+  await stroke(); const d2 = await mass();
+  check("sculpt: erasing removes cloud from the middle layer (vs the same sky left alone)", d2 - e1 < (e1 - e0) - 0.02, `left alone ${f3(e1 - e0)}, erased ${f3(d2 - e1)}`);
   await A(() => { window.__cs.tool = "paint"; });
+  const c0 = await mass(); await idle(); const c1 = await mass();
+  await stroke(); const d1 = await mass();
+  check("sculpt: painting adds it back (vs left alone)", d1 - c1 > (c1 - c0) + 0.02, `left alone ${f3(c1 - c0)}, painted ${f3(d1 - c1)}`);
+  await A(() => { window.__cs.tool = "paint"; });
+
+  // the eraser also deletes the objects it touches: a placed cloud and a star
+  const objs = () => A(() => { const s = window.__cs.sky; return { clouds: s.clouds.length, stars: s.stars.length, ids: s.clouds.map(c => c.id) }; });
+  await A(() => { window.__cs.tool = "cloud"; }); await p.mouse.click(700, 210); await sleep(200);
+  const placed = await A(() => window.__cs.selected);
+  await A(() => { window.__cs.tool = "star"; }); await p.mouse.click(560, 150); await sleep(200);
+  const o0 = await objs();
+  await p.click('#tools [data-tool="erase"]');
+  await p.mouse.move(690, 205); await p.mouse.down(); await p.mouse.move(710, 215, { steps: 4 }); await p.mouse.up();
+  await p.mouse.click(560, 150); await sleep(300);
+  const o1 = await objs();
+  check("eraser: deletes the cloud and the star it touches", !!placed && o0.ids.includes(placed) && !o1.ids.includes(placed) && o1.stars === o0.stars - 1, `clouds ${o0.clouds} → ${o1.clouds} (placed one removed: ${!o1.ids.includes(placed)}), stars ${o0.stars} → ${o1.stars}`);
+  await A(() => { window.__cs.tool = "paint"; });
+
+  await A(k => { const a = window.__cs; a.store.update("t", p => { const W = p.skies[0].weather; W.wind = k.wind; W.turbulence = k.turbulence; p.mod.influence.sound2env = k.inf; }, false); }, calmSky);
+
+  // compose: place stars, erase one, clear the rest, undo brings them back
+  await p.keyboard.press("2"); await sleep(600);
+  for (const [x, y] of [[520, 180], [600, 140], [680, 200]]) { await p.mouse.click(x, y); await sleep(120); }
+  const st0 = (await objs()).stars;
+  await p.click('#tools [data-tool="erase"]'); await p.mouse.click(600, 140); await sleep(200);
+  const st1 = (await objs()).stars;
+  await p.click('#tools [aria-label="Clear all stars"]'); await sleep(200);
+  const st2 = (await objs()).stars;
+  await p.keyboard.press("Control+z"); await sleep(200);
+  const st3 = (await objs()).stars;
+  check("compose: stars can be erased one by one and cleared, undo restores them", st1 === st0 - 1 && st2 === 0 && st3 === st1, `${st0} → ${st1} → ${st2} → undo ${st3}`);
+  await A(() => { window.__cs.composeTool = "star"; window.__cs.store.update("clear", p => { p.skies[0].stars = []; }, false); });
+  await p.keyboard.press("1"); await sleep(400);
 
   // ---------- undo / redo on the shared project ----------
   await A(() => window.__cs.store.update("Wind", p => { p.skies[0].weather.wind = 0.9; }));
@@ -134,6 +192,12 @@ try {
     const box = await roll.boundingBox(); await p.mouse.click(box.x + box.width * 0.93, box.y + box.height * 0.2); await sleep(300);
     const n1 = await A(() => window.__cs.project.clips.reduce((s, c) => s + c.notes.length, 0));
     check("piano roll: clicking adds a note", n1 === n0 + 1, `${n0} → ${n1}`);
+    await p.click('.chips button:has-text("Eraser")'); await sleep(150);
+    await roll.scrollIntoViewIfNeeded(); const box2 = await roll.boundingBox();
+    await p.mouse.click(box2.x + box2.width * 0.93, box2.y + box2.height * 0.2); await sleep(300);
+    const n2 = await A(() => window.__cs.project.clips.reduce((s, c) => s + c.notes.length, 0));
+    check("piano roll: the eraser removes a note (works without right-click)", n2 === n0, `${n1} → ${n2}`);
+    await p.click('.chips button:has-text("Draw")');
   } else check("piano roll: clicking adds a note", false, "no roll");
   const midiDl = p.waitForEvent("download", { timeout: 8000 });
   await p.click('[data-act="file"]'); await p.click('text=Export MIDI (clips and drums)');
@@ -176,6 +240,22 @@ try {
     a.removeInstrument(id); return { pk, drops, fz };
   });
   check("granular: a grain cloud sounds, holds a spectral freeze, and its grains fall as rain", gr.pk > 0.005 && gr.fz > 0.005 && gr.drops > 0, `peak ${f3(gr.pk)}, frozen ${f3(gr.fz)}, ${gr.drops} drops`);
+
+  // ---------- moods and sounds for songs ----------
+  await p.keyboard.press("2"); await sleep(600);
+  await p.click('[data-mood="night"]'); await sleep(400);
+  const mood = await A(() => { const P = window.__cs.project; return { key: P.music.key, scale: P.music.scale, tempo: P.music.tempo, names: P.instruments.map(i => i.name) }; });
+  check("mood: Night haze sets key, scale, tempo and the instruments' sounds", mood.key === 1 && mood.scale === "minor" && mood.tempo === 72 && mood.names.includes("Haze pad") && mood.names.includes("Night bell") && mood.names.includes("Sub glide bass"), JSON.stringify(mood));
+  await p.keyboard.press("5"); await sleep(600);
+  const audition = await A(async () => {
+    const a = window.__cs, lead = a.project.instruments.find(i => i.role === "lead"); a.instrument = lead.id; a.emit("project"); await new Promise(r => setTimeout(r, 300));
+    document.querySelector('[data-sound="keys"]').click();
+    let v = 0; for (let k = 0; k < 12; k++) { v = Math.max(v, a.graph.channels.get(lead.id)?.voices ?? 0); await new Promise(r => setTimeout(r, 100)); }
+    const s = a.project.instruments.find(i => i.id === lead.id).synth; return { fm: s.fm.ratio, follow: s.morph.follow, voices: v };
+  });
+  check("sounds: picking a preset changes the synth and plays a phrase on it", audition.fm === 1 && audition.follow === false && audition.voices > 0, JSON.stringify(audition));
+  await p.screenshot({ path: SHOTS + "cloudsynth-06-sounds.png" });
+  await p.keyboard.press("1"); await sleep(300);
 
   // ---------- persistence: autosave to IndexedDB and restore on reload ----------
   await A(() => window.__cs.store.update("Tempo", p => { p.music.tempo = 123; p.name = "Acceptance sky"; }));

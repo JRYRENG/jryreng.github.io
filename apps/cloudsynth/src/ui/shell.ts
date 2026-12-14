@@ -19,7 +19,7 @@ export const MODES: { id: Mode; label: string; icon: string; key: string }[] = [
 ];
 const TOOLS: (Tool | "|")[] = ["paint", "erase", "wind", "heat", "moisture", "|", "cloud", "vortex", "lightning", "star", "|", "sun", "moon", "select"];
 const TOOL_LABEL: Record<Tool, string> = {
-  paint: "Paint cloud", erase: "Erase cloud", wind: "Push wind", heat: "Heat air (updrafts, new cloud)", moisture: "Add moisture",
+  paint: "Paint cloud", erase: "Eraser: wipes cloud and deletes any star, cloud or vortex it touches", wind: "Push wind", heat: "Heat air (updrafts, new cloud)", moisture: "Add moisture",
   cloud: "Place a cloud (drag to size)", vortex: "Place a vortex (drag right: clockwise)", lightning: "Strike lightning", star: "Add a constellation star",
   sun: "Drag the sun (time of day)", moon: "Drag the moon", select: "Select and move clouds",
 };
@@ -40,7 +40,8 @@ export function initShell(app: App) {
   const rewBtn = h("button", { type: "button", title: "Back to the start", "aria-label": "Rewind", onclick: () => app.rewind() }, icon("rewind"));
   const recBtn = h("button", { type: "button", title: "Record a take: what you play becomes a clip (R)", "aria-label": "Record take", onclick: () => toggleTake() }, icon("rec"));
   const frzBtn = h("button", { type: "button", title: "Freeze the last 8 bars of generated music into editable clips", "aria-label": "Freeze music", onclick: () => freeze() }, icon("freeze"));
-  const transport = h("div", { class: "transport" }, rewBtn, playBtn, recBtn, frzBtn);
+  const tuneBtn = h("button", { type: "button", class: "tune", title: "Pad only, or the full tune: bass, melody, arpeggios, birds and percussion (B)", "aria-pressed": "false", onclick: () => toggleFull() }, icon("pad"), h("span", {}, "Pad only"));
+  const transport = h("div", { class: "transport" }, rewBtn, playBtn, recBtn, frzBtn, tuneBtn);
   const readout = h("div", { class: "readout", "aria-live": "off" });
   const panelToggle = h("button", { type: "button", class: "panel-toggle", title: "Show or hide the panel (Tab)", "aria-label": "Toggle panel", onclick: () => body.classList.toggle("panel-closed") }, "☰");
   dock.append(modes, transport, readout, panelToggle);
@@ -49,10 +50,16 @@ export function initShell(app: App) {
   const tools = document.getElementById("tools")!;
   function buildTools() {
     tools.replaceChildren();
+    if (app.mode === "compose") { // constellation tools: place, erase, clear
+      const ct = (t: "star" | "erase", label: string, ic: string) => h("button", { type: "button", "data-tool": t, "data-label": label, "aria-label": label, "aria-pressed": String(app.composeTool === t), onclick: () => { app.composeTool = t; buildTools(); } }, icon(ic));
+      tools.append(ct("star", "Place stars (click the sky)", "star"), ct("erase", "Erase stars (click or drag over them)", "eraser"), h("span", { class: "sep" }),
+        h("button", { type: "button", "data-label": "Clear every star in this sky", "aria-label": "Clear all stars", onclick: () => { const n = app.sky.stars.length; if (!n) { toast("No stars to clear"); return; } app.store.update("Clear stars", p => { p.skies.find(s => s.id === p.view.sky)!.stars = []; }); toast(`Cleared ${n} star${n > 1 ? "s" : ""}. Ctrl+Z brings them back.`); } }, icon("clear")));
+      return;
+    }
     if (app.mode !== "sculpt") return;
     for (const t of TOOLS) {
       if (t === "|") { tools.append(h("span", { class: "sep" })); continue; }
-      tools.append(h("button", { type: "button", "data-label": TOOL_LABEL[t], "aria-label": TOOL_LABEL[t], "aria-pressed": String(app.tool === t), onclick: () => { app.tool = t; buildTools(); app.emit("tool"); } }, icon(t === "paint" ? "paint" : t)));
+      tools.append(h("button", { type: "button", "data-tool": t, "data-label": TOOL_LABEL[t], "aria-label": TOOL_LABEL[t], "aria-pressed": String(app.tool === t), onclick: () => { app.tool = t; buildTools(); app.emit("tool"); } }, icon(t === "erase" ? "eraser" : t)));
     }
   }
 
@@ -108,6 +115,13 @@ export function initShell(app: App) {
     if (app.recordingTake) { const n = app.armRecord(false); recBtn.classList.remove("on"); toast(n ? `Recorded ${n} notes into a clip` : "Nothing was played, so no clip was made"); if (n) renderPanel(app); }
     else { app.armRecord(true); recBtn.classList.add("on"); toast("Recording: play the keyboard, a MIDI controller or the sky in Perform"); }
   }
+  function toggleFull() {
+    const on = !app.project.music.full;
+    app.store.update(on ? "Full tune on" : "Pad only", p => { p.music.full = on; });
+    if (on && app.soundOn && !app.seq.transport.playing) app.play();
+    toast(on ? "Full tune: every instrument plays, with birds and weather percussion" : "Pad only: just the pads hold chords under you");
+    renderPanel(app);
+  }
   function freeze() {
     if (!app.soundOn) { toast("Start the sound first, then freeze what the sky has been playing"); return; }
     const n = app.freeze(8);
@@ -122,6 +136,8 @@ export function initShell(app: App) {
     const bar = Math.floor(beat / bl) + 1, b = Math.floor(beat % bl) + 1;
     const txt = `${noteName(P.music.key).replace(/-?\d+$/, "")} ${P.music.scale} · ${Math.round(P.music.tempo)} bpm · ${c.chordName()} · ${c.section} · ${bar}.${b}`;
     if (txt !== lastRead) { readout.textContent = txt; lastRead = txt; }
+    const full = P.music.full;
+    if (tuneBtn.getAttribute("aria-pressed") !== String(full)) { tuneBtn.setAttribute("aria-pressed", String(full)); tuneBtn.classList.toggle("on", full); tuneBtn.replaceChildren(icon(full ? "tune" : "pad"), h("span", {}, full ? "Full tune" : "Pad only")); }
     playBtn.replaceChildren(icon(app.seq.transport.playing ? "stop" : "play")); playBtn.classList.toggle("on", app.seq.transport.playing);
   }
   setInterval(updateReadout, 120);
@@ -143,6 +159,7 @@ export function initShell(app: App) {
     level: () => setLevel(body.dataset.level === "advanced" ? "simple" : "advanced"),
     help: () => (document.getElementById("help") as HTMLDialogElement).showModal(),
     panel: () => body.classList.toggle("panel-closed"),
+    full: () => toggleFull(),
   });
 
   // ---------- autosave: IndexedDB after edits settle, a checkpoint every 5 minutes ----------
@@ -159,5 +176,5 @@ export function initShell(app: App) {
   addEventListener("beforeunload", () => { if (app.store.dirty) saveProject(app.project); });
 
   setMode(app.mode); buildTabs(); updateReadout();
-  return { setMode, buildTabs };
+  return { setMode, buildTabs, toggleFull };
 }

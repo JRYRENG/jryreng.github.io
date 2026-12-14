@@ -80,7 +80,6 @@ export class Sequencer {
     // auto: the conductor plays every instrument. hybrid: each instrument follows its own source
     // (generative, arrangement or both). manual: only the arrangement plays.
     const usesArrangement = (src: string) => autonomy === "manual" || (autonomy === "hybrid" && src !== "generative");
-    const usesConductor = (src: string) => autonomy === "auto" || (autonomy === "hybrid" && src !== "arrangement");
     // arrangement clips, drums and automation, in song position (loop aware)
     for (const seg of segments(b0, b1, p.music.loop)) {
       for (const c of p.clips) {
@@ -101,11 +100,19 @@ export class Sequencer {
       }
     }
     // the conductor, on its own endless sixteenth grid
-    const players: PlayerSpec[] = p.instruments.map(i => ({ id: i.id, role: i.role, octave: i.octave, skyId: i.skyId, active: !i.mix.mute && usesConductor(i.source) }));
+    const players = conductorPlayers(p);
     const { notes, perc } = this.conductor.generate(Math.floor(b0 * 4 + 0.999), Math.floor(b1 * 4 + 0.999), players, skies);
     for (const n of notes) this.sink.note(n.instrument, n.pitch, n.vel, T.timeAt(n.beat), (n.dur * 60) / T.bpm, n.source);
     for (const h of perc) this.sink.perc(h.sky, h.kind, h.vel, T.timeAt(h.beat));
   }
+}
+
+/** Roles that keep playing when the full tune is off: a calm bed under whatever the user plays. */
+const BED_ROLES = new Set(["pad", "texture"]);
+/** The instruments the conductor drives: unmuted, following the sky, and (unless the full tune is on) only the bed. */
+export function conductorPlayers(p: Project): PlayerSpec[] {
+  const a = p.music.autonomy, usesConductor = (src: string) => a === "auto" || (a === "hybrid" && src !== "arrangement");
+  return p.instruments.map(i => ({ id: i.id, role: i.role, octave: i.octave, skyId: i.skyId, active: !i.mix.mute && usesConductor(i.source) && (p.music.full || BED_ROLES.has(i.role)) }));
 }
 
 /** A Worker-based clock: keeps ticking at 25 ms even when the tab's frame rate drops. */

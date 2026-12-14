@@ -27,7 +27,7 @@ export class App {
   store: Store; renderer: Renderer; skies: SkyEngine;
   ctx: AudioContext | null = null; graph: Graph | null = null; analyzer: Analyzer | null = null; extAnalyzer: Analyzer | null = null;
   conductor: Conductor; seq: Sequencer; modState = new ModState();
-  mode: Mode = "sculpt"; tool: Tool = "paint"; layer: Layer = 1; brushSize = 0.08; brushAmount = 1;
+  mode: Mode = "sculpt"; tool: Tool = "paint"; composeTool: "star" | "erase" = "star"; layer: Layer = 1; brushSize = 0.08; brushAmount = 1;
   selected: string | null = null; instrument: string;
   soundOn = false; starting = false;
   audio: AudioFeatures = emptyAudio(); extAudio: AudioFeatures = emptyAudio();
@@ -203,6 +203,22 @@ export class App {
   }
 
   // ---------------- live playing ----------------
+  /** Play a short phrase on an instrument so a newly picked sound is heard at once (a chord for pads,
+   *  a rising line for melodies, root and octave for bass), in the project's key and scale. */
+  auditionSound(insId: string) {
+    const ins = this.project.instruments.find(i => i.id === insId); if (!ins || !this.soundOn) return;
+    const P = this.project, sc = scaleOf(P.music.scale), root = 48 + P.music.key + ins.octave * 12;
+    const deg = (d: number) => root + sc[((d % sc.length) + sc.length) % sc.length] + 12 * Math.floor(d / sc.length);
+    const plan: [number, number, number][] = ins.role === "pad" || ins.role === "texture" ? [[deg(0), 0, 1.8], [deg(2), 0, 1.8], [deg(4), 0, 1.8], [deg(7), 0, 1.8]]
+      : ins.role === "bass" ? [[deg(0), 0, 0.5], [deg(0) + 12, 0.45, 0.3], [deg(0), 0.8, 0.8]]
+      : [[deg(7), 0, 0.3], [deg(9), 0.3, 0.3], [deg(11), 0.6, 0.3], [deg(14), 0.9, 0.9]];
+    for (const [n, t, d] of plan) {
+      const key = `audition:${n}:${t}`;
+      setTimeout(() => this.noteOn(n, 0.7, insId, key), t * 1000);
+      setTimeout(() => this.noteOff(n, insId, key), (t + d) * 1000);
+    }
+  }
+
   noteOn(pitch: number, vel = 0.8, insId = this.instrument, key = `${insId}:${pitch}`) {
     if (!this.soundOn) { this.startSound(); }
     if (!this.graph || !this.ctx) return;
@@ -271,7 +287,7 @@ export class App {
     const viewRt = this.rt() ?? rts[0]; if (!viewRt) return;
     const c = contributions(P.mod.routes, "*", this.sources(viewRt), P.mod.influence, this.modState, dt);
     const sc = scaleOf(P.music.scale), dropNotes = sc.map(s => 72 + P.music.key + s).concat(sc.slice(0, 3).map(s => 84 + P.music.key + s));
-        this.graph.send("weather", [{ t: "params", time: when, p: { rain: modulated("voice.rain", 0, c), wind: modulated("voice.wind", 0, c), gust: viewRt.env.turbulence, dropRate: 3 + 30 * viewRt.env.rain, dropNotes, perc: P.music.percussion } }]);
+        this.graph.send("weather", [{ t: "params", time: when, p: { rain: modulated("voice.rain", 0, c), wind: modulated("voice.wind", 0, c), gust: viewRt.env.turbulence, dropRate: 3 + 30 * viewRt.env.rain, dropNotes, perc: P.music.full ? P.music.percussion : 0 } }]);
     this.graph.setFog(this.sky.weather.fog);
     this.graph.setChorusDepth(viewRt.env.aurora, when);
     this.graph.setTempo(P.music.tempo, when);
@@ -333,9 +349,9 @@ export class App {
           if (ins.role === "bass") this.scheduleNote(ins.id, root + 12 + ins.octave * 12 + 12, 0.9, now + 0.25 + b.depth * 2.6, 1.5, "thunder");
         }
       },
-      meteor: (m: { x: number }) => { if (this.graph && this.ctx && this.soundOn) this.graph.send("weather", [{ t: "meteor", time: this.ctx.currentTime + 0.01, pan: m.x * 2 - 1 }]); },
+      meteor: (m: { x: number }) => { if (this.graph && this.ctx && this.soundOn && this.project.music.full) this.graph.send("weather", [{ t: "meteor", time: this.ctx.currentTime + 0.01, pan: m.x * 2 - 1 }]); },
       chirp: (b: Bird) => {
-        if (!this.graph || !this.ctx || !this.soundOn) return;
+        if (!this.graph || !this.ctx || !this.soundOn || !this.project.music.full) return;
         const P = this.project, note = quantize(80 + b.y * 18, P.music.key, scaleOf(P.music.scale));
         this.graph.send("weather", [{ t: "chirp", time: this.ctx.currentTime + 0.01, note, pan: b.x * 2 - 1, vel: 0.5 + Math.random() * 0.4, count: 1 + ((Math.random() * 3) | 0) }]);
       },

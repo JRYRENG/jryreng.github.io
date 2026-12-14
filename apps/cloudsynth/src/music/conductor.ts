@@ -139,9 +139,10 @@ export class Conductor {
           }
           case "bass": {
             const root = degreeToMidi(key, sc, this.chordRoot, 36 + oct);
+            const fifth = degreeToMidi(key, sc, this.chordRoot + (sc.length >= 7 ? 4 : 3), 36 + oct); // the scale's own fifth (diminished on ii in minor)
             if (inBar === 0) push(root, this.section === "storm" ? 0.9 : 1.8, 0.8);
-            else if (inBar % 8 === 0 && r.next() < dens * 0.8) push(r.next() < 0.6 ? root : root + 7, 0.9, 0.6);
-            else if (inBar % 4 === 2 && r.next() < dens * (this.section === "storm" ? 0.7 : 0.15)) push(root + (r.next() < 0.5 ? 12 : 7), 0.4, 0.5);
+            else if (inBar % 8 === 0 && r.next() < dens * 0.8) push(r.next() < 0.6 ? root : fifth, 0.9, 0.6);
+            else if (inBar % 4 === 2 && r.next() < dens * (this.section === "storm" ? 0.7 : 0.15)) push(r.next() < 0.5 ? root + 12 : fifth, 0.4, 0.5);
             break;
           }
           case "arp": {
@@ -190,7 +191,7 @@ export class Conductor {
           case "texture": {
             if (inBar === 0 && bar === this.chordBar) {
               const root = degreeToMidi(key, sc, this.chordRoot, 48 + oct);
-              push(root, (this.nextChordBar - bar) * this.barLen(), 0.6); if (r.next() < 0.6) push(root + 7, (this.nextChordBar - bar) * this.barLen(), 0.4);
+              push(root, (this.nextChordBar - bar) * this.barLen(), 0.6); if (r.next() < 0.6) push(degreeToMidi(key, sc, this.chordRoot + (sc.length >= 7 ? 4 : 3), 48 + oct), (this.nextChordBar - bar) * this.barLen(), 0.4);
             }
             break;
           }
@@ -207,7 +208,7 @@ export class Conductor {
       }
       // environmental percussion: thunder thumps, rain splashes and droplet ticks; never a drum machine grid
       const pAmt = this.music.percussion;
-      if (pAmt > 0.01) for (const [skyId, sky] of skies) {
+      if (pAmt > 0.01 && this.music.full) for (const [skyId, sky] of skies) {
         const e = sky.env, storm = this.section === "storm";
         if (inBar === 0 && (storm || this.section === "gathering") && r.next() < pAmt * (storm ? 1 : 0.5)) perc.push({ beat, kind: "kick", vel: 0.6 + e.charge * 0.4, sky: skyId });
         if (storm && inBar === barSteps / 2 && r.next() < pAmt * 0.8) perc.push({ beat, kind: "kick", vel: 0.5, sky: skyId });

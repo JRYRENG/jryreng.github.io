@@ -7,14 +7,14 @@ import { uid } from "../state/project.ts";
 import { scaleOf, inScale, quantize, noteName } from "../music/theory.ts";
 import { songPos } from "../music/sequencer.ts";
 
-export type RollTool = "draw" | "path" | "velocity";
+export type RollTool = "draw" | "path" | "velocity" | "erase";
 
 export class PianoRoll {
   canvas: HTMLCanvasElement; app: App; clipId: string;
   tool: RollTool = "draw"; grid = 0.25; snapScale = true; lo = 48; rows = 30;
   selected: string | null = null;
   onSelect: ((n: Note | null) => void) | null = null;
-  private drag: null | { kind: "move" | "resize" | "path" | "vel"; id?: string; b0: number; p0: number; start0: number; pitch0: number; dur0: number; vel0: number; y0: number; path: { b: number; p: number }[] } = null;
+  private drag: null | { kind: "move" | "resize" | "path" | "vel" | "erase"; id?: string; b0: number; p0: number; start0: number; pitch0: number; dur0: number; vel0: number; y0: number; path: { b: number; p: number }[] } = null;
   private raf = 0;
 
   constructor(app: App, clipId: string) {
@@ -44,7 +44,8 @@ export class PianoRoll {
   private hit(b: number, p: number, x: number) {
     const c = this.clip(this.app.project); if (!c) return null;
     const g = this.geom();
-    for (const n of c.notes) if (n.pitch === p && b >= n.start && b <= n.start + n.dur) return { n, edge: Math.abs(g.bx(n.start + n.dur) - x) < 7 };
+    // the exact row first, then the scale note a click on this row snaps to (where a click here would have added it)
+    for (const want of [p, this.snapP(p)]) for (const n of c.notes) if (n.pitch === want && b >= n.start && b <= n.start + n.dur) return { n, edge: Math.abs(g.bx(n.start + n.dur) - x) < 7 };
     return null;
   }
   private edit(label: string, fn: (c: Clip) => void) { this.app.store.update(label, p => { const c = this.clip(p); if (c) fn(c); }); }
@@ -59,6 +60,7 @@ export class PianoRoll {
       const hit = this.hit(a.b, a.p, a.x);
       const base = { b0: a.b, p0: a.p, start0: 0, pitch0: 0, dur0: 0, vel0: 0, y0: a.y, path: [] as { b: number; p: number }[] };
       if (e.button === 2 || e.altKey) { if (hit) { this.edit("Delete note", c => { c.notes = c.notes.filter(n => n.id !== hit.n.id); }); this.select(null); } return; }
+      if (this.tool === "erase") { this.drag = { ...base, kind: "erase" }; if (hit) { this.edit("Erase notes", c => { c.notes = c.notes.filter(n => n.id !== hit.n.id); }); this.select(null); } return; }
       if (this.tool === "path") { this.drag = { ...base, kind: "path", path: [{ b: a.b, p: a.p }] }; return; }
       if (this.tool === "velocity") { if (hit) { this.drag = { ...base, kind: "vel", id: hit.n.id, vel0: hit.n.vel }; this.select(hit.n.id); } return; }
       if (hit) {
@@ -76,6 +78,7 @@ export class PianoRoll {
       const d = this.drag; if (!d) return;
       const a = this.at(e);
       if (d.kind === "path") { d.path.push({ b: a.b, p: a.p }); return; }
+      if (d.kind === "erase") { const hit = this.hit(a.b, a.p, a.x); if (hit) this.edit("Erase notes", c => { c.notes = c.notes.filter(n => n.id !== hit.n.id); }); return; }
       if (d.kind === "vel") { const v = Math.max(0.05, Math.min(1, d.vel0 + (d.y0 - a.y) / 120)); this.edit("Velocity", c => { const n = c.notes.find(n => n.id === d.id); if (n) n.vel = v; }); return; }
       if (d.kind === "move") {
         const db = this.grid > 0 ? Math.round((a.b - d.b0) / this.grid) * this.grid : a.b - d.b0, np = this.snapP(d.pitch0 + (a.p - d.p0));

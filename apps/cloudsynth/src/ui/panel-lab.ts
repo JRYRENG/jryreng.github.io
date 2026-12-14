@@ -8,6 +8,7 @@ import { TARGETS, sourceLabel, morphWeights, domainOf, AUDIO_KEYS, readSource } 
 import { ENV_KEYS } from "../world/environment.ts";
 import { importSample } from "../io/actions.ts";
 import { clock } from "./panels.ts";
+import { SOUNDS, applySound } from "../music/sounds.ts";
 
 const WAVE_LABEL = ["Sine", "Triangle", "Square/pulse", "Saw", "Supersaw", "Wavetable"];
 const MUSIC_KEYS = ["tension", "density", "phrase", "chordChange"];
@@ -19,6 +20,13 @@ export function labPanel(ctx: PanelCtx) {
   const id = ins.id, I = (p: Project) => insOf(p, id) ?? p.instruments[0], S = (p: Project) => I(p).synth;
   const out: (Node | null)[] = [];
   out.push(select("Instrument", P.instruments.map(i => [i.id, `${i.name} (${i.kind === "granular" ? "grains" : i.role})`] as [string, string]), id, v => { app.instrument = v; ctx.rerender(); }));
+
+  // ---------- sound presets: a starting point; every slider below still edits it ----------
+  const groups = ["Pads", "Melody", "Bass"] as const;
+  out.push(h("details", { open: true, class: "sounds" }, h("summary", {}, "Sounds"),
+    ...groups.map(g => h("div", { class: "sound-group" }, h("small", {}, g), h("div", { class: "chips" }, ...SOUNDS.filter(s => s.group === g).map(s =>
+      h("button", { type: "button", class: "chip", "data-sound": s.id, title: s.blurb, onclick: () => { app.store.update(`Sound: ${s.label}`, p => { applySound(I(p), s); }); toast(`${s.label}: ${s.blurb}`); ctx.rerender(); app.auditionSound(id); } }, s.label))))),
+    note("Pick a sound, then sculpt it here or with the sky: clouds still close the filter, wind still moves it.")));
 
   if (ins.kind === "granular") out.push(...granularSection(ctx, id));
   else out.push(...synthSections(ctx, id));

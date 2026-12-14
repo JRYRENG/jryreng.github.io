@@ -5,6 +5,7 @@ import { App, type Settings } from "./app.ts";
 import { lastProjectId, loadProject } from "./io/persistence.ts";
 import { initShell } from "./ui/shell.ts";
 import { bindPointer } from "./ui/pointer.ts";
+import { shouldAutoTour, startTour } from "./ui/tour.ts";
 import { toast } from "./ui/dom.ts";
 import type { Project } from "./state/project.ts";
 
@@ -53,7 +54,10 @@ async function boot() {
     app.startSound().catch(err => toast(`Sound could not start: ${(err as Error).message}`, 8000));
   };
   addEventListener("pointerdown", first, true); addEventListener("keydown", first, true);
-  if (project) toast(`Welcome back to ${project.name}`); else setTimeout(() => toast("Touch the sky to hear it. Drag to paint clouds."), 800);
+  // the guided tour: by itself on the first visit, and from Help at any time
+  document.getElementById("tour-start")?.addEventListener("click", () => { (document.getElementById("help") as HTMLDialogElement).close(); startTour(app, shell.setMode); });
+  if (shouldAutoTour()) setTimeout(() => startTour(app, shell.setMode), 900);
+  else if (project) toast(`Welcome back to ${project.name}`); else setTimeout(() => toast("Touch the sky to hear it. Drag to paint clouds."), 800);
   (window as unknown as { __cs: App }).__cs = app;
 }
 boot();

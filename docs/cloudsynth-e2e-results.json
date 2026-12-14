@@ -1,12 +1,22 @@
 {
-  "date": "2026-12-14T04:06:06.275Z",
-  "passed": 25,
-  "total": 25,
+  "date": "2026-12-14T05:21:33.197Z",
+  "passed": 34,
+  "total": 34,
   "results": [
     {
       "name": "boots: app, simulation and panel",
       "ok": true,
-      "detail": "228 sim steps"
+      "detail": "218 sim steps"
+    },
+    {
+      "name": "tour: opens on the first visit and every step points at its control",
+      "ok": true,
+      "detail": "14 steps"
+    },
+    {
+      "name": "tour: remembered once seen, reopens from Help, Esc closes it",
+      "ok": true,
+      "detail": "{\"s\":\"1\",\"open\":true,\"closed\":true}"
     },
     {
       "name": "sky evolves on its own (no input)",
@@ -16,17 +26,27 @@
     {
       "name": "first gesture starts sound and the sky plays music",
       "ok": true,
-      "detail": "max peak over 2 s 0.548, up to 9 voices"
+      "detail": "max peak over 2 s 0.301, up to 8 voices"
+    },
+    {
+      "name": "first start: only the pad plays (no bass, arpeggio or percussion)",
+      "ok": true,
+      "detail": "{\"pad\":9,\"arp\":0,\"bass\":0}"
+    },
+    {
+      "name": "full-tune switch: bass and arpeggio join the pad",
+      "ok": true,
+      "detail": "{\"pad\":9,\"arp\":12,\"bass\":4}, button \"Full tune\""
     },
     {
       "name": "master limiter keeps the output below full scale",
       "ok": true,
-      "detail": "max peak 0.553 (ceiling −0.8 dBFS = 0.912)"
+      "detail": "max peak 0.273 (ceiling −0.8 dBFS = 0.912)"
     },
     {
       "name": "sky → sound: cloud over the sun lowers the filter cutoff sent to the synth",
       "ok": true,
-      "detail": "6864 Hz clear → 187 Hz overcast"
+      "detail": "1985 Hz clear → 60 Hz overcast"
     },
     {
       "name": "time of day morphs the waveform (dawn triangle, day square, evening sine, night saw/supersaw)",
@@ -36,17 +56,27 @@
     {
       "name": "sound → sky: notes create real pressure waves in the simulated field",
       "ok": true,
-      "detail": "rms p 0.002 with sound→sky off, 0.822 on"
+      "detail": "rms p 0.004 with sound→sky off, 0.980 on"
     },
     {
-      "name": "sculpt: painting adds cloud density to the middle layer",
+      "name": "sculpt: erasing removes cloud from the middle layer (vs the same sky left alone)",
       "ok": true,
-      "detail": "0.215 → 0.234"
+      "detail": "left alone -0.017, erased -0.079"
     },
     {
-      "name": "sculpt: erasing removes it again",
+      "name": "sculpt: painting adds it back (vs left alone)",
       "ok": true,
-      "detail": "0.234 → 0.206"
+      "detail": "left alone -0.013, painted 0.031"
+    },
+    {
+      "name": "eraser: deletes the cloud and the star it touches",
+      "ok": true,
+      "detail": "clouds 4 → 3 (placed one removed: true), stars 1 → 0"
+    },
+    {
+      "name": "compose: stars can be erased one by one and cleared, undo restores them",
+      "ok": true,
+      "detail": "3 → 2 → 0 → undo 2"
     },
     {
       "name": "undo and redo",
@@ -71,27 +101,32 @@
     {
       "name": "freeze: generated music becomes editable clips",
       "ok": true,
-      "detail": "3 instruments, notes 6,19,3"
+      "detail": "3 instruments, notes 6,7,23"
     },
     {
       "name": "piano roll: clicking adds a note",
       "ok": true,
-      "detail": "28 → 29"
+      "detail": "36 → 37"
+    },
+    {
+      "name": "piano roll: the eraser removes a note (works without right-click)",
+      "ok": true,
+      "detail": "37 → 36"
     },
     {
       "name": "export: MIDI file is a valid Standard MIDI File with tracks",
       "ok": true,
-      "detail": "evening-sky.mid, 1157 bytes, 4 tracks"
+      "detail": "evening-sky.mid, 1392 bytes, 4 tracks"
     },
     {
       "name": "export: WAV mix of the recording contains the music",
       "ok": true,
-      "detail": "5.8 s, peak 0.523"
+      "detail": "6.1 s, peak 0.566"
     },
     {
       "name": "export: stems, one WAV per instrument plus sky percussion, rendered offline",
       "ok": true,
-      "detail": "5 files, peaks 0.419,0.156,0.121,0.18"
+      "detail": "5 files, peaks 0.404,0.186,0.183,0.273"
     },
     {
       "name": "independent skies and the panorama view",
@@ -101,7 +136,17 @@
     {
       "name": "granular: a grain cloud sounds, holds a spectral freeze, and its grains fall as rain",
       "ok": true,
-      "detail": "peak 0.169, frozen 0.044, 36 drops"
+      "detail": "peak 0.172, frozen 0.048, 32 drops"
+    },
+    {
+      "name": "mood: Night haze sets key, scale, tempo and the instruments' sounds",
+      "ok": true,
+      "detail": "{\"key\":1,\"scale\":\"minor\",\"tempo\":72,\"names\":[\"Haze pad\",\"Hazy pluck\",\"Sub glide bass\",\"Night bell\"]}"
+    },
+    {
+      "name": "sounds: picking a preset changes the synth and plays a phrase on it",
+      "ok": true,
+      "detail": "{\"fm\":1,\"follow\":false,\"voices\":4}"
     },
     {
       "name": "persistence: the project autosaves and comes back after a reload",
@@ -116,7 +161,7 @@
     {
       "name": "renders continuously in software rendering",
       "ok": true,
-      "detail": "8.3 fps in SwiftShader at 1280×760"
+      "detail": "6.0 fps in SwiftShader at 1280×760"
     },
     {
       "name": "simulation stayed finite (watchdog never had to reset a sky)",

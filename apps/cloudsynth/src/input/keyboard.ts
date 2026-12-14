@@ -4,7 +4,7 @@ import type { App, Mode } from "../app.ts";
 import { scaleOf, inScale, noteName } from "../music/theory.ts";
 import { h } from "../ui/dom.ts";
 
-interface Actions { mode: (m: Mode) => void; undo: () => void; redo: () => void; clean: () => void; fullscreen: () => void; panorama: () => void; take: () => void; level: () => void; help: () => void; panel: () => void }
+interface Actions { mode: (m: Mode) => void; undo: () => void; redo: () => void; clean: () => void; fullscreen: () => void; panorama: () => void; take: () => void; level: () => void; help: () => void; panel: () => void; full: () => void }
 
 // two rows like a piano: A W S E D F T G Y H U J K O L P ;
 const NOTE_KEYS: Record<string, number> = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16 };
@@ -38,6 +38,11 @@ export function bindKeyboard(app: App, a: Actions) {
       case "KeyF": a.fullscreen(); break;
       case "KeyP": a.panorama(); break;
       case "KeyR": a.take(); break;
+      case "KeyB": a.full(); break;
+      case "KeyE": // eraser: Sculpt erases anything, Compose toggles star erasing
+        if (app.mode === "sculpt") { app.tool = app.tool === "erase" ? "paint" : "erase"; a.mode("sculpt"); app.emit("tool"); }
+        else if (app.mode === "compose") { app.composeTool = app.composeTool === "erase" ? "star" : "erase"; a.mode("compose"); }
+        break;
       case "KeyA": a.level(); break;
       case "Tab": if (!e.shiftKey) { e.preventDefault(); a.panel(); } break;
       case "Slash": if (e.shiftKey) a.help(); break;
