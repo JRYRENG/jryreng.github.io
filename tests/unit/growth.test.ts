@@ -70,21 +70,40 @@ test("A06 reinforcement: fused, supported paths thicken into primary veins; an u
   assert.equal(h.paths.size, 0, "pruned after its persistence"); assert.ok(h.n.retracted >= 1);
 });
 
-test("A07 bloom: one cumulative tree that opens fast and extends with the events, holds through a short gap and lets go in long silence", () => {
-  const e = dish(5); for (let x = 60; x < 100; x++) for (let y = 48; y < 53; y++) { e.C[y * W + x] = 8; e.occ[y * W + x] = 0.4; e.vein[y * W + x] = 0.3; }
-  const g = e.ensureGrowth(); Object.assign(g.ctl, { bloom: 1, bloomDrive: 0.8, persistence: 5, extent: 60 });
-  const cells = () => [...g.paths.values()].filter(p => p.kind === 2).reduce((s, p) => s + p.cells.length, 0);
-  const seen: number[] = [];
-  for (let k = 0; k < 4; k++) { g.push([{ t: k * 2, kind: "bloom", s: 1, x: 80, y: 50 }]); for (let i = 0; i < 64; i++) e.step(); seen.push(cells()); }
-  const root = g.bloomRoot!; assert.ok(root, "rooted");
-  assert.ok(seen[1] >= seen[0] && seen[0] > 200, `a sudden bloom: most of the bush within the first two events: ${seen}`);
-  for (let k = 1; k < seen.length; k++) assert.ok(seen[k] >= seen[k - 1], `cumulative (never shrinks while the music lasts): ${seen}`);
-  assert.equal(g.bloomRoot, root, "the same tree, never respawned");
-  const st = g.stats(e); assert.ok(st.bloomOrder >= 2 && st.bloomRadius > 15, `order ${st.bloomOrder} radius ${st.bloomRadius.toFixed(1)}`);
-  g.ctl.bloomDrive = 0; for (let i = 0; i < 64; i++) e.step();   // 2 s gap
-  assert.ok(cells() >= seen.at(-1)!, "holds through a short gap (nothing removed)");
-  for (let i = 0; i < 32 * 26; i++) e.step();                     // 26 s of silence (the last swell fades over ~8 s, then 5 s hold, then it lets go)
-  assert.equal(cells(), 0, "dissolved"); assert.equal(g.bloomRoot, null);
+test("A07 bloom divides the gaps into cells: thin arcs cross a gap and join the far vein; arcs that join nothing vanish", () => {
+  // one big empty cell: a rectangle of veins 80 x 40
+  const e = dish(5);
+  for (let x = 40; x <= 120; x++) for (let y = 30; y <= 70; y++) if ((x <= 41 || x >= 119 || y <= 31 || y >= 69)) { const i = y * W + x; e.C[i] = 10; e.occ[i] = 0.6; e.vein[i] = 0.4; }
+  for (let x = 40; x <= 120; x += 3) { e.spawn(x + 0.5, 30.5, 0.3, 1); e.spawn(x + 0.5, 69.5, 0.3, 1); }
+  const g = e.ensureGrowth(); Object.assign(g.ctl, { bloom: 1, bloomDrive: 0.8, phys: 1 });
+  for (let k = 0; k < 4; k++) { g.push([{ t: k * 2, kind: "bloom", s: 1, x: 80, y: 31 }]); for (let i = 0; i < 64; i++) e.step(); }
+  for (let i = 0; i < 32 * 6; i++) e.step();   // every arc finishes
+  const arcs = [...(g as unknown as { paths: Map<number, { ghost?: boolean; fused: boolean; growing: boolean; cells: number[] }> }).paths.values()].filter(p => p.ghost && !p.growing);   // finished arcs (the swell keeps starting new ones)
+  console.log(`# bloom: ${g.n.arcs} arcs drawn, ${arcs.length} finished and kept, fusions ${g.n.fusions}`);
+  assert.ok(g.n.arcs >= 6, `${g.n.arcs} arcs`);
+  assert.ok(arcs.length >= 2, "some arcs crossed the gap and stayed: new cell walls");
+  assert.ok(arcs.every(p => p.fused), "an arc that joined nothing is gone");
+  let inside = 0; for (const p of arcs) for (const k of p.cells) { const x = k % W, y = (k / W) | 0; if (x > 44 && x < 116 && y > 34 && y < 66) inside++; }
+  assert.ok(inside > 20, `the walls run through the gap (${inside} cells inside)`);
+});
+
+test("pulse: each beat rings a hub with connected arcs, a little wider each time (swelling circles)", () => {
+  const e = dish(6); e.addFood({ x: 80, y: 50, r: 4, amount: 1, consumable: false } as never); e.markFood();
+  for (let y = 40; y <= 60; y++) for (let x = 70; x <= 90; x++) { const i = y * W + x; e.C[i] = 10; e.occ[i] = 1; e.vein[i] = 0.5; }
+  e.addColony(80, 50, 6, 1500);
+  const g = e.ensureGrowth(); Object.assign(g.ctl, { pulse: 0.8, phys: 1 });
+  for (let i = 0; i < 40; i++) e.step();   // the hub registers
+  const radii: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const before = (g as unknown as { tips: { bend?: number; x: number; y: number }[] }).tips.length;
+    g.push([{ t: k, kind: "pulse", s: 1, x: -1, y: -1 }]); e.step();
+    const ring = (g as unknown as { tips: { bend?: number; ox: number; oy: number }[] }).tips.filter(t => t.bend).slice(-4);
+    radii.push(ring.length ? Math.round(ring.reduce((s, t) => s + Math.hypot(t.ox - 80, t.oy - 50), 0) / ring.length) : 0);
+    for (let i = 0; i < 31; i++) e.step(); void before;
+  }
+  console.log(`# pulse rings: ${g.n.rings} arcs, radii ${radii}`);
+  assert.ok(g.n.rings >= 12, `${g.n.rings} ring arcs`);
+  for (let k = 1; k < radii.length; k++) assert.ok(radii[k] > radii[k - 1], `the circles swell: ${radii}`);
 });
 
 test("A08 sample chop: off-grid timestamps consumed once in order; chop and percussion amounts are independent", () => {

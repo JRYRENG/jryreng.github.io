@@ -669,6 +669,7 @@ function placeCrop() {
 // ---------------- wiring ----------------
 /** The Experimental button works from Build too: it opens the Living Canvas, then the panel. */
 function openExp() { if (S.mode === "landing" || S.mode === "compete") return; if (S.mode !== "control") { go("control"); expPanel.toggle(true); } else expPanel.toggle(); }
+function clean() { const on = document.body.classList.toggle("clean"), b = document.querySelector<HTMLButtonElement>(".top-actions .hide"); if (b) b.textContent = on ? "◐ Show" : "◐ Hide"; }
 function dropNow() { toast(exp.drop() ? "Drop" : "Turn on audio (Experimental › Enable audio) to drop"); }
 document.addEventListener("click", e => {
   const t = (e.target as Element).closest<HTMLElement>("[data-go],[data-act]"); if (!t) return;
@@ -682,7 +683,7 @@ document.addEventListener("click", e => {
     case "exp": openExp(); break;
     case "drop": dropNow(); break;
     case "help": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
-    case "hide": document.body.classList.toggle("clean"); break;
+    case "hide": clean(); break;
     case "fullscreen": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is not available here")); break;
     case "panel": { const c = document.body.classList.toggle("panel-closed"); t.setAttribute("aria-expanded", String(!c)); fitView(); break; }
   }
@@ -699,7 +700,7 @@ window.addEventListener("keydown", e => {
   switch (e.key) {
     case " ": e.preventDefault(); if (S.mode !== "build") setRunning(!S.running); break;
     case "s": case "S": setRunning(false); send("step", { n: 1 }); break;
-    case "h": case "H": document.body.classList.toggle("clean"); break;
+    case "h": case "H": clean(); break;
     case "f": case "F": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
     case "x": case "X": openExp(); break;
     case "d": case "D": if (S.mode === "control") dropNow(); break;

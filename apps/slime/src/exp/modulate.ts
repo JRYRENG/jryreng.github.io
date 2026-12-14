@@ -35,7 +35,7 @@ const RANGE: Record<Dest, number> = { speed: 0.5, deposit: 0.9, noise: 1.2, jag:
 const r = (src: Source, dst: Dest, depth: number, o: Partial<Route> = {}): Route => ({ src, dst, depth, curve: "lin", threshold: 0.05, attack: 0.05, release: 0.3, region: "all", trigger: "continuous", cooldown: 0, ...o });
 /** Initial tuning suggestions (AUDIO.md), not settings measured on any track. Tune with the supplied stems. */
 /** Owner's choice: every family but fracture acts harder on the organism (events, shoots, envelopes). */
-const BOOST = 1.5;
+const BOOST = 2;
 export const PRESETS: Record<Family, Route[]> = {
   // low band and low onsets swell the transport locally: thicker deposits and a little growth where the biomass is
   pulse: [r("low", "deposit", 1, { attack: 0.05, release: 0.25, region: "biomass" }), r("onset", "growth", 0.6, { trigger: "onset", cls: "pulse", attack: 0.04, release: 0.35, region: "event" }),

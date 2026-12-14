@@ -38,7 +38,7 @@ export const DEFAULT_CTL: GrowCtl = {
 };
 export interface GrowEvent { t: number; kind: "pulse" | "perc" | "chop" | "bloom" | "drop"; s: number; x: number; y: number; m?: number }   // x < 0: anywhere on the organism; m: motif id of a chopped fragment
 
-interface Tip { x: number; y: number; dir: number; e: number; age: number; kind: TipKind; path: number; ox: number; oy: number; len: number; gen: number; curv: number; rt?: { x: number; y: number }; thin?: boolean; wisp?: boolean }   // thin: a fine strand (fracture chain); wisp: atmosphere's long strand along the flow   // rt: the root of a petal's own bloom (else the main tree)
+interface Tip { x: number; y: number; dir: number; e: number; age: number; kind: TipKind; path: number; ox: number; oy: number; len: number; gen: number; curv: number; rt?: { x: number; y: number }; thin?: boolean; wisp?: boolean; bend?: number; maxLen?: number }   // bend: an arc's curvature (rad per cell); maxLen: where it stops   // thin: a fine strand (fracture chain); wisp: atmosphere's long strand along the flow   // rt: the root of a petal's own bloom (else the main tree)
 interface Path { id: number; kind: TipKind; parent: number; cells: number[]; fused: boolean; growing: boolean; primary: boolean; hi: number; lo: number; quiet: number; sup: number; ghost?: boolean }   // ghost: a drop-surge shoot that leaves no trace unless it connects
 export interface Junction { x: number; y: number; a: number; b: number; t: number }
 
@@ -68,7 +68,7 @@ export class Growth {
   pathOf: Int32Array;                 // cell → id of the shoot path that colonised it (0 = none): the spatial hash for fusion
   queue: GrowEvent[] = [];
   consumed: number[] = [];            // timestamps of consumed events, in order (each event is used exactly once)
-  n = { births: 0, attempts: 0, fusions: 0, blocked: 0, spawned: 0, recruited: 0, retracted: 0, events: 0, petals: 0, petalFusions: 0, drops: 0, surge: 0, chains: 0, wisps: 0 };
+  n = { births: 0, attempts: 0, fusions: 0, blocked: 0, spawned: 0, recruited: 0, retracted: 0, events: 0, petals: 0, petalFusions: 0, drops: 0, surge: 0, chains: 0, wisps: 0, arcs: 0, rings: 0 };
   vital = 0;
   /** The current fracture quake (for the agent loop): a fault through (x, y) along (tx, ty), half-length len; sides pushed apart with strength a for its remaining time. */
   quake: { x: number; y: number; tx: number; ty: number; len: number; a: number; left: number } | null = null;
@@ -135,7 +135,7 @@ export class Growth {
     const c = this.ctl;
     for (const ev of this.queue.splice(0)) {
       this.consumed.push(ev.t); if (this.consumed.length > 256) this.consumed.shift(); this.n.events++;
-      if (ev.kind === "pulse") { this.sig.fire(WaveKind.Pulse, ev.s); this.pump.beat(this.sig, ev.s * (1 - this.lines(e, ev.s))); continue; }   // every hub contracts on the beat
+      if (ev.kind === "pulse") { this.sig.fire(WaveKind.Pulse, ev.s); this.pump.beat(this.sig, ev.s * (1 - this.lines(e, ev.s))); if (c.pulse > 0.15) this.ring(e, ev.s); continue; }   // every hub contracts on the beat
       if (ev.kind === "drop") {   // a beat drop: a surge of energy. Every hub contracts hard and shoots burst out all over the organism;
         // they are ordinary shoots, so some fuse into the network and some end nowhere and fade
         this.n.drops++; this.vital = Math.min(3, this.vital + 2 * ev.s); this.pool += 600 * ev.s;
@@ -167,7 +167,7 @@ export class Growth {
    *  Returns the share taken from the pump (0 without bloom). */
   private lines(e: Engine, s: number) {
     const b = Math.min(1, this.ctl.bloom * 1.5); if (b < 0.2) return 0;
-    for (let j = 0, k = Math.round((2 + 5 * b) * s); j < k; j++) { const o = this.origin(e, -1, -1, 0); if (!o) break; this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 0.6 + 0.5 * b); }
+    this.seedBloom(e, -1, -1, Math.round((1 + 3 * b) * s));   // the beat's material draws more cell walls
     return b;
   }
   /** Material delivered to an unfinished tube end becomes new growth: a shoot carrying on in the packet's direction. */
@@ -175,21 +175,41 @@ export class Growth {
     const c = this.ctl; if (how !== "tip" || c.conversion <= 0 || this.off) return;
     this.addTip(p.x, p.y, Math.atan2(p.dy, p.dx) + (this.random() - 0.5) * 0.7, 0, 0, Math.min(1.2, 0.3 + p.m / 80) * c.conversion);
   }
-  /** Bloom is one cumulative tree: the first event roots it at a living junction, later events grow new petals from its live ends. */
-  private seedBloom(e: Engine, x: number, y: number) {
-    const live = this.tips.filter(t => t.kind === 2);
-    if (!this.bloomRoot) {
-      const o = this.origin(e, x, y, 2); if (!o) return;
-      this.bloomRoot = { x: o.x, y: o.y }; const k = 7 + Math.floor(this.random() * 3), r0 = this.random() * Math.PI * 2;
-      for (let j = 0; j < k; j++) this.addTip(o.x, o.y, r0 + (j / k) * Math.PI * 2, 2, o.parent, 1, 0);
-    } else if (live.length < 36) {   // re-sprout from the outer ends of the existing tree: the bush thickens and widens
-      const ends = [...this.paths.values()].filter(p => p.kind === 2 && p.cells.length > 4).sort((a, b) => b.cells.length - a.cells.length).slice(0, 8);
-      for (const p of ends) {
-        const i = p.cells[p.cells.length - 1], px = i % e.w + 0.5, py = ((i / e.w) | 0) + 0.5, i0 = p.cells[Math.max(0, p.cells.length - 5)];
-        const d = Math.atan2(py - (((i0 / e.w) | 0) + 0.5), px - (i0 % e.w + 0.5));
-        this.addTip(px, py, d + (this.random() - 0.5) * 1.2, 2, p.id, 1, Math.min(MAX_GEN, 1 + this.genOf(p)));
+  /** Bloom divides the open spaces of the network into cells: thin curved veins start on a vein near (x, y) (anywhere if
+   *  x < 0), arc across the largest gap beside it and join whatever vein they meet. An arc that meets nothing vanishes. */
+  private seedBloom(e: Engine, x: number, y: number, n = 3) {
+    if (x < 0 && this.sig.nodes.length) { const p = this.sig.placeNear(Math.floor(this.random() * this.sig.nodes.length), 10 + this.random() * 40, () => this.random()); if (p) { x = p.x; y = p.y; } }
+    if (!this.bloomRoot && x >= 0) this.bloomRoot = { x, y };
+    for (let j = 0; j < n; j++) {
+      const o = this.origin(e, x, y, 0); if (!o) return;
+      let best = 0, dir = 0;   // into the widest gap: the direction with the longest run of empty dish
+      for (let q = 0; q < 16; q++) {
+        const a = (q / 16) * Math.PI * 2 + this.random() * 0.3; let run = 0;
+        for (let d = 3; d < 60; d += 2) { const X = o.x + Math.cos(a) * d, Y = o.y + Math.sin(a) * d; if (X < 2 || Y < 2 || X >= e.w - 2 || Y >= e.h - 2 || e.closed(e.idx(X, Y)) || e.occ[e.idx(X, Y)] > 0.4) break; run = d; }
+        if (run > best) { best = run; dir = a; }
       }
+      if (best < 8) continue;   // no gap worth dividing here
+      this.arc(o.x, o.y, dir, (this.random() < 0.5 ? -1 : 1) / (14 + this.random() * 26), best * 2.2, o.parent);
     }
+  }
+  /** Pulse: each beat draws a ring of connected arcs around a hub, a little wider than its last one, so circles swell
+   *  outward beat by beat (and start again small once they reach the far veins). */
+  private ringR = new Map<string, number>(); private ringHub = 0;
+  private ring(e: Engine, s: number) {
+    const hubs = this.sig.nodes.filter(n => isHub(n.key)); if (!hubs.length) return;
+    const h = hubs[this.ringHub++ % hubs.length], r = (this.ringR.get(h.key) ?? 6) + 5 + 4 * Math.min(1, s);
+    this.ringR.set(h.key, r > 64 ? 8 : r);
+    const k = Math.max(5, Math.round(r / 5)), a0 = this.random() * Math.PI * 2, seg = (2 * Math.PI * r) / k;
+    for (let j = 0; j < k; j++) {
+      const a = a0 + (j / k) * Math.PI * 2, x = h.x + Math.cos(a) * r, y = h.y + Math.sin(a) * r;
+      if (x < 3 || y < 3 || x >= e.w - 3 || y >= e.h - 3 || e.closed(e.idx(x, y))) continue;
+      if (this.arc(x, y, a + Math.PI / 2, 1 / r, seg * 1.2)) this.n.rings++;
+    }
+  }
+  /** A thin arc of vein: constant curvature, fuses with the network, vanishes if it joins nothing. */
+  private arc(x: number, y: number, dir: number, bend: number, maxLen: number, parent = 0) {
+    const t = this.addTip(x, y, dir, 0, parent, 1.2); if (!t) return null;
+    t.thin = true; t.bend = bend; t.maxLen = maxLen; this.paths.get(t.path)!.ghost = true; this.n.arcs++; return t;
   }
   private genOf(p: Path) { let g = 0, q: Path | undefined = p; while (q && q.parent && g < 8) { q = this.paths.get(q.parent); g++; } return g; }
 
@@ -219,15 +239,14 @@ export class Growth {
       const R = this.bloomRoot, free = (x: number, y: number) => !this.fieldRoots.some(r => Math.hypot(r.x - x, r.y - y) < 18) && !(R && Math.hypot(R.x - x, R.y - y) < 18);
       for (let tries = 0; tries < 16; tries++) {   // living places only, so a few tries usually find one
         const x = 12 + Math.floor(this.random() * (e.w - 24)), y = 12 + Math.floor(this.random() * (e.h - 24));
-        if (e.occ[e.idx(x, y)] > 0.4 && free(x, y) && this.junction(e, x, y)) { this.sprout(x, y); this.fieldRoots.push({ x, y }); break; }
+        if (e.occ[e.idx(x, y)] > 0.4 && free(x, y) && this.junction(e, x, y)) { this.sprout(e, x, y); this.fieldRoots.push({ x, y }); break; }
       }
     }
     if (c.atmos > 0.25 && this.random() < c.atmos * 1.2 * c.spt) {   // atmosphere: long wispy strands drawn out along the pad's flow
       const o = this.origin(e, -1, -1, 0), t = o ? this.addTip(o.x, o.y, this.random() * Math.PI * 2, 0, o.parent, 1.2) : null; if (t) { t.thin = true; t.wisp = true; this.n.wisps++; }
     }
-    if (be > 0.3 && this.t % Math.max(1, Math.round(0.8 / c.spt)) === 0 && this.tips.filter(t => t.kind === 2).length < 4) {   // a sustained swell keeps sprouting from the tree's ends
-      const p = this.bloomRoot || !this.sig.nodes.length ? null : this.sig.placeNear(0, 14, () => this.random());   // no tree yet: a build-up alone roots one beside a node (section events are not guaranteed)
-      if (this.bloomRoot || p) this.seedBloom(e, p ? p.x : -1, p ? p.y : -1);
+    if (be > 0.3 && this.t % Math.max(1, Math.round(0.5 / c.spt)) === 0 && this.tips.filter(t => t.bend).length < 24) {   // a sustained swell keeps dividing the gaps near the hubs
+      this.seedBloom(e, -1, -1, 2);
     }
     const keep: Tip[] = [];
     for (const t of this.tips) if (this.advance(e, t, t.kind === 2 ? be : 1)) keep.push(t); else {
@@ -248,16 +267,17 @@ export class Growth {
     if (!p) return false;
     t.age++;
     if (bloom) { if (be < 0.05) return true; }   // a petal holds while the music rests; it resumes on the next swell
-    else { t.e -= c.spt * (t.wisp ? 0.2 : t.kind === 1 ? 0.9 : 0.6); if (t.e <= 0 || p.cells.length >= MAX_CELLS) return false; }
+    else { t.e -= c.spt * (t.wisp || t.bend ? 0.2 : t.kind === 1 ? 0.9 : 0.6); if (t.e <= 0 || p.cells.length >= MAX_CELLS) return false; }
     // steering: petals flow along curling arcs and sway, percussion shoots wander, chop shoots run straight with 60° corners, wisps follow the flow
     if (bloom) { t.dir += (t.curv + Math.sin(t.age * 0.07 + t.path) * 0.025) * c.curl + Math.sin(this.t * c.spt * 1.4 + t.x * 0.03) * 0.02 * this.breeze;   // petals sway in the breeze
       const R = t.rt ?? this.bloomRoot; if (R && Math.hypot(t.x - R.x, t.y - R.y) > (t.rt ? 0.45 : 1) * c.extent) return false; }
     else {
       if (t.kind === 1) { if (this.random() < c.angular * 0.08) t.dir += (this.random() < 0.5 ? -1 : 1) * Math.PI / 3; }   // straight facets, 60° corners
-      else t.dir += (this.random() - 0.5) * (t.thin ? 0.04 : 0.25);
+      else if (!t.bend) t.dir += (this.random() - 0.5) * (t.thin ? 0.04 : 0.25);
       if (t.wisp) { const ft = this.t * c.spt, th = Math.sin(t.x * 0.012 + ft * 0.21) * 2.2 + Math.cos(t.y * 0.017 - ft * 0.13) * 2.2; let d = th - t.dir; d = Math.atan2(Math.sin(d), Math.cos(d)); t.dir += d * 0.08; }   // the pad's flow field (engine.ts)
     }
     const spd = bloom ? c.speed * c.bloomRate * Math.min(1.2, be) : c.speed * (0.5 + 0.5 * Math.min(1.5, t.e));
+    if (t.bend) { t.dir += t.bend * spd; if (t.len > t.maxLen!) return false; }   // an arc keeps its curve and ends at its length
     const steps = Math.max(1, Math.ceil(spd * 2));
     for (let s = 0; s < steps; s++) {
       const nx = t.x + Math.cos(t.dir) * (spd / steps), ny = t.y + Math.sin(t.dir) * (spd / steps);
@@ -270,7 +290,7 @@ export class Growth {
       }
       t.x = nx; t.y = ny; t.len += spd / steps;
       if (owner === 0 || owner === t.path) { if (owner === 0) this.pathOf[k] = t.path; if (p.cells[p.cells.length - 1] !== k && p.cells.length < MAX_CELLS) p.cells.push(k); }
-      splat(e, e.C, nx, ny, bloom ? 1.2 : t.thin ? 0.9 : 2.2, e.params.trailMax);   // soft sub-cell deposit: a smooth stroke, never a one-cell pixel line
+      splat(e, e.C, nx, ny, bloom ? 1.2 : t.bend ? 1.6 : t.thin ? 0.9 : 2.2, e.params.trailMax);   // soft sub-cell deposit: a smooth stroke, never a one-cell pixel line
       if (bloom) { if (!e.E) e.E = new Float32Array(e.w * e.h); splat(e, e.E, nx, ny, 2.5 * Math.min(1, be), 8); }
     }
     if (!t.thin || t.age % 3 === 0) this.recruit(e, t);   // a chain stays fine: it gathers few agents
@@ -391,10 +411,7 @@ export class Growth {
     return n;
   }
   /** A small bloom of its own, rooted at (x, y). */
-  private sprout(x: number, y: number) {
-    const k = 5 + Math.floor(this.random() * 3), r0 = this.random() * Math.PI * 2;
-    for (let j = 0; j < k; j++) { const t = this.addTip(x, y, r0 + (j / k) * Math.PI * 2, 2, 0, 1, 1); if (t) t.rt = { x, y }; }
-  }
+  private sprout(e: Engine, x: number, y: number) { this.seedBloom(e, x, y, 4); }
   /** Fracture as an earthquake: a fault opens somewhere in the organism and cuts every tube it crosses, then pushes the two
    *  sides apart for a moment, so pieces drift off as separate colonies. Where three veins meet near the fault, a new bloom
    *  starts. Thin chains, close together, grow out from the crack, more of them when the organism has few. */
@@ -422,7 +439,7 @@ export class Growth {
         }
         if (s % 3 === 0 && sprouts < 3) for (const d of [-8, 8]) {   // a junction just off the fault blooms
           const X = Math.round(x - Math.sin(a) * d), Y = Math.round(y + Math.cos(a) * d);
-          if (X > 5 && Y > 5 && X < e.w - 5 && Y < e.h - 5 && this.junction(e, X, Y)) { this.sprout(X, Y); sprouts++; this.bloomBoost = Math.min(1.5, this.bloomBoost + 0.4); }
+          if (X > 5 && Y > 5 && X < e.w - 5 && Y < e.h - 5 && this.junction(e, X, Y)) { this.sprout(e, X, Y); sprouts++; this.bloomBoost = Math.min(1.5, this.bloomBoost + 0.4); }
         }
       }
     }
