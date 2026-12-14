@@ -155,14 +155,13 @@ export class ProjectNodes {
 const MOTION: Record<IconMotion, (n: Node, w: number, amp: number) => void> = {
   still() {},
 
-  /** MathType: the equals bars drift out of line, then slide back into exact alignment beside the integral. */
-  align(n, w, amp) {
-    const ph = (w % 7) / 7;
-    const m = amp * (ph < 0.25 ? smooth(ph / 0.25) : ph < 0.6 ? 1 - smooth((ph - 0.25) / 0.35) : 0);
-    const [integral, bar1, bar2] = n.parts;
-    if (bar1) { bar1.mesh.position.x += 7 * m; bar1.mesh.position.y -= 3 * m; bar1.mesh.rotation.z = -0.12 * m; }
-    if (bar2) { bar2.mesh.position.x -= 5 * m; bar2.mesh.position.y += 3 * m; bar2.mesh.rotation.z = 0.1 * m; }
-    if (integral) integral.mesh.rotation.z = 0.05 * m;
+  /** CloudSynth: the cloud billows and drifts, the sun rises and sinks behind it, the bars below pulse like sound (or rain). */
+  billow(n, w, amp) {
+    const [sun, body, shade, ...bars] = n.parts;
+    const drift = 3 * Math.sin(w * 0.35) * amp, breathe = 0.035 * Math.sin(w * 0.9) * amp;
+    for (const p of [body, shade]) if (p) { p.mesh.position.x += drift; p.mesh.scale.x *= 1 + breathe; p.mesh.scale.y *= 1 - breathe * 0.6; }
+    if (sun) sun.mesh.position.y += 6 * Math.sin(w * 0.25) * amp;
+    bars.forEach((b, j) => { const k = 0.5 + 0.5 * Math.sin(w * 2.2 + j * 1.9); b.mesh.scale.y *= 1 - 0.35 * k * amp; b.mesh.position.y -= 4 * k * amp; });
   },
 
   /** Triviature: the question mark floats and tilts; the sparkle twinkles. */

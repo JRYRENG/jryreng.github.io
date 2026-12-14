@@ -1,0 +1,132 @@
+{
+  "date": "2026-12-14T04:06:06.275Z",
+  "passed": 25,
+  "total": 25,
+  "results": [
+    {
+      "name": "boots: app, simulation and panel",
+      "ok": true,
+      "detail": "228 sim steps"
+    },
+    {
+      "name": "sky evolves on its own (no input)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "first gesture starts sound and the sky plays music",
+      "ok": true,
+      "detail": "max peak over 2 s 0.548, up to 9 voices"
+    },
+    {
+      "name": "master limiter keeps the output below full scale",
+      "ok": true,
+      "detail": "max peak 0.553 (ceiling −0.8 dBFS = 0.912)"
+    },
+    {
+      "name": "sky → sound: cloud over the sun lowers the filter cutoff sent to the synth",
+      "ok": true,
+      "detail": "6864 Hz clear → 187 Hz overcast"
+    },
+    {
+      "name": "time of day morphs the waveform (dawn triangle, day square, evening sine, night saw/supersaw)",
+      "ok": true,
+      "detail": "{\"dawn\":\"triangle\",\"noon\":\"square\",\"dusk\":\"sine\",\"night\":\"supersaw\"}"
+    },
+    {
+      "name": "sound → sky: notes create real pressure waves in the simulated field",
+      "ok": true,
+      "detail": "rms p 0.002 with sound→sky off, 0.822 on"
+    },
+    {
+      "name": "sculpt: painting adds cloud density to the middle layer",
+      "ok": true,
+      "detail": "0.215 → 0.234"
+    },
+    {
+      "name": "sculpt: erasing removes it again",
+      "ok": true,
+      "detail": "0.234 → 0.206"
+    },
+    {
+      "name": "undo and redo",
+      "ok": true,
+      "detail": "0.32 → 0.9"
+    },
+    {
+      "name": "all six modes open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Simple / Advanced toggle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "perform: the computer keyboard plays notes",
+      "ok": true,
+      "detail": "2 held"
+    },
+    {
+      "name": "freeze: generated music becomes editable clips",
+      "ok": true,
+      "detail": "3 instruments, notes 6,19,3"
+    },
+    {
+      "name": "piano roll: clicking adds a note",
+      "ok": true,
+      "detail": "28 → 29"
+    },
+    {
+      "name": "export: MIDI file is a valid Standard MIDI File with tracks",
+      "ok": true,
+      "detail": "evening-sky.mid, 1157 bytes, 4 tracks"
+    },
+    {
+      "name": "export: WAV mix of the recording contains the music",
+      "ok": true,
+      "detail": "5.8 s, peak 0.523"
+    },
+    {
+      "name": "export: stems, one WAV per instrument plus sky percussion, rendered offline",
+      "ok": true,
+      "detail": "5 files, peaks 0.419,0.156,0.121,0.18"
+    },
+    {
+      "name": "independent skies and the panorama view",
+      "ok": true,
+      "detail": "{\"skies\":2,\"panes\":2,\"tabs\":3}"
+    },
+    {
+      "name": "granular: a grain cloud sounds, holds a spectral freeze, and its grains fall as rain",
+      "ok": true,
+      "detail": "peak 0.169, frozen 0.044, 36 drops"
+    },
+    {
+      "name": "persistence: the project autosaves and comes back after a reload",
+      "ok": true,
+      "detail": "{\"tempo\":123,\"name\":\"Acceptance sky\",\"skies\":2}"
+    },
+    {
+      "name": "visualizer: an audio file is analysed (level, bass)",
+      "ok": true,
+      "detail": "rms 1.000, bass 1.000"
+    },
+    {
+      "name": "renders continuously in software rendering",
+      "ok": true,
+      "detail": "8.3 fps in SwiftShader at 1280×760"
+    },
+    {
+      "name": "simulation stayed finite (watchdog never had to reset a sky)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

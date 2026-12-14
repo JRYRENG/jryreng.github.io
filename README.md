@@ -51,11 +51,11 @@ npm run test:e2e   # after npm run build: drives Chromium against vite preview, 
 
 ## Projects
 
-Four placeholders, all *In development* with Launch disabled and no source links:
+Four projects. CloudSynth (`apps/cloudsynth/`) and This Slime Has No Brain (`apps/slime/`) are built in this repository and launchable; Triviature and FreeRange are *In development* with Launch disabled and no source links:
 
 | Project | Slug | Icon motion |
 | --- | --- | --- |
-| MathType | `mathtype` | the equals bars drift out of line and slide back into exact alignment |
+| CloudSynth | `cloudsynth` | the cloud billows and drifts, the sun rises and sinks behind it, the bars below pulse like sound or rain |
 | Triviature | `triviature` | the question mark floats and tilts; the sparkle twinkles |
 | This Slime Has No Brain | `this-slime-has-no-brain` | slow fluid morphing, stretching and contracting |
 | FreeRange | `freerange` | cells breathe and divide; small colonies detach and rejoin |
@@ -210,7 +210,7 @@ One particle set lives for the whole visit. The origin sphere, the expansion and
 **Unit tests (`npm test`): 8 passing.**
 - Particle data is deterministic and the arms follow the spiral.
 - Fixed orbits are kept and automatic placement keeps 2.2 units between 25 projects.
-- The registry holds exactly the four placeholders, none launchable or linked, each with a real SVG icon, safely spaced and clear of the black hole.
+- The registry holds exactly the four projects; only Slime and CloudSynth are launchable (and their apps exist), each with a real SVG icon, safely spaced and clear of the black hole.
 - Contact validation, the honeypot and `mailto:` encoding work.
 
 **Browser tests (`npm run test:e2e`): 49 checks, all passing.** Playwright drives Chromium against the production build. The checks cover:
@@ -258,7 +258,7 @@ The near-flat times show that this CPU renderer is limited by the full-screen pa
 | `01-origin.png`, `02-origin-hover.png` | origin sphere, then gathering under the pointer |
 | `03-expansion.png` | mid-expansion |
 | `04-galaxy.png` | galaxy with the four icons |
-| `05-project.png` | MathType selected |
+| `05-project.png` | CloudSynth selected |
 | `06-about.png`, `07-contact.png` | About page and contact status |
 | `08-galaxy-low.png` | Low quality |
 | `09-mobile-origin.png`, `10-mobile-project.png`, `11-mobile-galaxy.png`, `12-mobile-about.png` | iPhone 13 emulation |
@@ -267,7 +267,7 @@ The near-flat times show that this CPU renderer is limited by the full-screen pa
 
 ## Limitations
 
-- **No project is built yet.** All four are placeholders.
+- **Two of four projects are built** (CloudSynth and This Slime Has No Brain); Triviature and FreeRange are placeholders. CloudSynth is documented in `apps/cloudsynth/README.md`.
 - **No social links** are configured.
 - **Email** uses the `mailto:` fallback until an endpoint is configured. GitHub Pages can't run `api/contact.ts`.
 - **The API's rate limit** is per instance and kept in memory (marked `shortcut:` in the code).

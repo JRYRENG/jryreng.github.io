@@ -5,7 +5,7 @@ import palette from "../design/palette.json" with { type: "json" };
 
 export type ProjectStatus = "in-development" | "prototype" | "available" | "archived";
 /** How the icon moves: each project's icon acts out a small version of its idea. */
-export type IconMotion = "align" | "float" | "morph" | "cells" | "still";
+export type IconMotion = "billow" | "float" | "morph" | "cells" | "still";
 export interface ProjectPalette { primary: string; highlight: string; secondary: string; accent?: string }
 
 export interface Project {
@@ -37,21 +37,22 @@ const P = palette.projects;
 
 export const projects: Project[] = [
   {
-    id: "mathtype",
-    title: "MathType",
-    slug: "mathtype",
-    category: "Mathematics / Productivity / Natural language processing",
-    summary: "Turn your thoughts into mathematics.",
+    id: "cloudsynth",
+    title: "CloudSynth",
+    slug: "cloudsynth",
+    category: "Music / Synthesis / Atmospheric simulation",
+    summary: "Sculpt living skies to sculpt sound.",
     description:
-      "Describe an equation in plain words and get it back as structured mathematics, ready for documents, Office equation editors and compatible spreadsheet tools. “Integral of zero to infinity of sine squared two pi x plus cosine x with respect to x” becomes ∫₀^∞ (sin²(2πx) + cos(x)) dx, and it asks when grouping or variables are ambiguous. Planned: LaTeX, Unicode math, Office linear syntax and compatible Excel formulas (keeping visual equations separate from executable cell formulas), plus voice input, matrices, fractions, Greek symbols, derivatives, summations, piecewise functions, differential equations, batch conversion and clipboard support. MathType is a working title.",
-    status: "in-development",
-    palette: P.mathtype,
-    icon: "mathtype",
-    motion: "align",
+      "A synthesizer that lives inside a simulated atmosphere. Clouds, wind, rain, sun, moon, birds, lightning and auroras are real fields and objects that play the synth: cloud over the sun closes the filter, the time of day morphs the waveform, wind drives the LFOs, rain becomes droplets and grains, birds play arpeggios and stars become a sequencer. The music pushes back: every note sends a pressure wave through the clouds. Let the sky compose on its own, freeze what it played into editable clips, write your own in the piano roll, play it from a keyboard or MIDI controller, or let any music move the sky in the visualizer. Exports WAV, stems, MIDI and video, and everything runs locally in your browser.",
+    status: "available",
+    palette: P.cloudsynth,
+    icon: "cloudsynth",
+    motion: "billow",
     orbit: { radius: 5.2, angle: 2.4, speed: 0.02, y: 0.55 },
-    tags: ["mathematics", "productivity", "NLP"],
+    url: "./apps/cloudsynth/",
+    tags: ["music", "synthesis", "simulation", "generative"],
     featured: true,
-    available: false,
+    available: true,
     visible: true,
   },
   {

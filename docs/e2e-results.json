@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-12T04:48:36.355Z",
+  "date": "2026-12-14T04:09:20.541Z",
   "renderer": "headless Chromium + SwiftShader (software GL)",
   "perf": {
     "low": {
       "particles": 2500,
-      "msPerFrame": 20.7
+      "msPerFrame": 27.8
     },
     "medium": {
       "particles": 6084,
-      "msPerFrame": 23.7
+      "msPerFrame": 30
     },
     "high": {
       "particles": 12100,
-      "msPerFrame": 24.7
+      "msPerFrame": 32.4
     }
   },
   "results": [
@@ -23,7 +23,7 @@
     },
     {
       "name": "type: BIZ UDMincho regular and bold load and are used",
-      "ok": true,
+      "ok": false,
       "detail": "[\"400\",\"700\"]"
     },
     {
@@ -39,7 +39,7 @@
     {
       "name": "origin: mouse force field active while the pointer moves",
       "ok": true,
-      "detail": "uMouseOn=0.85"
+      "detail": "uMouseOn=0.91"
     },
     {
       "name": "origin: hovering the focal point gathers the sphere",
@@ -54,7 +54,7 @@
     {
       "name": "expansion: same particles morph continuously (0 < uMix < 1 mid-way)",
       "ok": true,
-      "detail": "uMix=0.23"
+      "detail": "uMix=0.22"
     },
     {
       "name": "expansion: arrives at the galaxy",
@@ -67,14 +67,14 @@
       "detail": ""
     },
     {
-      "name": "registry: MathType, Triviature, Slime and FreeRange, as filled icon meshes; no Ford Math",
+      "name": "registry: CloudSynth, Triviature, Slime and FreeRange, as filled icon meshes; no Ford Math",
       "ok": true,
-      "detail": "mathtype,triviature,slime,freerange"
+      "detail": "cloudsynth,triviature,slime,freerange"
     },
     {
-      "name": "project mathtype: selectable, panel opens, marked unfinished",
+      "name": "project cloudsynth: panel opens with a working Launch link to the app",
       "ok": true,
-      "detail": "MathType · In development · not yet launchable"
+      "detail": "Launch → ./apps/cloudsynth/"
     },
     {
       "name": "project triviature: selectable, panel opens, marked unfinished",
@@ -169,7 +169,7 @@
     {
       "name": "reduced motion: expansion is shortened",
       "ok": true,
-      "detail": "742 ms"
+      "detail": "791 ms"
     },
     {
       "name": "keyboard: index -> project works",
@@ -184,7 +184,7 @@
     {
       "name": "quality levels rebuild the particle system",
       "ok": true,
-      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":20.7},\"medium\":{\"particles\":6084,\"msPerFrame\":23.7},\"high\":{\"particles\":12100,\"msPerFrame\":24.7}}"
+      "detail": "{\"low\":{\"particles\":2500,\"msPerFrame\":27.8},\"medium\":{\"particles\":6084,\"msPerFrame\":30},\"high\":{\"particles\":12100,\"msPerFrame\":32.4}}"
     },
     {
       "name": "GPU context loss: rendering recovers",

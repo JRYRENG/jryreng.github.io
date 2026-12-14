@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateParticles, placeProjects, minPairGap, spiralTheta, GALAXY } from "../../src/simulation/layout.ts";
 import { projects, type Project } from "../../src/config/projects.ts";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 test("particle data is deterministic and fills a square texture", () => {
   const a = generateParticles(5000, 7), b = generateParticles(5000, 7);
@@ -47,14 +47,16 @@ test("hidden projects are not placed", () => {
   assert.equal(placeProjects([p, stub(2)]).length, 1);
 });
 
-test("registry: slime launchable, other three placeholders, no Ford Math, real icons, safe spacing", () => {
-  assert.deepEqual(projects.map(p => p.slug), ["mathtype", "triviature", "this-slime-has-no-brain", "freerange"]);
+test("registry: slime and CloudSynth launchable, other two placeholders, no Ford Math, real icons, safe spacing", () => {
+  assert.deepEqual(projects.map(p => p.slug), ["cloudsynth", "triviature", "this-slime-has-no-brain", "freerange"]);
   assert.ok(!JSON.stringify(projects).toLowerCase().includes("ford"));
   for (const p of projects) {
-    const live = p.id === "slime"; // the only project with a verified deployment
+    const LIVE: Record<string, string> = { slime: "./apps/slime/", cloudsynth: "./apps/cloudsynth/" }; // projects built in this repo
+    const live = p.id in LIVE;
     assert.equal(p.status, live ? "available" : "in-development");
     assert.equal(p.available, live);
-    assert.equal(p.url, live ? "./apps/slime/" : undefined, `${p.id} has no fabricated links`);
+    assert.equal(p.url, live ? LIVE[p.id] : undefined, `${p.id} has no fabricated links`);
+    if (live) assert.ok(existsSync(new URL(`../../${LIVE[p.id].slice(2)}index.html`, import.meta.url)), `${p.id} app exists`);
     assert.ok(!p.sourceUrl);
     assert.match(readFileSync(new URL(`../../src/design/icons/${p.icon}.svg`, import.meta.url), "utf8"), /<svg[^>]*viewBox/);
     assert.match(p.palette.primary, /^#[0-9A-F]{6}$/i);

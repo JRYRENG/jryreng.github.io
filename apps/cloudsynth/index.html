@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05071a" />
+    <meta name="description" content="CloudSynth: sculpt a living sky to sculpt sound. A browser synthesizer, generative music ecosystem and atmospheric simulation. By JRYRENG." />
+    <link rel="canonical" href="https://jryreng.github.io/apps/cloudsynth/" />
+    <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JRYRENG" />
+    <meta property="og:title" content="CloudSynth — JRYRENG" />
+    <meta property="og:description" content="Sculpt living skies to sculpt sound." />
+    <meta property="og:url" content="https://jryreng.github.io/apps/cloudsynth/" />
+    <title>CloudSynth — JRYRENG</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body data-mode="sculpt" data-level="simple">
+    <canvas id="sky" role="img" aria-label="A living, simulated sky. Its clouds, wind, rain, sun, moon and birds play the synthesizer."></canvas>
+
+    <header id="top">
+      <a class="back" href="../../#/project/cloudsynth">← JRYRENG</a>
+      <h1 class="title">CloudSynth</h1>
+      <div id="skytabs" role="tablist" aria-label="Instrument skies"></div>
+      <div class="top-actions">
+        <button type="button" id="sound" class="pill" aria-pressed="false" title="Start / mute sound (M)">Sound off</button>
+        <button type="button" id="level" class="pill" title="Simple or Advanced controls (A)">Simple</button>
+        <button type="button" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+        <button type="button" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+        <button type="button" data-act="file" title="Project, export and presets" aria-label="Project and export">⋯</button>
+        <button type="button" data-act="help" aria-haspopup="dialog" title="Help (?)">?</button>
+        <button type="button" data-act="hide" title="Hide the interface (H)" aria-label="Hide the interface">◐</button>
+        <button type="button" data-act="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">⤢</button>
+      </div>
+    </header>
+
+    <div id="tools" role="toolbar" aria-label="Sky tools"></div>
+    <nav id="dock" aria-label="Modes"></nav>
+    <aside id="panel" aria-label="Controls"></aside>
+    <div id="keys" aria-label="Playable keyboard" hidden></div>
+    <div id="hint" aria-live="polite"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="rec" hidden>● REC <span></span></div>
+
+    <dialog id="help">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>An instrument inside a living atmosphere</h2>
+      <p>The sky is simulated, not animated. Every cell of each cloud layer holds density, moisture, temperature, wind, pressure, charge and the energy your music puts into it. Wind carries clouds, moist air that rises condenses into new cloud, heavy cloud rains, and every note sends a real pressure wave that pushes the wind and the clouds.</p>
+      <p>The same numbers play the synthesizer. The time of day morphs the waveform (dawn triangle, daylight square, evening sine, night saw and supersaw). Cloud over the sun closes the filter, f<sub>c</sub> = f<sub>min</sub>(f<sub>max</sub>/f<sub>min</sub>)<sup>1−ρ̄</sup>. Wind drives the LFOs, drift and panning, rain becomes noise and droplets, fog is reverb, lightning is distortion and a transient, thunder is low noise and bass, birds play arpeggios, stars are a sequencer and the aurora moves the wavetable and chorus. Every mapping is editable in Laboratory.</p>
+      <h3>Modes</h3>
+      <p><b>Sculpt</b> paint and erase cloud, push wind, heat the air, place clouds, vortices and lightning. <b>Compose</b> the conductor, piano roll, constellations and arrangement. <b>Perform</b> play the sky or your keyboard. <b>Visualize</b> let any music move the sky. <b>Laboratory</b> synthesis, modulation and physics. <b>Cinema</b> just watch and record.</p>
+      <h3>Keys</h3>
+      <p><kbd>1</kbd>–<kbd>6</kbd> modes · <kbd>Space</kbd> play / stop · <kbd>M</kbd> sound · <kbd>A</kbd> simple / advanced · <kbd>H</kbd> hide interface · <kbd>F</kbd> fullscreen · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>P</kbd> panorama · in Perform, <kbd>A</kbd>–<kbd>K</kbd> and <kbd>W</kbd>–<kbd>U</kbd> play notes, <kbd>Z</kbd>/<kbd>X</kbd> octave.</p>
+      <p class="note">Everything runs locally in this tab: no account, no server, nothing uploaded. Projects are stored in this browser (IndexedDB) and can be saved as files.</p>
+    </dialog>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

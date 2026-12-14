@@ -1,0 +1,158 @@
+// Audio graph: one worklet per instrument -> gain/pan -> dry mix + reverb/delay/chorus sends,
+// the weather voice, a master limiter worklet, analysers. Every message that changes sound is
+// timestamped and can be logged, so the same graph can be rebuilt in an OfflineAudioContext and
+// replayed exactly (stems, WAV, offline audiovisual render).
+import workletUrl from "./worklets/processors.ts?worker&url";
+import type { Project, Instrument } from "../state/project.ts";
+import type { SynthEvent, EngineParams } from "./dsp/synth.ts";
+import type { WeatherEvent } from "./dsp/weather.ts";
+import type { GranularEvent, GranularEngineParams } from "./dsp/granular.ts";
+
+export type NodeEvent = SynthEvent | WeatherEvent | GranularEvent;
+export interface LoggedEvent { target: string; ev: NodeEvent | MixEvent }
+export interface MixEvent { t: "mix"; time: number; gain: number; pan: number; reverb: number; delay: number; chorus: number }
+export interface SampleData { chs: Float32Array[]; rate: number }
+
+export interface Channel {
+  id: string; kind: Instrument["kind"]; node: AudioWorkletNode; gain: GainNode; pan: StereoPannerNode;
+  rev: GainNode; del: GainNode; cho: GainNode; peak: number; voices: number; grains: { pos: number; size: number; pan: number }[];
+  table: string; customLen: number; sampleId: string | null;
+}
+
+/** Seeded procedural impulse response: decorrelated stereo noise, exponential decay, darkened by fog. */
+export function makeIR(ctx: BaseAudioContext, seconds: number, damp: number, seed = 3) {
+  const fs = ctx.sampleRate, n = Math.max(1, Math.round(seconds * fs)), buf = ctx.createBuffer(2, n, fs);
+  let s = seed;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 * 2 - 1; };
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c); let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / fs, decay = Math.exp(-t * 6.9 / seconds);
+      const a = 0.25 + 0.7 * damp * Math.min(1, t * 2); // gets darker as it decays
+      lp = lp + (rnd() - lp) * (1 - a);
+      d[i] = lp * decay * (t < 0.012 ? t / 0.012 : 1) * 0.5;
+    }
+  }
+  return buf;
+}
+
+export class Graph {
+  ctx: BaseAudioContext; channels = new Map<string, Channel>();
+  mix: GainNode; master: AudioWorkletNode; out: GainNode;
+  reverb: ConvolverNode; revIn: GainNode; revOut: GainNode;
+  delayIn: GainNode; delayL: DelayNode; delayR: DelayNode; fb: GainNode; dlp: BiquadFilterNode;
+  choIn: GainNode; choOut: GainNode; choLfos: OscillatorNode[] = []; choDepth: GainNode[] = [];
+  weather: AudioWorkletNode; weatherGain: GainNode;
+  analyser: AnalyserNode; analyserL: AnalyserNode; analyserR: AnalyserNode;
+  meter = { peak: 0, rms: 0, reduction: 0 }; weatherPeak = 0;
+  log: LoggedEvent[] | null = null;
+  irKey = "";
+
+  constructor(ctx: BaseAudioContext, project: Project, opts: { events?: Map<string, NodeEvent[]>; samples?: Map<string, SampleData>; tables?: Map<string, { name: string; custom?: number[] }>; ceiling?: number } = {}) {
+    this.ctx = ctx;
+    const mk = <T extends AudioNode>(n: T) => n;
+    this.mix = mk(ctx.createGain());
+    this.master = new AudioWorkletNode(ctx, "cs-master", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit", processorOptions: { ceiling: opts.ceiling ?? -0.8 } });
+    this.out = ctx.createGain(); this.out.gain.value = 1;
+    this.mix.connect(this.master).connect(this.out).connect(ctx.destination);
+    this.master.port.onmessage = m => { if ("peak" in m.data) this.meter = m.data; else this.onRecord?.(m.data.L, m.data.R); };
+    // reverb (fog)
+    this.revIn = ctx.createGain(); this.reverb = ctx.createConvolver(); this.revOut = ctx.createGain(); this.revOut.gain.value = 0.9;
+    this.reverb.buffer = makeIR(ctx, 3.2, 0.4);
+    this.revIn.connect(this.reverb).connect(this.revOut).connect(this.mix);
+    // stereo ping-pong delay, tempo-synced, darkening feedback
+    this.delayIn = ctx.createGain(); this.delayL = ctx.createDelay(4); this.delayR = ctx.createDelay(4); this.fb = ctx.createGain(); this.dlp = ctx.createBiquadFilter();
+    this.fb.gain.value = 0.38; this.dlp.type = "lowpass"; this.dlp.frequency.value = 3800;
+    const merger = ctx.createChannelMerger(2), split = ctx.createChannelSplitter(2);
+    this.delayIn.connect(split); split.connect(this.delayL, 0); split.connect(this.delayL, 1);
+    this.delayL.connect(this.delayR); this.delayR.connect(this.dlp).connect(this.fb).connect(this.delayL);
+    this.delayL.connect(merger, 0, 0); this.delayR.connect(merger, 0, 1); merger.connect(this.mix);
+    this.setTempo(project.music.tempo, 0);
+    // chorus (aurora): two modulated short delays, one per side
+    this.choIn = ctx.createGain(); this.choOut = ctx.createGain(); this.choOut.gain.value = 0.8;
+    const cm = ctx.createChannelMerger(2);
+    [0.31, 0.43].forEach((rate, i) => {
+      const d = ctx.createDelay(0.05); d.delayTime.value = 0.012 + i * 0.006;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = rate; const depth = ctx.createGain(); depth.gain.value = 0.0025;
+      lfo.connect(depth).connect(d.delayTime); lfo.start();
+      this.choIn.connect(d); d.connect(cm, 0, i);
+      this.choLfos.push(lfo); this.choDepth.push(depth);
+    });
+    cm.connect(this.choOut).connect(this.mix);
+    // weather voice
+    this.weather = new AudioWorkletNode(ctx, "cs-weather", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { seed: 11, events: opts.events?.get("weather") ?? [] } });
+    this.weatherGain = ctx.createGain(); this.weatherGain.gain.value = 0.9;
+    this.weather.connect(this.weatherGain); this.weatherGain.connect(this.mix);
+    const wrev = ctx.createGain(); wrev.gain.value = 0.25; this.weatherGain.connect(wrev).connect(this.revIn);
+    this.weather.port.onmessage = m => { this.weatherPeak = m.data.peak; };
+    // analysis taps (post-limiter)
+    this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048; this.analyser.smoothingTimeConstant = 0;
+    this.analyserL = ctx.createAnalyser(); this.analyserR = ctx.createAnalyser(); this.analyserL.fftSize = this.analyserR.fftSize = 1024;
+    const sp2 = ctx.createChannelSplitter(2);
+    this.master.connect(this.analyser); this.master.connect(sp2); sp2.connect(this.analyserL, 0); sp2.connect(this.analyserR, 1);
+    for (const ins of project.instruments) this.addChannel(ins, opts.events?.get(ins.id) ?? [], opts.samples, opts.tables?.get(ins.id));
+  }
+
+  onRecord: ((L: Float32Array[], R: Float32Array[]) => void) | null = null;
+  onError: ((name: string) => void) | null = null;
+
+  addChannel(ins: Instrument, events: NodeEvent[] = [], samples?: Map<string, SampleData>, table?: { name: string; custom?: number[] }) {
+    const ctx = this.ctx;
+    const assetId = ins.kind === "granular" ? ins.granular.assetId : ins.synth.sample.assetId;
+    const smp = assetId ? samples?.get(assetId) : ins.kind === "granular" ? samples?.get("__default_granular") : undefined;
+    const tbl = table ?? { name: ins.synth.wavetable.table, custom: ins.synth.wavetable.custom };
+    const node = new AudioWorkletNode(ctx, ins.kind === "granular" ? "cs-granular" : "cs-instrument", {
+      numberOfInputs: 0, outputChannelCount: [2],
+      processorOptions: { seed: hash(ins.id), events, table: tbl.name, custom: tbl.custom, sample: smp?.chs, sampleRate: smp?.rate },
+    });
+    const gain = ctx.createGain(), pan = ctx.createStereoPanner(), rev = ctx.createGain(), del = ctx.createGain(), cho = ctx.createGain();
+    node.connect(gain).connect(pan); pan.connect(this.mix);
+    pan.connect(rev).connect(this.revIn); pan.connect(del).connect(this.delayIn); pan.connect(cho).connect(this.choIn);
+    gain.gain.value = ins.mix.mute ? 0 : ins.mix.gain; pan.pan.value = 0; rev.gain.value = ins.mix.reverb; del.gain.value = ins.mix.delay; cho.gain.value = ins.mix.chorus;
+    const ch: Channel = { id: ins.id, kind: ins.kind, node, gain, pan, rev, del, cho, peak: 0, voices: 0, grains: [], table: tbl.name, customLen: tbl.custom?.length ?? 0, sampleId: assetId };
+    node.onprocessorerror = () => { console.error(`CloudSynth: the ${ins.kind} processor for "${ins.name}" stopped with an error`); this.onError?.(ins.name); };
+    node.port.onmessage = m => { if ("peak" in m.data) { ch.peak = m.data.peak; ch.voices = m.data.voices; } if (m.data.grains) ch.grains.push(...m.data.grains); };
+    this.channels.set(ins.id, ch);
+    return ch;
+  }
+
+  removeChannel(id: string) { const c = this.channels.get(id); if (!c) return; c.node.disconnect(); c.pan.disconnect(); c.node.port.postMessage({ events: [{ t: "allOff", time: 0 }] }); this.channels.delete(id); }
+
+  /** Send timestamped events to an instrument ("weather" for the weather voice). Logged for replay. */
+  send(target: string, events: NodeEvent[]) {
+    if (!events.length) return;
+    if (this.log) for (const ev of events) this.log.push({ target, ev });
+    if (target === "weather") { this.weather.port.postMessage({ events }); return; }
+    this.channels.get(target)?.node.port.postMessage({ events });
+  }
+  params(id: string, p: Partial<EngineParams> | Partial<GranularEngineParams>, when: number) { this.send(id, [{ t: "params", time: when, p } as NodeEvent]); }
+
+  setMix(id: string, m: { gain: number; pan: number; reverb: number; delay: number; chorus: number }, when: number, solo: boolean) {
+    const c = this.channels.get(id); if (!c) return;
+    const g = solo ? m.gain : m.gain;
+    c.gain.gain.setTargetAtTime(g, when, 0.05); c.pan.pan.setTargetAtTime(m.pan, when, 0.05);
+    c.rev.gain.setTargetAtTime(m.reverb, when, 0.1); c.del.gain.setTargetAtTime(m.delay, when, 0.1); c.cho.gain.setTargetAtTime(m.chorus, when, 0.1);
+    this.log?.push({ target: id, ev: { t: "mix", time: when, ...m, gain: g } });
+  }
+
+  setTempo(bpm: number, when: number) {
+    const t = Math.min(3.9, (60 / bpm) * 0.75); // dotted eighth
+    this.delayL.delayTime.setTargetAtTime(t, when, 0.2); this.delayR.delayTime.setTargetAtTime(t, when, 0.2);
+  }
+  setChorusDepth(d: number, when: number) { for (const g of this.choDepth) g.gain.setTargetAtTime(0.0015 + d * 0.004, when, 0.3); }
+  setFog(fog: number) {
+    const key = `${Math.round(fog * 8)}`; if (key === this.irKey) return; this.irKey = key;
+    this.reverb.buffer = makeIR(this.ctx, 2.2 + fog * 5, 0.3 + fog * 0.6);
+  }
+  dispose() { for (const l of this.choLfos) try { l.stop(); } catch { /* already stopped */ } this.mix.disconnect(); this.master.disconnect(); }
+}
+
+export function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 100000 + 1; }
+
+let moduleLoaded = new WeakSet<BaseAudioContext>();
+export async function loadWorklets(ctx: BaseAudioContext) {
+  if (moduleLoaded.has(ctx)) return;
+  await ctx.audioWorklet.addModule(workletUrl);
+  moduleLoaded.add(ctx);
+}
+export function resetWorkletCache() { moduleLoaded = new WeakSet(); }
