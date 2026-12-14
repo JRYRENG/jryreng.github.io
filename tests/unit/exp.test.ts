@@ -230,3 +230,13 @@ test("symbol channel: a margin around the strokes, open only at stroke ends; age
   e.C[k2] = 5; e.step(); assert.equal(e.C[k2], 0, "no trail stays in the margin");
   assert.deepEqual(e.env, env0, "the terrain itself is not painted");
 });
+
+test("drop on demand: the Drop button sends one full drop to the organism", async () => {
+  const { Modulator, DEFAULT_SETTINGS } = await import("../../apps/slime/src/exp/modulate.ts");
+  const m = new Modulator(1, structuredClone(DEFAULT_SETTINGS));
+  m.triggerDrop(); m.triggerDrop();
+  const ev = m.growth([], 1 / 32).events.filter(e => e.kind === "drop");
+  assert.equal(ev.length, 2); assert.ok(ev[0].s > 0.5 && ev[0].t !== ev[1].t, JSON.stringify(ev));
+  assert.equal(m.dropCount, 2, "the canvas speaker sees it too");
+  assert.equal(m.growth([], 1 / 32).events.length, 0, "sent once");
+});

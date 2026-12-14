@@ -116,6 +116,8 @@ export class Modulator {
   // beat-drop detector: sustained energy (~0.6 s) against the slow background (~6 s); a drop is a sudden sustained jump
   private eMid = 0; private eSlow = 0; private eT = 0; private dropAt = -1e9; private drops: { t: number; s: number }[] = [];
   dropCount = 0;
+  /** A drop on demand, as strong as a big detected one. */
+  triggerDrop(s = 1.3) { const t = (this.last?.t ?? 0) + 1e-3 * (this.dropCount + 1); this.dropAt = t; this.dropCount++; if (this.drops.length < 4) this.drops.push({ t, s }); }
   private auto: Record<Family, number> = { pulse: 0.3, fracture: 0, bloom: 0, chop: 0, atmosphere: 0.3, percussion: 0 };
   private bloomGrow: { x: number; y: number; t: number }[] = [];
   private manualFire = false;

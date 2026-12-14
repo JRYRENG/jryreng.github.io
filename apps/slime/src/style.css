@@ -58,7 +58,8 @@ body[data-mode="landing"] #dock { display: none; }
 body[data-mode="build"] .transport button, body[data-mode="compete"] .transport, body[data-mode="compete"] .modes { display: none; }
 .top-actions .rec { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
 .top-actions .rec.on { border-color: #E8BACB; color: #E8BACB; }
-body:not([data-mode="control"]) .top-actions .rec { display: none; }
+body:not([data-mode="control"]) .top-actions .rec, body:not([data-mode="control"]) .top-actions .drop { display: none; }
+.top-actions .drop, .top-actions .hide { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
 .top-actions .home { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
 body[data-mode="landing"] .top-actions .home { display: none; }
 details.adv { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; }
@@ -136,7 +137,7 @@ kbd { font-family: var(--mono); font-size: 0.75em; border: 1px solid var(--line)
 /* ---- experimental features: movable, collapsible control center on the left ---- */
 .top-actions .exp-btn { width: auto; border-radius: 999px; padding: 0 12px; font-size: 0.75rem; letter-spacing: 0.04em; }
 .top-actions .exp-btn[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
-body:not([data-mode="control"]) .top-actions .exp-btn, body:not([data-mode="control"]) #exp { display: none; }
+body[data-mode="landing"] .top-actions .exp-btn, body[data-mode="compete"] .top-actions .exp-btn, body:not([data-mode="control"]) #exp { display: none; }   /* Build shows it too: it opens the Living Canvas */
 body.exp-capturing .top-actions .exp-btn::after { content: " ●"; color: var(--hazard); }
 #exp { position: fixed; left: 14px; top: 64px; width: 340px; max-height: calc(100dvh - 150px); display: flex; flex-direction: column; z-index: 6;
   background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(12px); font-size: 0.8rem; }
@@ -170,12 +171,12 @@ body.exp-capturing .top-actions .exp-btn::after { content: " ●"; color: var(--
 @media (max-width: 760px) {
   #exp { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto !important; max-height: 62dvh; border-radius: 14px 14px 0 0; z-index: 8; }
   #exp .route { grid-template-columns: 1fr 1fr 1fr 1fr; }
-  .top-actions .exp-btn { padding: 0 8px; }
+  .top-actions .exp-btn, .top-actions .drop, .top-actions .hide { padding: 0 8px; }
 }
 body.clean #exp { opacity: 0; pointer-events: none; }
 
 /* clean view */
-body.clean #top, body.clean #dock, body.clean #panel, body.clean #legend { opacity: 0; pointer-events: none; }
+body.clean #top, body.clean #dock, body.clean #panel, body.clean #legend, body.clean #overlay, body.clean #toast { opacity: 0; pointer-events: none; }   /* nothing but the slime */
 body.clean #top { opacity: 0; } body.clean #top:hover { opacity: 1; pointer-events: auto; }
 body.clean #top .top-actions { pointer-events: auto; }
 

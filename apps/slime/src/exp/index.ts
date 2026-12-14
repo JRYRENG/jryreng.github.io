@@ -258,6 +258,8 @@ export class Experimental {
     this.host.send("grow", g); this.growOn = true;
   }
   reseed() { this.host.reseed(); }
+  /** A beat drop on demand (the Drop button): the same surge a detected drop gives. Needs live audio (the growth module runs on it). */
+  drop() { if (!this.s.audioOn || !(this.offline || this.input.kind)) return false; this.mod.triggerDrop(); return true; }
   /** Live growth telemetry from the simulation (diagnostics view). */
   diagnostics() {
     const g = (this.host.frame() as unknown as { growth?: Record<string, number> } | null)?.growth;

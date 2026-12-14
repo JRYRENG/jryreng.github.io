@@ -667,6 +667,9 @@ function placeCrop() {
 }
 
 // ---------------- wiring ----------------
+/** The Experimental button works from Build too: it opens the Living Canvas, then the panel. */
+function openExp() { if (S.mode === "landing" || S.mode === "compete") return; if (S.mode !== "control") { go("control"); expPanel.toggle(true); } else expPanel.toggle(); }
+function dropNow() { toast(exp.drop() ? "Drop" : "Turn on audio (Experimental › Enable audio) to drop"); }
 document.addEventListener("click", e => {
   const t = (e.target as Element).closest<HTMLElement>("[data-go],[data-act]"); if (!t) return;
   if (t.dataset.go) return go(t.dataset.go as Mode);
@@ -676,7 +679,8 @@ document.addEventListener("click", e => {
     case "step": setRunning(false); send("step", { n: 1 }); break;
     case "reset": if (S.mode === "compete") compete.reset(); else { loadMap(S.map, freshSeed()); toast(`Restarted from the spores · seed ${S.seed}`); } break;
     case "record": liveRecord(); break;
-    case "exp": if (S.mode === "control") expPanel.toggle(); break;
+    case "exp": openExp(); break;
+    case "drop": dropNow(); break;
     case "help": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
     case "hide": document.body.classList.toggle("clean"); break;
     case "fullscreen": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is not available here")); break;
@@ -697,7 +701,8 @@ window.addEventListener("keydown", e => {
     case "s": case "S": setRunning(false); send("step", { n: 1 }); break;
     case "h": case "H": document.body.classList.toggle("clean"); break;
     case "f": case "F": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
-    case "x": case "X": if (S.mode === "control") expPanel.toggle(); break;
+    case "x": case "X": openExp(); break;
+    case "d": case "D": if (S.mode === "control") dropNow(); break;
     case "g": case "G": if (S.mode === "control" && exp.s.sym.enabled) exp.request(null); break;
     case "1": go("build"); break; case "2": go("control"); break; case "3": go("compete"); break;
     case "?": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
