@@ -187,3 +187,13 @@ table.matrix td.val { font-family: var(--mono); font-size: .62rem; color: var(--
 .tour-card .btnrow { display: flex; gap: 6px; align-items: center; }
 .tour-card .btn[disabled] { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { .tour-ring, .tour-card { transition: none; } }
+
+/* note editor: one instrument at a time */
+.ins-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 8px; }
+.ins-tabs button { display: flex; align-items: center; gap: 6px; padding: 6px 11px 6px 8px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.03); font-size: .76rem; color: var(--dim); }
+.ins-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--ink); background: rgba(237,197,173,.12); }
+.ins-tabs small { color: var(--dim); font-size: .66rem; }
+.edit-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.edit-opts .chips { margin: 0; }
+.edit-opts label { font-size: .74rem; color: var(--dim); }
+.clip-chips .add { border-style: dashed; }

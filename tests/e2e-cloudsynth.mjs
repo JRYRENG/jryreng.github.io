@@ -199,6 +199,22 @@ try {
     check("piano roll: the eraser removes a note (works without right-click)", n2 === n0, `${n1} → ${n2}`);
     await p.click('.chips button:has-text("Draw")');
   } else check("piano roll: clicking adds a note", false, "no roll");
+  // one instrument at a time: tabs pick the instrument, "+ New part" opens its own piano roll
+  const ed1 = await A(async () => {
+    const a = window.__cs, bass = a.project.instruments.find(i => i.role === "bass");
+    document.querySelector(`.ins-tabs [data-ins="${bass.id}"]`).click(); await new Promise(r => setTimeout(r, 200));
+    const before = a.project.clips.filter(c => c.instrumentId === bass.id).length;
+    [...document.querySelectorAll(".clip-chips button.add")][0].click(); await new Promise(r => setTimeout(r, 200));
+    const after = a.project.clips.filter(c => c.instrumentId === bass.id).length;
+    const heading = [...document.querySelectorAll(".note-editor h3")].map(e => e.textContent).join(" | ");
+    [...document.querySelectorAll(".edit-opts .chips button")].find(b => b.textContent === "Only my notes").click();
+    const hear = document.querySelector(".edit-opts input[type=checkbox]"); hear.click(); await new Promise(r => setTimeout(r, 100));
+    const solo = a.project.instruments.filter(i => i.mix.solo).map(i => i.id);
+    hear.click();
+    return { before, after, heading, source: a.project.instruments.find(i => i.id === bass.id).source, solo: solo.length === 1 && solo[0] === bass.id, unsolo: !a.project.instruments.some(i => i.mix.solo), name: bass.name };
+  });
+  check("notes: an instrument tab opens that instrument's own part, with only-my-notes and hear-only", ed1.after === ed1.before + 1 && ed1.heading.includes(ed1.name) && ed1.source === "arrangement" && ed1.solo && ed1.unsolo, JSON.stringify(ed1));
+  await A(() => { const a = window.__cs; a.store.update("t", p => { for (const i of p.instruments) i.source = "generative"; p.music.autonomy = "auto"; }, false); });
   const midiDl = p.waitForEvent("download", { timeout: 8000 });
   await p.click('[data-act="file"]'); await p.click('text=Export MIDI (clips and drums)');
   const md = await midiDl, mpath = await md.path(), mbytes = readFileSync(mpath);

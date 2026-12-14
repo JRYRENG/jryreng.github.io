@@ -1,12 +1,12 @@
 {
-  "date": "2026-12-14T05:21:33.197Z",
-  "passed": 34,
-  "total": 34,
+  "date": "2026-12-14T05:48:38.531Z",
+  "passed": 35,
+  "total": 35,
   "results": [
     {
       "name": "boots: app, simulation and panel",
       "ok": true,
-      "detail": "218 sim steps"
+      "detail": "222 sim steps"
     },
     {
       "name": "tour: opens on the first visit and every step points at its control",
@@ -26,7 +26,7 @@
     {
       "name": "first gesture starts sound and the sky plays music",
       "ok": true,
-      "detail": "max peak over 2 s 0.301, up to 8 voices"
+      "detail": "max peak over 2 s 0.315, up to 8 voices"
     },
     {
       "name": "first start: only the pad plays (no bass, arpeggio or percussion)",
@@ -36,17 +36,17 @@
     {
       "name": "full-tune switch: bass and arpeggio join the pad",
       "ok": true,
-      "detail": "{\"pad\":9,\"arp\":12,\"bass\":4}, button \"Full tune\""
+      "detail": "{\"pad\":9,\"arp\":9,\"bass\":4}, button \"Full tune\""
     },
     {
       "name": "master limiter keeps the output below full scale",
       "ok": true,
-      "detail": "max peak 0.273 (ceiling −0.8 dBFS = 0.912)"
+      "detail": "max peak 0.361 (ceiling −0.8 dBFS = 0.912)"
     },
     {
       "name": "sky → sound: cloud over the sun lowers the filter cutoff sent to the synth",
       "ok": true,
-      "detail": "1985 Hz clear → 60 Hz overcast"
+      "detail": "1986 Hz clear → 60 Hz overcast"
     },
     {
       "name": "time of day morphs the waveform (dawn triangle, day square, evening sine, night saw/supersaw)",
@@ -56,17 +56,17 @@
     {
       "name": "sound → sky: notes create real pressure waves in the simulated field",
       "ok": true,
-      "detail": "rms p 0.004 with sound→sky off, 0.980 on"
+      "detail": "rms p 0.006 with sound→sky off, 0.890 on"
     },
     {
       "name": "sculpt: erasing removes cloud from the middle layer (vs the same sky left alone)",
       "ok": true,
-      "detail": "left alone -0.017, erased -0.079"
+      "detail": "left alone -0.014, erased -0.073"
     },
     {
       "name": "sculpt: painting adds it back (vs left alone)",
       "ok": true,
-      "detail": "left alone -0.013, painted 0.031"
+      "detail": "left alone -0.014, painted 0.027"
     },
     {
       "name": "eraser: deletes the cloud and the star it touches",
@@ -114,6 +114,11 @@
       "detail": "37 → 36"
     },
     {
+      "name": "notes: an instrument tab opens that instrument's own part, with only-my-notes and hear-only",
+      "ok": true,
+      "detail": "{\"before\":1,\"after\":2,\"heading\":\"Piano rollThunder bass · Part 2\",\"source\":\"arrangement\",\"solo\":true,\"unsolo\":true,\"name\":\"Thunder bass\"}"
+    },
+    {
       "name": "export: MIDI file is a valid Standard MIDI File with tracks",
       "ok": true,
       "detail": "evening-sky.mid, 1392 bytes, 4 tracks"
@@ -121,12 +126,12 @@
     {
       "name": "export: WAV mix of the recording contains the music",
       "ok": true,
-      "detail": "6.1 s, peak 0.566"
+      "detail": "6.0 s, peak 0.562"
     },
     {
       "name": "export: stems, one WAV per instrument plus sky percussion, rendered offline",
       "ok": true,
-      "detail": "5 files, peaks 0.404,0.186,0.183,0.273"
+      "detail": "5 files, peaks 0.43,0.162,0.12,0.318"
     },
     {
       "name": "independent skies and the panorama view",
@@ -136,7 +141,7 @@
     {
       "name": "granular: a grain cloud sounds, holds a spectral freeze, and its grains fall as rain",
       "ok": true,
-      "detail": "peak 0.172, frozen 0.048, 32 drops"
+      "detail": "peak 0.182, frozen 0.045, 31 drops"
     },
     {
       "name": "mood: Night haze sets key, scale, tempo and the instruments' sounds",
@@ -146,7 +151,7 @@
     {
       "name": "sounds: picking a preset changes the synth and plays a phrase on it",
       "ok": true,
-      "detail": "{\"fm\":1,\"follow\":false,\"voices\":4}"
+      "detail": "{\"fm\":1,\"follow\":false,\"voices\":5}"
     },
     {
       "name": "persistence: the project autosaves and comes back after a reload",
@@ -161,7 +166,7 @@
     {
       "name": "renders continuously in software rendering",
       "ok": true,
-      "detail": "6.0 fps in SwiftShader at 1280×760"
+      "detail": "6.3 fps in SwiftShader at 1280×760"
     },
     {
       "name": "simulation stayed finite (watchdog never had to reset a sky)",

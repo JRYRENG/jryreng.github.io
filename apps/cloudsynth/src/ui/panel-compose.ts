@@ -40,6 +40,8 @@ export function composePanel(ctx: PanelCtx) {
     btn("Continue evolving", () => { app.evolve(); toast("Clips play and seed the conductor's motifs"); ctx.rerender(); }, "", "Frozen clips become motifs the conductor develops"),
     P.clips.length ? btn("Clear clips", () => { app.store.update("Clear clips", p => { p.clips = []; p.drums = []; }); currentClip = null; ctx.rerender(); }) : null));
 
+  const editorAt = out.length; // the arrangement and piano roll are moved up here at the end
+
   out.push(section("Music"));
   out.push(h("div", { class: "grid2" },
     select("Key", NOTE_NAMES.map((n, i) => [String(i), n] as [string, string]), String(P.music.key), v => app.store.update("Key", p => { p.music.key = +v; })),
@@ -70,6 +72,7 @@ export function composePanel(ctx: PanelCtx) {
       select("Sky", P.skies.map(s => [s.id, s.name] as [string, string]), ins.skyId, v => app.store.update("Instrument sky", p => { I(p).skyId = v; }), "adv"),
       h("div", { class: "btnrow" },
         flag(app, "Mute", p => I(p).mix, "mute"), flag(app, "Solo", p => I(p).mix, "solo"),
+        btn("Edit notes", () => { app.instrument = ins.id; document.querySelector<HTMLButtonElement>(`.ins-tabs [data-ins="${ins.id}"]`)?.click(); document.querySelector(".note-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, "", "Open this instrument's piano roll"),
         btn("Edit sound", () => { app.instrument = ins.id; document.querySelector<HTMLButtonElement>('[data-mode="lab"]')?.click(); }),
         P.instruments.length > 1 ? btn("Remove", () => { if (confirm(`Remove ${ins.name}${P.clips.some(c => c.instrumentId === ins.id) ? " and its clips" : ""}?`)) { app.removeInstrument(ins.id); ctx.rerender(); } }) : null));
     row.addEventListener("toggle", () => { if ((row as HTMLDetailsElement).open) app.instrument = ins.id; });
@@ -91,7 +94,11 @@ export function composePanel(ctx: PanelCtx) {
   if (sky.stars.length) out.push(h("div", { class: "btnrow" }, btn("Clear stars", () => { app.store.update("Clear stars", p => { p.skies.find(s => s.id === sky.id)!.stars = []; }); ctx.rerender(); })));
 
   // ---------- arrangement ----------
-  out.push(section("Arrangement", "double-click a lane for a new clip"));
+  const editorFrom = out.length;
+  out.push(section("Notes", "pick an instrument, then write its part"));
+  const clipWrap = h("div", { class: "note-editor" });
+  out.push(clipWrap);
+  out.push(section("Arrangement", "every part on a timeline · double-click a lane for a new one"));
   const tl = new Timeline(app);
   if (currentClip && !P.clips.some(c => c.id === currentClip)) currentClip = null;
   if (!currentClip) currentClip = P.clips.find(c => c.instrumentId === app.instrument)?.id ?? P.clips[0]?.id ?? null;
@@ -104,14 +111,42 @@ export function composePanel(ctx: PanelCtx) {
     btn("Import MIDI", async () => { const f = await pickFile(".mid,.midi,audio/midi"); if (f) { const r = await importMidiFile(app, f); toast(r); ctx.rerender(); } }),
     btn("Record take (R)", () => document.querySelector<HTMLButtonElement>('.transport [aria-label="Record take"]')?.click())));
 
-  const clipWrap = h("div");
-  out.push(clipWrap);
+  /** A new empty clip for one instrument, placed after its last clip; makes sure clips are heard. */
+  function newClip(insId: string) {
+    const id = `clip${Date.now().toString(36)}`, bl = app.conductor.barLen();
+    app.store.update("New clip", p => {
+      const mine = p.clips.filter(c => c.instrumentId === insId), start = mine.reduce((e, c) => Math.max(e, c.start + c.length), 0);
+      p.clips.push({ id, instrumentId: insId, start, length: bl * 2, loop: mine.length === 0, notes: [], automation: [], name: `Part ${mine.length + 1}` });
+      const i = p.instruments.find(i => i.id === insId); if (i && i.source === "generative") i.source = "both";
+      if (p.music.autonomy === "auto") p.music.autonomy = "hybrid";
+    });
+    currentClip = id; buildClip();
+  }
+
   function buildClip() {
     clipWrap.replaceChildren(); tl.selected = currentClip;
-    const clip = app.project.clips.find(c => c.id === currentClip);
-    if (!clip) {
-      clipWrap.append(section("Piano roll"), note("No clip selected. Create one for the selected instrument, freeze the generated music, record a take or import MIDI."),
-        h("div", { class: "btnrow" }, btn("New clip", () => { const id = `clip${Date.now().toString(36)}`; const bl = app.conductor.barLen(); app.store.update("New clip", p => { p.clips.push({ id, instrumentId: app.instrument, start: 0, length: bl * 2, loop: true, notes: [], automation: [], name: "Clip" }); const i = p.instruments.find(i => i.id === app.instrument); if (i && i.source === "generative") i.source = "both"; if (p.music.autonomy === "auto") p.music.autonomy = "hybrid"; }); currentClip = id; buildClip(); }, "primary")));
+    const P2 = app.project;
+    let clip = P2.clips.find(c => c.id === currentClip);
+    const editing = clip?.instrumentId ?? app.instrument ?? P2.instruments[0]?.id;
+    const eIns = insOf(P2, editing);
+    // 1. which instrument: one tab each
+    clipWrap.append(h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Instrument to edit" }, ...P2.instruments.map(i => {
+      const n = P2.clips.filter(c => c.instrumentId === i.id).length;
+      return h("button", { type: "button", role: "tab", "data-ins": i.id, "aria-selected": String(i.id === editing), onclick: () => { app.instrument = i.id; currentClip = P2.clips.find(c => c.instrumentId === i.id)?.id ?? null; buildClip(); } },
+        h("i", { class: "swatch", style: `background:${i.color}` }), i.name, n ? h("small", {}, ` ${n}`) : null);
+    })));
+    if (!eIns) return;
+    // 2. how it plays while you work on it
+    const mine = P2.clips.filter(c => c.instrumentId === eIns.id);
+    clipWrap.append(h("div", { class: "edit-opts" },
+      chips(["arrangement", "both"] as const, (eIns.source === "generative" ? "both" : eIns.source) as "both", v => { app.store.update("Note source", p => { const x = insOf(p, eIns.id); if (x) x.source = v; if (p.music.autonomy === "auto") p.music.autonomy = "hybrid"; }); toast(v === "arrangement" ? `${eIns.name} now plays only your notes` : `${eIns.name} plays your notes and what the sky composes`); }, v => (v === "arrangement" ? "Only my notes" : "My notes + the sky")),
+      h("label", { class: "inline", title: "Mutes every other instrument so you hear just this one (Solo)" }, h("input", { type: "checkbox", checked: eIns.mix.solo && P2.instruments.filter(i => i.mix.solo).length === 1, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; app.store.update("Solo", p => { for (const i of p.instruments) i.mix.solo = on && i.id === eIns.id; }); } }), ` Hear only ${eIns.name}`)));
+    if (P2.music.autonomy === "auto" && mine.length) clipWrap.append(note("'The sky' composes everything right now, so your notes are silent. Pick 'Only my notes' or 'My notes + the sky' above to hear them."));
+    // 3. its parts (clips)
+    clipWrap.append(h("div", { class: "chips clip-chips" }, ...mine.map(c => h("button", { type: "button", "aria-pressed": String(c.id === clip?.id), onclick: () => { currentClip = c.id; buildClip(); } }, `${c.name} · ${c.notes.length} notes`)),
+      h("button", { type: "button", class: "add", onclick: () => newClip(eIns.id) }, mine.length ? "+ New part" : `+ Start a part for ${eIns.name}`)));
+    if (!clip || clip.instrumentId !== eIns.id) {
+      clipWrap.append(note(`${eIns.name} has no notes of its own yet. Start a part to open its piano roll, or freeze what the sky played, record a take (R) or import MIDI.`));
       return;
     }
     const C = (p: Project): Clip => p.clips.find(c => c.id === clip.id) ?? clip;
@@ -127,7 +162,7 @@ export function composePanel(ctx: PanelCtx) {
         slider("Bend to (cents)", n.bend?.length ? n.bend[n.bend.length - 1].cents : 0, -1200, 1200, 25, v => app.store.update("Pitch bend", p => { const x = N(p); x.bend = v === 0 ? undefined : [{ t: 0, cents: 0 }, { t: 0.35, cents: 0 }, { t: 1, cents: v }]; }), v => `${v > 0 ? "+" : ""}${Math.round(v)}¢`, { title: "Glides the note's pitch over its length" }));
     };
     clipWrap.append(
-      section("Piano roll", `${clip.name} · ${ins?.name ?? ""}`),
+      section("Piano roll", `${ins?.name ?? ""} · ${clip.name}${app.seq.transport.playing ? "" : " · press Space to hear it"}`),
       chips(["draw", "path", "velocity", "erase"] as const, rollTool, v => { rollTool = v; roll.tool = v; }, v => ({ draw: "Draw", path: "Freehand path", velocity: "Velocity", erase: "Eraser" })[v]),
       chips(["1", "0.5", "0.25", "0.3333", "0.1667", "0"] as const, String(rollGrid) as "0.25", v => { rollGrid = +v; roll.grid = +v; }, v => ({ "1": "1/4", "0.5": "1/8", "0.25": "1/16", "0.3333": "1/8T", "0.1667": "1/16T", "0": "free" })[v], "adv"),
       roll.canvas,
@@ -145,6 +180,7 @@ export function composePanel(ctx: PanelCtx) {
       automationEditor(ctx, clip.id));
   }
   buildClip();
+  out.splice(editorAt, 0, ...out.splice(editorFrom));
   return out;
 }
 
