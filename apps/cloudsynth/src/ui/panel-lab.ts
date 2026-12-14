@@ -19,7 +19,9 @@ export function labPanel(ctx: PanelCtx) {
   if (!ins) return [note("No instruments. Add one in Compose.")];
   const id = ins.id, I = (p: Project) => insOf(p, id) ?? p.instruments[0], S = (p: Project) => I(p).synth;
   const out: (Node | null)[] = [];
-  out.push(select("Instrument", P.instruments.map(i => [i.id, `${i.name} (${i.kind === "granular" ? "grains" : i.role})`] as [string, string]), id, v => { app.instrument = v; ctx.rerender(); }));
+  // the same selection as Notes in Compose (one shared state, no separate instrument dropdown)
+  out.push(h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Selected instrument" }, ...P.instruments.map(i => h("button", { type: "button", role: "tab", "data-ins": i.id, "aria-selected": String(i.id === id), onclick: () => app.selectInstrument(i.id) }, h("i", { class: "swatch", style: `background:${i.color}` }), i.name))));
+  out.push(h("div", { class: "btnrow" }, btn(P.view.overlay.show ? "Hide signal views" : "Show signal views", () => { app.store.update("Waveform overlay", p => { p.view.overlay.show = !p.view.overlay.show; }, false); app.emit("overlay"); ctx.rerender(); }, "", "Raw and processed signal, spectrum, filter response, envelopes and modulation over the sky")));
 
   // ---------- sound presets: a starting point; every slider below still edits it ----------
   const groups = ["Pads", "Melody", "Bass"] as const;

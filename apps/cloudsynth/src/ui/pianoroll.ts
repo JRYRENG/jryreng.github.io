@@ -4,14 +4,18 @@
 import type { App } from "../app.ts";
 import type { Clip, Note, Project } from "../state/project.ts";
 import { uid } from "../state/project.ts";
-import { scaleOf, inScale, quantize, noteName } from "../music/theory.ts";
+import { noteName } from "../music/theory.ts";
+import { snapGrid, snapPitch, inGrid } from "../music/snap.ts";
 import { songPos } from "../music/sequencer.ts";
 
 export type RollTool = "draw" | "path" | "velocity" | "erase";
 
 export class PianoRoll {
   canvas: HTMLCanvasElement; app: App; clipId: string;
-  tool: RollTool = "draw"; grid = 0.25; snapScale = true; lo = 48; rows = 30;
+  tool: RollTool = "draw"; lo = 48; rows = 30;
+  /** timing grid, pitch enforcement and highlighting come from the project's pitch snap (independent) */
+  get grid() { return this.app.project.music.snap.quantize; }
+  get snapScale() { return this.app.project.music.snap.enforce; }
   selected: string | null = null;
   onSelect: ((n: Note | null) => void) | null = null;
   private drag: null | { kind: "move" | "resize" | "path" | "vel" | "erase"; id?: string; b0: number; p0: number; start0: number; pitch0: number; dur0: number; vel0: number; y0: number; path: { b: number; p: number }[] } = null;
@@ -40,7 +44,7 @@ export class PianoRoll {
   }
   private snapB(b: number) { return this.grid > 0 ? Math.round(b / this.grid) * this.grid : b; }
   private floorB(b: number) { return this.grid > 0 ? Math.floor(b / this.grid) * this.grid : b; }
-  private snapP(p: number) { const m = this.app.project.music; return this.snapScale ? quantize(p, m.key, scaleOf(m.scale)) : p; }
+  private snapP(p: number) { const m = this.app.project.music; return this.snapScale ? snapPitch(p, snapGrid(m.snap, m)) : p; }
   private hit(b: number, p: number, x: number) {
     const c = this.clip(this.app.project); if (!c) return null;
     const g = this.geom();
@@ -117,13 +121,13 @@ export class PianoRoll {
     if (!r.width) return;
     if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
     const x = cv.getContext("2d")!; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, r.width, r.height);
-    const g = this.geom(), m = this.app.project.music, sc = scaleOf(m.scale), bl = this.app.conductor.barLen();
+    const g = this.geom(), m = this.app.project.music, grid = snapGrid(m.snap, m), hl = m.snap.highlight, bl = this.app.conductor.barLen();
     for (let i = 0; i < this.rows; i++) {
       const p = this.lo + i, y = g.py(p);
       const black = [1, 3, 6, 8, 10].includes(((p % 12) + 12) % 12);
-      x.fillStyle = inScale(p, m.key, sc) ? "rgba(196,181,229,.07)" : "rgba(0,0,0,.12)"; x.fillRect(g.kw, y, g.W, g.rowH);
+      x.fillStyle = !hl ? (black ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.02)") : inGrid(p, grid) ? "rgba(196,181,229,.08)" : "rgba(0,0,0,.14)"; x.fillRect(g.kw, y, g.W, g.rowH);
       x.fillStyle = black ? "#1d2140" : "#d9d6ea"; x.fillRect(0, y + 0.5, g.kw - 4, g.rowH - 1);
-      if (((p - m.key) % 12 + 12) % 12 === 0) { x.fillStyle = "#EDC5AD"; x.font = "9px system-ui"; x.fillText(noteName(p), 2, y + g.rowH - 2); }
+      if (((p - grid.root) % 12 + 12) % 12 === 0) { x.fillStyle = "#EDC5AD"; x.font = "9px system-ui"; x.fillText(noteName(p), 2, y + g.rowH - 2); }
     }
     for (let b = 0; b <= g.len + 1e-6; b += this.grid > 0 ? this.grid : 0.25) {
       const isBar = Math.abs(b / bl - Math.round(b / bl)) < 1e-6, isBeat = Math.abs(b - Math.round(b)) < 1e-6;

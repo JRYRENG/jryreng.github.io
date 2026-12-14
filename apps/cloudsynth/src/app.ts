@@ -4,12 +4,19 @@ import { Store } from "./state/store.ts";
 import { newProject, uid, defaultInstrument, defaultSky, type Project, type Sky, type Instrument, type Role, type Layer } from "./state/project.ts";
 import { Renderer, type Pane } from "./render/renderer.ts";
 import { SkyEngine, type SkyRuntime, type FieldQuality } from "./world/skies.ts";
-import { fieldX, PARALLAX, type Bird } from "./world/objects.ts";
+import { fieldX, PARALLAX, type Bird, type Bolt } from "./world/objects.ts";
 import { sunPos, moonPos } from "./world/celestial.ts";
-import { Graph, loadWorklets, type NodeEvent, type SampleData, type LoggedEvent } from "./audio/engine.ts";
+import { Graph, loadWorklets, tableSig, type NodeEvent, type SampleData, type LoggedEvent, type BusName } from "./audio/engine.ts";
+import { customTable, type EngineParams } from "./audio/dsp/synth.ts";
+import { stepRegion, beatStrikes, cueStrikes, pointIn, thunderDelay, strikeDepth, newRegionState, type RegionState } from "./world/lightning.ts";
+import { sampleGrid } from "./world/environment.ts";
+import type { LightningRegion, Audition } from "./state/project.ts";
+import { segments } from "./music/sequencer.ts";
+import { SkyFx, skyFxParams } from "./audio/skyfx.ts";
+import type { TempoTracker } from "./audio/dsp/tempo.ts";
 import { Analyzer } from "./audio/analysis.ts";
 import { Conductor, type SkyInputs } from "./music/conductor.ts";
-import { Sequencer, workerClock } from "./music/sequencer.ts";
+import { Sequencer, workerClock, type Audibility } from "./music/sequencer.ts";
 import { scaleOf, quantize, degreeToMidi } from "./music/theory.ts";
 import { contributions, engineParams, modulated, ModState, emptyAudio, type AudioFeatures, type Sources } from "./mod/matrix.ts";
 import type { GranularEngineParams } from "./audio/dsp/granular.ts";
@@ -28,7 +35,16 @@ export class App {
   ctx: AudioContext | null = null; graph: Graph | null = null; analyzer: Analyzer | null = null; extAnalyzer: Analyzer | null = null;
   conductor: Conductor; seq: Sequencer; modState = new ModState();
   mode: Mode = "sculpt"; tool: Tool = "paint"; composeTool: "star" | "erase" = "star"; layer: Layer = 1; brushSize = 0.08; brushAmount = 1;
-  selected: string | null = null; instrument: string;
+  selected: string | null = null; selectedRegion: string | null = null;
+  /** The one selected instrument (Notes, piano roll, waveform editor, Lab and live playing all use it). */
+  instrument: string;
+  regionState = new Map<string, RegionState>();
+  /** live engine parameters of the selected instrument (what the worklet is actually told), and their recent history */
+  /** imported audio: its sky effects and its tempo tracker (Visualize) */
+  skyFx: SkyFx | null = null; tempo: TempoTracker | null = null;
+  liveParams: EngineParams | null = null; paramHist: { t: number; cutoff: number; drive: number; gain: number; wt: number; detune: number }[] = [];
+  private pendingStrikes: { sky: string; region: string; time: number; x: number; y: number; depth: number }[] = [];
+  private lastAccent = 0;
   soundOn = false; starting = false;
   audio: AudioFeatures = emptyAudio(); extAudio: AudioFeatures = emptyAudio();
   visualSource: "internal" | "external" = "internal";
@@ -51,7 +67,8 @@ export class App {
     this.skies = new SkyEngine(this.renderer, id => this.worldEvents(id));
     this.applyQuality();
     this.skies.ensure(this.store.project.skies);
-    this.instrument = this.store.instrumentsOf(this.store.project.view.sky)[0]?.id ?? this.store.project.instruments[0]?.id;
+    const v = this.store.project.view;
+    this.instrument = (this.store.project.instruments.some(i => i.id === v.instrument) ? v.instrument : null) ?? this.store.instrumentsOf(v.sky)[0]?.id ?? this.store.project.instruments[0]?.id;
     this.conductor = new Conductor(this.store.project.music);
     this.seq = new Sequencer(this.conductor, {
       note: (ins, pitch, vel, time, dur, source, bend) => this.scheduleNote(ins, pitch, vel, time, dur, source, bend),
@@ -83,7 +100,9 @@ export class App {
   private onProject(p: Project, label: string) {
     this.skies.ensure(p.skies);
     this.conductor.setMusic(p.music);
-    if (!p.instruments.some(i => i.id === this.instrument)) this.instrument = this.store.instrumentsOf(p.view.sky)[0]?.id ?? p.instruments[0]?.id;
+    if (!p.instruments.some(i => i.id === this.instrument)) this.instrument = (p.instruments.some(i => i.id === p.view.instrument) ? p.view.instrument : null) ?? this.store.instrumentsOf(p.view.sky)[0]?.id ?? p.instruments[0]?.id;
+    else if (p.view.instrument && p.view.instrument !== this.instrument && p.instruments.some(i => i.id === p.view.instrument)) this.instrument = p.view.instrument; // undo/redo/load
+    if (this.graph) this.applyBuses();
     if (this.graph) this.syncChannels();
     this.emit(label === "undo" || label === "redo" || label === "load" ? "project" : "edit");
   }
@@ -106,7 +125,9 @@ export class App {
       }
       await this.ctx.resume();
       this.soundOn = true;
-      if (!this.seq.transport.playing && this.project.music.autonomy !== "manual") this.play();
+      this.applyBuses();
+      // Sound on means the atmosphere is heard (rain, wind, air, aurora, storm). Music starts only when
+      // the user presses Play: nothing melodic plays by itself.
     } finally { this.starting = false; this.emit("sound"); }
   }
   async toggleSound() {
@@ -133,13 +154,48 @@ export class App {
       const assetId = ins.kind === "granular" ? ins.granular.assetId : ins.synth.sample.assetId;
       if (!ch || ch.kind !== ins.kind) { if (ch) g.removeChannel(ins.id); g.addChannel(ins, [], this.samples); continue; }
       if (ch.sampleId !== assetId) { const s = assetId ? this.samples.get(assetId) : ins.kind === "granular" ? this.samples.get("__default_granular") : null; ch.node.port.postMessage({ sample: s?.chs ?? null, sampleRate: s?.rate ?? 48000 }); ch.sampleId = assetId; }
-      const wt = ins.synth.wavetable;
-      if (ch.table !== wt.table || (wt.table === "custom" && ch.customLen !== wt.custom.length)) { ch.node.port.postMessage({ table: wt.table, custom: wt.custom }); ch.table = wt.table; ch.customLen = wt.custom.length; }
+      const wt = ins.synth.wavetable, sig = tableSig(wt.table, wt.custom);
+      if (ch.kind !== "granular" && ch.tableSig !== sig) {
+        // build the band-limited table here (main thread) and hand it over: the audio thread only crossfades
+        const tables = customTable(wt.table, wt.custom);
+        ch.node.port.postMessage({ table: wt.table, custom: wt.custom, tables }); ch.table = wt.table; ch.tableSig = sig;
+      }
     }
   }
 
+  // ---------------- selection, audition and buses ----------------
+  /** Select the instrument everything edits. Never restarts audio: the audition gains crossfade. */
+  selectInstrument(id: string) {
+    if (!this.project.instruments.some(i => i.id === id)) return;
+    this.instrument = id;
+    if (this.project.view.instrument !== id) this.store.update("Select instrument", p => { p.view.instrument = id; }, false);
+    this.emit("select-instrument");
+  }
+  setAudition(a: Audition) { this.store.update("Audition", p => { p.view.audition = a; }, false); this.emit("audition"); }
+  /** Which instruments the sequencer feeds, from the audition mode. Mute and solo only apply to "all". */
+  audibility(): Audibility {
+    const P = this.project, a = P.view.audition, sel = this.instrument, anySolo = P.instruments.some(i => i.mix.solo);
+    const byId = new Map(P.instruments.map(i => [i.id, i]));
+    return {
+      audible: id => a === "solo" ? id === sel : a === "all" ? (() => { const i = byId.get(id); return !!i && !i.mix.mute && (!anySolo || i.mix.solo); })() : false,
+      generate: a === "solo" ? sel : null,
+      drums: a === "all",
+    };
+  }
+  /** A channel is open when it is heard, and the selected one stays open for live playing (unless muted in the mix). */
+  channelOpen(ins: Instrument, aud = this.audibility()) {
+    if (aud.audible(ins.id)) return true;
+    return ins.id === this.instrument && !(this.project.view.audition === "all" && ins.mix.mute);
+  }
+  applyBuses() {
+    if (!this.graph || !this.ctx) return;
+    const B = this.project.buses, t = this.ctx.currentTime;
+    for (const k of ["ambience", "music", "imported"] as BusName[]) this.graph.setBus(k, B[k], t);
+  }
+  setBus(name: BusName, b: Partial<{ gain: number; mute: boolean }>) { this.store.update(`Bus ${name}`, p => { Object.assign(p.buses[name], b); }); this.applyBuses(); }
+
   play(fromBeat?: number) {
-    if (!this.ctx) { this.startSound(); return; }
+    if (!this.ctx || !this.soundOn) { void this.startSound().then(() => { if (this.ctx && this.soundOn) this.play(fromBeat); }); return; }
     this.seq.play(this.ctx.currentTime, fromBeat);
     this.emit("transport");
   }
@@ -165,7 +221,61 @@ export class App {
 
   private schedulerTick() {
     if (!this.ctx || !this.soundOn) return;
-    this.seq.tick(this.ctx.currentTime, this.project, this.skyInputs());
+    const P = this.project;
+    this.seq.tick(this.ctx.currentTime, P, this.skyInputs(), this.audibility());
+    // lightning on the beat and cued on the timeline: scheduled in the same window, at exact audio times
+    const w = this.seq.window; if (!w) return;
+    const T = this.seq.transport;
+    // the Sky track: weather and time-of-day keyframes on the arrangement timeline
+    if (P.skyTrack.length) for (const seg of segments(w.b0, w.b1, P.music.loop)) for (const k of P.skyTrack) if (k.beat >= seg.s0 && k.beat < seg.s1) {
+      const delay = Math.max(0, (T.timeAt(k.beat + seg.offset) - this.ctx.currentTime) * 1000);
+      setTimeout(() => this.applySkyKey(k.id), delay);
+    }
+    for (const sky of P.skies) for (const r of sky.lightning ?? []) {
+      if (!r.enabled) continue;
+      if (r.mode === "beat") for (const b of beatStrikes(r, w.b0, w.b1, sky.seed)) this.scheduleStrike(sky.id, r, T.timeAt(b));
+      if (r.mode === "timed" && r.cues.length) for (const seg of segments(w.b0, w.b1, P.music.loop)) for (const s of cueStrikes(r, seg.s0, seg.s1)) this.scheduleStrike(sky.id, r, T.timeAt(s + seg.offset));
+    }
+  }
+
+  /** Move the viewed sky to a Sky-track keyframe (not an undo step: it is playback, not an edit). */
+  applySkyKey(id: string) {
+    const k = this.project.skyTrack.find(x => x.id === id); if (!k) return;
+    this.store.update("Sky track", p => { const s = p.skies.find(x => x.id === p.view.sky)!; if (k.timeOfDay !== null) s.timeOfDay = k.timeOfDay; Object.assign(s.weather, k.weather); }, false);
+  }
+
+  // ---------------- lightning regions ----------------
+  private rnd = Math.random;
+  /** Sound at an exact time now, the bolt when it is heard. */
+  private scheduleStrike(skyId: string, r: LightningRegion, time: number) {
+    const pt = pointIn(r, this.rnd), depth = strikeDepth(r.intensity, this.rnd);
+    this.strikeSound(skyId, r, time, depth, pt.x);
+    this.pendingStrikes.push({ sky: skyId, region: r.id, time, x: pt.x, y: pt.y, depth });
+  }
+  /** A strike in a region now (manual clicks, auto and timed modes). */
+  regionStrike(skyId: string, r: LightningRegion, at?: { x: number; y: number }) {
+    const rt = this.rt(skyId); if (!rt) return;
+    const pt = at ?? pointIn(r, this.rnd), depth = strikeDepth(r.intensity, this.rnd);
+    const st = this.regionState.get(r.id) ?? newRegionState(); st.lastStrike = rt.world.time; this.regionState.set(r.id, st);
+    rt.world.strike(pt.x, pt.y, depth, { intensity: r.intensity, delay: thunderDelay(r, depth), discharge: r.discharge, region: r.id });
+  }
+  private strikeSound(skyId: string, r: LightningRegion | null, time: number, depth: number, x: number) {
+    if (!this.graph || !this.ctx || !this.soundOn) return;
+    const P = this.project, k = r ? 0.4 + 0.6 * r.intensity : 1;
+    const delay = thunderDelay(r, depth);
+    this.graph.send("weather", [{ t: "crack", time, strength: (1 - depth * 0.6) * k }]);
+    const root = degreeToMidi(P.music.key, scaleOf(P.music.scale), this.conductor.chordRoot, 24);
+    this.graph.send("weather", [{ t: "thunder", time: time + delay, strength: (1 - 0.6 * depth) * k, note: root }]);
+    // musical answer (only with the full tune, only on instruments being heard, at most every 0.6 s):
+    // stacked accents on every strike used to pile up with the thunder into a distorted wall
+    if (!P.music.full || time - this.lastAccent < 0.6) return;
+    this.lastAccent = time;
+    const aud = this.audibility();
+    for (const ins of P.instruments.filter(i => i.skyId === skyId && aud.audible(i.id))) {
+      if (ins.role === "pluck" || ins.role === "arp" || ins.role === "lead") for (const pc of this.conductor.chordPCs().slice(0, 2)) this.scheduleNote(ins.id, 72 + ins.octave * 12 + pc, 0.6, time, 0.25, "lightning");
+      if (ins.role === "bass") this.scheduleNote(ins.id, root + 12 + ins.octave * 12 + 12, 0.7, time + delay, 1.5, "thunder");
+    }
+    void x;
   }
 
   /** A note for an instrument at an exact audio time. Also queues its pressure wave for the sky. */
@@ -262,24 +372,33 @@ export class App {
   }
 
   // ---------------- environment -> sound ----------------
+  /** Song affects sky off = full bypass: the imported audio's features drive nothing. */
+  songDrivesSky() { return this.visualSource === "external" && this.project.visual.songAffectsSky; }
   sources(rt: SkyRuntime): Sources {
-    return { env: rt.env, audio: this.visualSource === "external" ? this.extAudio : this.audio, music: this.conductor.vars() };
+    return { env: rt.env, audio: this.songDrivesSky() ? this.extAudio : this.audio, music: this.conductor.vars() };
   }
 
   /** Recompute every instrument's parameters from its sky (20 Hz). */
   private modulate(dt: number) {
     if (!this.graph || !this.ctx) return;
     const when = this.ctx.currentTime + 0.02, P = this.project;
-    const anySolo = P.instruments.some(i => i.mix.solo);
+    const aud = this.audibility();
     for (const ins of P.instruments) {
       const rt = this.rt(ins.skyId), sky = P.skies.find(s => s.id === ins.skyId); if (!rt || !sky) continue;
-      const c = contributions(P.mod.routes, ins.id, this.sources(rt), P.mod.influence, this.modState, dt);
+      // per-instrument environmental influence (custom and imported sounds often want the weather lighter)
+      const infl = ins.envInfluence ?? 1;
+      const c = contributions(P.mod.routes, ins.id, this.sources(rt), infl === 1 ? P.mod.influence : { ...P.mod.influence, env2sound: P.mod.influence.env2sound * infl }, this.modState, dt);
       // live performance and automation lanes add on top
       if (this.mode === "perform" && ins.id === this.instrument) c.set("synth.brightness", (c.get("synth.brightness") ?? 0) + (this.performY - 0.5) * 0.6);
       for (const [k, v] of this.automation) { const [id, target] = k.split("|"); if (id === ins.id) c.set(target, (c.get(target) ?? 0) + (v - 0.5)); }
       if (ins.kind === "granular") this.graph.params(ins.id, this.granularParams(ins, rt), when);
-      else this.graph.params(ins.id, engineParams(ins, sky, c), when);
-      const audible = !ins.mix.mute && (!anySolo || ins.mix.solo);
+      else {
+        const ep = engineParams(ins, sky, c);
+        this.graph.params(ins.id, ep, when);
+        // the selected instrument's live parameters feed the Lab's envelope, filter and modulation views
+        if (ins.id === this.instrument) { this.liveParams = ep; this.paramHist.push({ t: this.ctx.currentTime, cutoff: ep.cutoff, drive: ep.drive, gain: ep.gain, wt: ep.wtPos, detune: ep.uniDetune }); if (this.paramHist.length > 200) this.paramHist.shift(); }
+      }
+      const audible = this.channelOpen(ins, aud);
       this.graph.setMix(ins.id, { gain: audible ? ins.mix.gain : 0, pan: 0, reverb: modulated("fx.reverb", ins.mix.reverb, c), delay: modulated("fx.delay", ins.mix.delay, c), chorus: modulated("fx.chorus", ins.mix.chorus, c) }, when, false);
     }
     // the weather voice follows the sky being viewed (and any storm elsewhere)
@@ -287,8 +406,13 @@ export class App {
     const viewRt = this.rt() ?? rts[0]; if (!viewRt) return;
     const c = contributions(P.mod.routes, "*", this.sources(viewRt), P.mod.influence, this.modState, dt);
     const sc = scaleOf(P.music.scale), dropNotes = sc.map(s => 72 + P.music.key + s).concat(sc.slice(0, 3).map(s => 84 + P.music.key + s));
-        this.graph.send("weather", [{ t: "params", time: when, p: { rain: modulated("voice.rain", 0, c), wind: modulated("voice.wind", 0, c), gust: viewRt.env.turbulence, dropRate: 3 + 30 * viewRt.env.rain, dropNotes, perc: P.music.full ? P.music.percussion : 0 } }]);
+    const e = viewRt.env, clear = Math.max(0, 1 - e.cloudCover * 1.2) * (1 - Math.min(1, e.rain * 2));
+    const storm = Math.min(1, (e.charge * 0.8 + this.sky.weather.storm * 0.4) * Math.min(1, e.cloudCover * 1.5));
+    const auroraNotes = [sc[0], sc[4 % sc.length], sc[2 % sc.length]].map((s, i) => 74 + P.music.key + s + (i === 2 ? 12 : 0));
+    this.graph.send("weather", [{ t: "params", time: when, p: { rain: modulated("voice.rain", 0, c), wind: modulated("voice.wind", 0, c), gust: e.turbulence, dropRate: 3 + 30 * e.rain, dropNotes, perc: P.music.full ? P.music.percussion : 0, air: clear, aurora: e.aurora, auroraNotes, storm, night: e.night } }]);
     this.graph.setFog(this.sky.weather.fog);
+    // Sky affects song: the imported audio's effects follow the viewed sky (wet 0 = the song untouched)
+    if (this.skyFx) this.skyFx.set(skyFxParams(e, P.visual.fx, P.visual.skyAffectsSong ? P.visual.wet : 0), when);
     this.graph.setChorusDepth(viewRt.env.aurora, when);
     this.graph.setTempo(P.music.tempo, when);
   }
@@ -305,6 +429,13 @@ export class App {
   // ---------------- per-step coupling into the simulation ----------------
   private beforeStep(rt: SkyRuntime, sky: Sky) {
     const P = this.project, ex = rt.extras;
+    // storm cells: auto (charge builds under cloud) and timed regions strike from the simulation clock
+    for (const r of sky.lightning ?? []) {
+      let st = this.regionState.get(r.id); if (!st) { st = newRegionState(); this.regionState.set(r.id, st); }
+      const fx = fieldX(rt.cam, r.x, 1), rb = rt.sim.readback;
+      const cloud = sampleGrid(rb.D, 1, fx, r.y) + 0.6 * sampleGrid(rb.D, 2, fx, r.y), field = sampleGrid(rb.S, 1, fx, r.y);
+      if (stepRegion(r, st, 1 / 30, rt.world.time, cloud, field, this.rnd)) this.regionStrike(sky.id, r);
+    }
     const c = contributions(P.mod.routes, "*", this.sources(rt), P.mod.influence, null, 0);
     ex.turbulenceBoost = modulated("sim.turbulence", 0, c);
     ex.rainBias = modulated("sim.rain", 0, c);
@@ -316,7 +447,7 @@ export class App {
       if (ch && this.soundOn) { ex.rainBias += Math.min(0.5, g.density / 120); ex.turbulenceBoost += g.spray * 0.5; }
     }
     // external music in Visualize mode: bands push pressure, onsets kick the field, highs light edges
-    if (this.visualSource === "external" && this.mode === "visualize" && this.extAnalyzer) {
+    if (this.songDrivesSky() && this.mode === "visualize" && this.extAnalyzer) {
       const a = this.extAudio, v = P.visual, k = v.sensitivity * P.mod.influence.sound2env;
       if (a.low > 0.25) rt.sim.inject({ x: fieldX(rt.cam, 0.5 + Math.sin(rt.sim.time * 0.7) * 0.3, 1), y: 0.12, r: 0.12, p: a.low * v.bass * k * 0.9, energy: a.low * 0.3 * v.light * k, condense: 0, heat: 0 });
       if (a.onset > 0.95) rt.sim.inject({ x: fieldX(rt.cam, Math.random(), 1), y: 0.3 + Math.random() * 0.5, r: 0.06, p: v.transients * k * 1.2, energy: v.light * k, condense: 0.4 * k, heat: 0.2 });
@@ -333,25 +464,18 @@ export class App {
 
   private worldEvents(skyId: string) {
     return {
-      lightning: (b: { x: number; y: number; depth: number }) => {
+      lightning: (b: Bolt) => {
         const rt = this.rt(skyId); if (!rt) return;
         const fx = fieldX(rt.cam, b.x, 1);
-        rt.sim.inject({ x: fx, y: b.y, r: 0.08, p: 2.4 * (1 - b.depth * 0.5), energy: 1.6, condense: 0, heat: 0.6 });
+        rt.sim.inject({ x: fx, y: b.y, r: 0.08, p: 2.4 * (1 - b.depth * 0.5) * b.intensity, energy: 1.6 * b.intensity, condense: 0, heat: 0.6 });
         rt.sim.discharge(fx, b.y, 0.12, 0.9);
-        if (!this.graph || !this.ctx || !this.soundOn) return;
-        const now = this.ctx.currentTime + 0.01, P = this.project;
-        this.graph.send("weather", [{ t: "crack", time: now, strength: 1 - b.depth * 0.6 }]);
-        const root = degreeToMidi(P.music.key, scaleOf(P.music.scale), this.conductor.chordRoot, 24);
-        this.graph.send("weather", [{ t: "thunder", time: now + 0.25 + b.depth * 2.6, strength: 1 - 0.6 * b.depth, note: root }]);
-        // triggered event: an accent on the sky's bright instruments, the bass answers the thunder
-        for (const ins of P.instruments.filter(i => i.skyId === skyId && !i.mix.mute)) {
-          if (ins.role === "pluck" || ins.role === "arp" || ins.role === "lead") for (const pc of this.conductor.chordPCs().slice(0, 3)) this.scheduleNote(ins.id, 72 + ins.octave * 12 + pc, 0.9, now, 0.25, "lightning");
-          if (ins.role === "bass") this.scheduleNote(ins.id, root + 12 + ins.octave * 12 + 12, 0.9, now + 0.25 + b.depth * 2.6, 1.5, "thunder");
-        }
+        if (b.silent || !this.ctx) return; // beat-synced strikes were already scheduled at their exact time
+        this.strikeSound(skyId, { thunderDelay: b.delay, intensity: b.intensity } as LightningRegion, this.ctx.currentTime + 0.01, b.depth, b.x);
       },
-      meteor: (m: { x: number }) => { if (this.graph && this.ctx && this.soundOn && this.project.music.full) this.graph.send("weather", [{ t: "meteor", time: this.ctx.currentTime + 0.01, pan: m.x * 2 - 1 }]); },
+      // meteors and bird calls are part of the ambience: they sound whenever sound is on
+      meteor: (m: { x: number }) => { if (this.graph && this.ctx && this.soundOn) this.graph.send("weather", [{ t: "meteor", time: this.ctx.currentTime + 0.01, pan: m.x * 2 - 1 }]); },
       chirp: (b: Bird) => {
-        if (!this.graph || !this.ctx || !this.soundOn || !this.project.music.full) return;
+        if (!this.graph || !this.ctx || !this.soundOn) return;
         const P = this.project, note = quantize(80 + b.y * 18, P.music.key, scaleOf(P.music.scale));
         this.graph.send("weather", [{ t: "chirp", time: this.ctx.currentTime + 0.01, note, pan: b.x * 2 - 1, vel: 0.5 + Math.random() * 0.4, count: 1 + ((Math.random() * 3) | 0) }]);
       },
@@ -374,8 +498,20 @@ export class App {
       }
       this.pendingImpulses = keep;
     }
+    if (this.ctx && this.pendingStrikes.length) {
+      const heard = this.ctx.currentTime - ((this.ctx as AudioContext).outputLatency || 0);
+      for (const s of this.pendingStrikes) if (s.time <= heard) {
+        const rt = this.rt(s.sky), r = this.project.skies.find(k => k.id === s.sky)?.lightning.find(k => k.id === s.region);
+        if (rt && r) { rt.world.strike(s.x, s.y, s.depth, { intensity: r.intensity, delay: thunderDelay(r, s.depth), discharge: r.discharge, silent: true, region: r.id }); const st = this.regionState.get(r.id) ?? newRegionState(); st.lastStrike = rt.world.time; st.charge = 0; this.regionState.set(r.id, st); }
+      }
+      this.pendingStrikes = this.pendingStrikes.filter(s => s.time > heard && s.time - heard < 4);
+    }
     if (this.analyzer && this.soundOn) this.audio = this.analyzer.update(dt);
-    if (this.extAnalyzer) this.extAudio = this.extAnalyzer.update(dt);
+    if (this.extAnalyzer) {
+      this.extAudio = this.extAnalyzer.update(dt);
+      // the beat comes from the tempo tracker's own phase (stable), not from frame-rate onset guesses
+      const tr = this.tempo; if (tr && tr.state.bpm > 0) this.extAudio.beat = Math.exp(-tr.phase * 8) * Math.min(1, tr.state.confidence * 1.5);
+    }
     this.skies.cameraDrift = this.mode === "cinema" ? 0.006 : 0.0025;
     const alpha = this.skies.advance(dt, P.skies);
     if (now - this.lastMod > 50) { this.modulate((now - this.lastMod) / 1000); this.lastMod = now; }
@@ -388,6 +524,9 @@ export class App {
     const panes = this.panes();
     this.renderer.overlay.selectedId = this.mode === "sculpt" ? this.selected : null;
     this.renderer.overlay.constellation = true;
+    this.renderer.overlay.regions = this.mode === "sculpt" && !document.body.classList.contains("clean");
+    this.renderer.overlay.selectedRegion = this.selectedRegion;
+    this.renderer.overlay.charge ??= (id: string) => this.regionState.get(id)?.charge ?? 0;
     this.renderer.render(panes, alpha, this.settings.reducedMotion ? dt * 0.5 : dt);
     this.perf.simSteps = this.skies.simSteps;
     this.adaptQuality();
@@ -436,7 +575,7 @@ export class App {
       if (ownSky) { const s = defaultSky(`${role[0].toUpperCase()}${role.slice(1)} sky`, Math.floor(Math.random() * 1000), [0.27, 0.5, 0.75, 0.02][p.skies.length % 4]); p.skies.push(s); skyId = s.id; p.view.sky = s.id; }
       const ins = defaultInstrument(skyId, role, undefined, p.instruments.length); ins.kind = kind;
       if (kind === "granular") { ins.name = "Rain grains"; ins.role = "texture"; ins.granular.drone = false; }
-      p.instruments.push(ins); this.instrument = ins.id;
+      p.instruments.push(ins); this.instrument = ins.id; p.view.instrument = ins.id;
     });
   }
   removeInstrument(id: string) {
@@ -445,9 +584,15 @@ export class App {
       // a sky with no instruments left goes too (keep at least one)
       p.skies = p.skies.filter(s => p.instruments.some(i => i.skyId === s.id) || p.skies.length === 1);
       if (!p.skies.some(s => s.id === p.view.sky)) p.view.sky = p.skies[0].id;
+      if (p.view.instrument === id) p.view.instrument = p.instruments.find(i => i.skyId === p.view.sky)?.id ?? p.instruments[0]?.id ?? null;
     });
+    this.emit("select-instrument");
   }
-  viewSky(id: string) { this.store.update("View sky", p => { p.view.sky = id; }, false); this.instrument = this.store.instrumentsOf(id)[0]?.id ?? this.instrument; this.emit("project"); }
+  viewSky(id: string) {
+    const ins = this.store.instrumentsOf(id)[0]?.id ?? this.instrument;
+    this.instrument = ins;
+    this.store.update("View sky", p => { p.view.sky = id; p.view.instrument = ins; }, false); this.emit("project"); this.emit("select-instrument");
+  }
 
   /** Freeze: the last N bars of generated music become editable clips; the conductor keeps their motifs. */
   freeze(bars = 8) {

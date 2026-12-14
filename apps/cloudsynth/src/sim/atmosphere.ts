@@ -113,6 +113,7 @@ export class Atmosphere {
       .f("uP2", ph.rhoCrit, ph.buoyancy, ph.drag, ph.pressureCoupling)
       .f("uP3", ph.chargeRate * (0.2 + 1.6 * we.storm), we.humidity, ph.solarHeating * Math.max(0, ex.sunElevation), we.temperature)
       .f("uP4", we.rain + ex.rainBias, ex.condenseFromSound, (sky.seed % 97) * 0.37, 0)
+      .f("uP5", ph.persistence ?? 0.75, ph.cloudLifetime ?? 180, sky.lockClouds ? 1 : 0, 0)
       .fv("uClouds", b.clouds, 4).fv("uCloudMeta", b.meta, 4).i("uNClouds", clouds.length)
       .fv("uVort", b.vort, 4).i("uNVort", vort.length)
       .fv("uImp", b.imp, 4).fv("uImpE", b.impE, 4).i("uNImp", imps.length)

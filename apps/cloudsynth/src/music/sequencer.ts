@@ -61,8 +61,13 @@ export function automationAt(points: { t: number; v: number }[], s: number) {
   return points[points.length - 1].v;
 }
 
+/** Who is heard: the audition mode decides which instruments the sequencer and conductor feed. */
+export interface Audibility { audible: (id: string) => boolean; generate?: string | null; drums: boolean }
+
 export class Sequencer {
   transport = new Transport();
+  /** the absolute beat window scheduled by the last tick (lightning on the beat uses the same window) */
+  window: { b0: number; b1: number } | null = null;
   lookahead = 0.12; lastBeat = 0; lastAuto = 0;
   conductor: Conductor; sink: Sink;
   constructor(conductor: Conductor, sink: Sink) { this.conductor = conductor; this.sink = sink; }
@@ -70,12 +75,13 @@ export class Sequencer {
   play(now: number, fromBeat?: number) { this.transport.start(now + 0.05, fromBeat ?? this.transport.anchorBeat); this.lastBeat = this.transport.anchorBeat; }
   stop(now: number) { this.transport.stop(now); }
 
-  tick(now: number, p: Project, skies: Map<string, SkyInputs>) {
-    const T = this.transport; if (!T.playing) return;
+  tick(now: number, p: Project, skies: Map<string, SkyInputs>, aud?: Audibility) {
+    const T = this.transport; this.window = null; if (!T.playing) return;
     if (T.bpm !== p.music.tempo) T.setTempo(p.music.tempo, now);
     const b1 = T.beatAt(now + this.lookahead), b0 = Math.max(this.lastBeat, T.beatAt(now) - 0.01);
     if (b1 <= b0) return;
-    this.lastBeat = b1;
+    this.lastBeat = b1; this.window = { b0, b1 };
+    const heard = (id: string, mute: boolean) => (aud ? aud.audible(id) : !mute);
     const autonomy = p.music.autonomy;
     // auto: the conductor plays every instrument. hybrid: each instrument follows its own source
     // (generative, arrangement or both). manual: only the arrangement plays.
@@ -84,10 +90,10 @@ export class Sequencer {
     for (const seg of segments(b0, b1, p.music.loop)) {
       for (const c of p.clips) {
         const ins = p.instruments.find(i => i.id === c.instrumentId);
-        if (!ins || ins.mix.mute || !usesArrangement(ins.source)) continue;
+        if (!ins || !heard(ins.id, ins.mix.mute) || !usesArrangement(ins.source)) continue;
         for (const n of clipNotesIn(c, seg.s0, seg.s1)) this.sink.note(ins.id, n.pitch, n.vel, T.timeAt(n.beat + seg.offset), (n.dur * 60) / T.bpm, "clip", n.bend);
       }
-      for (const d of p.drums) if (d.beat >= seg.s0 && d.beat < seg.s1) this.sink.perc(null, d.kind, d.vel, T.timeAt(d.beat + seg.offset));
+      if (!aud || aud.drums) for (const d of p.drums) if (d.beat >= seg.s0 && d.beat < seg.s1) this.sink.perc(null, d.kind, d.vel, T.timeAt(d.beat + seg.offset));
     }
     // automation lanes at ~20 Hz
     if (now - this.lastAuto > 0.05) {
@@ -100,19 +106,22 @@ export class Sequencer {
       }
     }
     // the conductor, on its own endless sixteenth grid
-    const players = conductorPlayers(p);
+    const players = conductorPlayers(p, aud);
     const { notes, perc } = this.conductor.generate(Math.floor(b0 * 4 + 0.999), Math.floor(b1 * 4 + 0.999), players, skies);
     for (const n of notes) this.sink.note(n.instrument, n.pitch, n.vel, T.timeAt(n.beat), (n.dur * 60) / T.bpm, n.source);
-    for (const h of perc) this.sink.perc(h.sky, h.kind, h.vel, T.timeAt(h.beat));
+    if (!aud || aud.drums) for (const h of perc) this.sink.perc(h.sky, h.kind, h.vel, T.timeAt(h.beat));
   }
 }
 
 /** Roles that keep playing when the full tune is off: a calm bed under whatever the user plays. */
 const BED_ROLES = new Set(["pad", "texture"]);
-/** The instruments the conductor drives: unmuted, following the sky, and (unless the full tune is on) only the bed. */
-export function conductorPlayers(p: Project): PlayerSpec[] {
+/** The instruments the conductor drives: heard (unmuted, or by the audition mode), following the sky, and
+ *  (unless the full tune is on) only the bed. An instrument auditioned on its own is always generated, so
+ *  selecting a lead in Notes lets you hear what the sky would play on it. */
+export function conductorPlayers(p: Project, aud?: Audibility): PlayerSpec[] {
   const a = p.music.autonomy, usesConductor = (src: string) => a === "auto" || (a === "hybrid" && src !== "arrangement");
-  return p.instruments.map(i => ({ id: i.id, role: i.role, octave: i.octave, skyId: i.skyId, active: !i.mix.mute && usesConductor(i.source) && (p.music.full || BED_ROLES.has(i.role)) }));
+  return p.instruments.map(i => ({ id: i.id, role: i.role, octave: i.octave, skyId: i.skyId,
+    active: (aud ? aud.audible(i.id) : !i.mix.mute) && usesConductor(i.source) && (p.music.full || BED_ROLES.has(i.role) || aud?.generate === i.id) }));
 }
 
 /** A Worker-based clock: keeps ticking at 25 ms even when the tab's frame rate drops. */

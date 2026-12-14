@@ -9,7 +9,11 @@ import { palette, sunPos, moonPos, moonIllumination, type RGB } from "../world/c
 
 export interface Quality { scale: number; painterly: boolean; bloom: boolean; steps: 0 | 1 | 2; grain: number }
 export interface Pane { sky: Sky; sim: Atmosphere; world: WorldObjects; cam: Camera; rect: [number, number, number, number]; selected?: boolean }
-export interface Overlay { constellation: boolean; showObjects: boolean; selectedId?: string | null }
+export interface Overlay {
+  constellation: boolean; showObjects: boolean; selectedId?: string | null;
+  /** storm cells: dashed outlines that glow with their charge (Sculpt only; hidden with the interface) */
+  regions?: boolean; selectedRegion?: string | null; charge?: (id: string) => number;
+}
 
 const lin = (c: RGB): RGB => [c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2];
 const MAXV = 90000, STRIDE = 7;
@@ -175,6 +179,15 @@ export class Renderer {
     for (const m of world.meteors) {
       const a = Math.sin(Math.PI * m.age / m.life);
       this.seg(true, rect, hz, m.x - m.vx * 0.25, m.y - m.vy * 0.25, m.x, m.y, 0.3 * sc, 1.8 * sc, [0.6, 0.7, 1, 0], [2 * a, 2 * a, 2.2 * a, 1]);
+    }
+    // storm cells: dashed ellipse, brighter as the cell charges, solid when selected
+    if (this.overlay.regions) for (const r of sky.lightning ?? []) {
+      const q = Math.max(0, Math.min(1, this.overlay.charge?.(r.id) ?? 0)), sel = r.id === this.overlay.selectedRegion;
+      const col = r.enabled ? [0.72 + 0.28 * q, 0.75 + 0.2 * q, 1, (sel ? 0.55 : 0.28) + 0.4 * q] : [0.7, 0.7, 0.75, 0.2];
+      const rx = r.rx, ry = r.ry, N = 48;
+      for (let k = 0; k < N; k++) { if (!sel && k % 2) continue; const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2; this.seg(!!q, rect, hz, r.x + Math.cos(a0) * rx, r.y + Math.sin(a0) * ry, r.x + Math.cos(a1) * rx, r.y + Math.sin(a1) * ry, (sel ? 1.4 : 1) * sc, (sel ? 1.4 : 1) * sc, col); }
+      // mode glyph: a small bolt in the centre
+      const g = 0.012; this.seg(false, rect, hz, r.x + g * 0.3, r.y + g, r.x - g * 0.2, r.y, sc, sc, col); this.seg(false, rect, hz, r.x - g * 0.2, r.y, r.x + g * 0.2, r.y, sc, sc, col); this.seg(false, rect, hz, r.x + g * 0.2, r.y, r.x - g * 0.3, r.y - g, sc, sc, col);
     }
     // selected / editable object outlines (Sculpt)
     if (this.overlay.showObjects) for (const c of sky.clouds) {

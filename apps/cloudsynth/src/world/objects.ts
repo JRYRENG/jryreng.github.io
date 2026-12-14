@@ -12,7 +12,8 @@ export const fieldX = (cam: Camera, sx: number, layer = 1) => sx * cam.aspect + 
 export class Rng { s: number; constructor(s: number) { this.s = s; } next() { let t = (this.s += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; } range(a: number, b: number) { return a + (b - a) * this.next(); } }
 
 export interface Bird { x: number; y: number; vx: number; vy: number; flap: number; size: number }
-export interface Bolt { pts: number[]; branches: number[][]; age: number; life: number; x: number; y: number; depth: number }
+export interface Bolt { pts: number[]; branches: number[][]; age: number; life: number; x: number; y: number; depth: number; intensity: number; delay: number; silent: boolean; region: string | null; sheet: boolean }
+export interface StrikeOpts { intensity?: number; delay?: number; discharge?: "single" | "branched" | "sheet"; silent?: boolean; region?: string | null }
 export interface Meteor { x: number; y: number; vx: number; vy: number; age: number; life: number }
 
 export interface WorldEvents {
@@ -80,21 +81,24 @@ export class WorldObjects {
     const r = this.rng, m = { x: r.range(0.05, 0.95), y: r.range(0.75, 1), vx: r.range(-0.35, 0.35) || 0.2, vy: -r.range(0.12, 0.3), age: 0, life: r.range(0.6, 1.4) };
     this.meteors.push(m); this.meteorEnv = 1; this.events.meteor?.(m);
   }
-  strike(x: number, y: number, depth: number) {
+  /** A strike at (x, y). `silent`: the sound was already scheduled at an exact audio time (beat mode). */
+  strike(x: number, y: number, depth: number, o: StrikeOpts = {}) {
     const r = this.rng, pts: number[] = [], branches: number[][] = [];
+    const kind = o.discharge ?? "branched", sheet = kind === "sheet", maxBr = kind === "single" ? 0 : 4;
     let cx = x, cy = y; pts.push(cx, cy);
-    const end = r.range(-0.02, 0.05);
+    const end = sheet ? y - r.range(0.04, 0.1) : r.range(-0.02, 0.05);
     while (cy > end) {
       cy -= r.range(0.015, 0.04); cx += r.range(-0.018, 0.018); pts.push(cx, cy);
-      if (r.next() < 0.12 && branches.length < 4) {
+      if (r.next() < 0.12 && branches.length < maxBr) {
         const br: number[] = [cx, cy]; let bx = cx, by = cy; const dir = r.next() < 0.5 ? -1 : 1;
         for (let k = 0; k < 6; k++) { by -= r.range(0.01, 0.03); bx += dir * r.range(0.005, 0.025); br.push(bx, by); }
         branches.push(br);
       }
     }
-    const b: Bolt = { pts, branches, age: 0, life: 0.45, x, y, depth };
-    this.bolts.push(b); this.flash = 1; this.lightningEnv = 1; this.boltCooldown = 1.2 + r.next() * 2;
-    this.pendingThunder.push({ at: this.time + 0.25 + depth * 2.6, strength: 1 - 0.6 * depth });
+    const intensity = o.intensity ?? 1, delay = o.delay ?? 0.25 + depth * 2.6;
+    const b: Bolt = { pts, branches, age: 0, life: sheet ? 0.3 : 0.45, x, y, depth, intensity, delay, silent: !!o.silent, region: o.region ?? null, sheet };
+    this.bolts.push(b); this.flash = Math.max(this.flash, sheet ? 0.6 : 0.5 + 0.5 * intensity); this.lightningEnv = Math.max(this.lightningEnv, intensity); this.boltCooldown = 1.2 + r.next() * 2;
+    this.pendingThunder.push({ at: this.time + delay, strength: (1 - 0.6 * depth) * intensity });
     this.events.lightning?.(b);
     return b;
   }

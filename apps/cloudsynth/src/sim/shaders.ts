@@ -41,6 +41,7 @@ uniform vec4 uP1;     // diffusion, condensation, evaporation, rainRate
 uniform vec4 uP2;     // rhoCrit, buoyancy, drag, pressureCoupling
 uniform vec4 uP3;     // charge rate, humidity, solar heating (already x sun), ambient temperature
 uniform vec4 uP4;     // rain bias, sound->cloud condensation, seed, unused
+uniform vec4 uP5;     // persistence 0..1, cloud lifetime (s), lock 0/1, unused
 uniform vec4 uClouds[16]; uniform vec4 uCloudMeta[16]; uniform int uNClouds;
 uniform vec4 uVort[8]; uniform int uNVort;
 uniform vec4 uImp[24]; uniform vec4 uImpE[24]; uniform int uNImp;
@@ -97,18 +98,26 @@ void main(){
   vec3 wL = vec3(.25*smoothstep(.35,.8,y), .55, .3*(1.-smoothstep(.2,.6,y)));
   rho += cond*dt*wL; q -= cond*dt*dot(wL, vec3(1.));
   float deficit = max(0., qsat - q);
-  vec3 ev = uP1.z*deficit*rho;
+  // persistence: dense cloud cores resist evaporation, thin edges do not, so clouds erode from the
+  // outside in instead of fading as a whole; a locked sky does not evaporate or rain itself out at all
+  float pers = uP5.x, lock = uP5.z, cl = rho.x + rho.y + rho.z;
+  float core = smoothstep(.22, .7, cl), cloudy = smoothstep(.1, .4, cl);
+  vec3 ev = uP1.z*deficit*rho*(1. - pers*.85*core)*(1. - lock);
   rho -= ev*dt; q += .5*dt*(ev.x+ev.y+ev.z);
   // moisture supply from below, patchy like thermals over warm ground: slowly drifting cells of moist
   // air make scattered cumulus instead of a uniform deck (humidity raises both the level and coverage)
   float cells = fbm3(vec3(P*vec2(5.,3.) + vec2(uTime*.012, 0.), uTime*.015 + uP4.z));
   float supply = uP3.y*(.82 - .3*y)*(.62 + .95*smoothstep(.38, .7, cells));
-  q += .22*(supply - q)*dt;
+  // moisture relaxes to the ambient supply; inside cloud it relaxes over the configured lifetime, so the
+  // moisture a painted cloud brings with it keeps it alive for that long
+  float kq = mix(.22, 3./max(5., uP5.y), cloudy*max(pers, lock));
+  q += kq*(supply - q)*dt*(1. - lock*cloudy);
 
   // --- precipitation: R = k_r max(0, rho - rho_crit) ---
   float colRho = .65*rho.y + .45*rho.z;
   float R = uP1.w*max(0., colRho - uP2.x + uP4.x*.55) + uP4.x*.25*smoothstep(.15,.5,colRho);
-  rho.y -= .6*R*dt; rho.z -= .4*R*dt; q -= .2*R*dt;
+  float keep = (1. - .6*pers*core)*(1. - lock);
+  rho.y -= .6*R*dt*keep; rho.z -= .4*R*dt*keep; q -= .2*R*dt*keep;
   rain = mix(rain, R, 1.-exp(-dt*2.5));
 
   // --- temperature, buoyancy, drag ---
@@ -159,7 +168,7 @@ void main(){
     float mode = uBrushB.x, amt = uBrushA.w*g;
     int layer = int(uBrushB.y+.5);
     vec3 lm = layer==0 ? vec3(1,0,0) : layer==1 ? vec3(0,1,0) : layer==2 ? vec3(0,0,1) : vec3(.5,1,.7);
-    if (mode < .5) { rho += lm*amt*dt*2.6*(1.2-rho); q += amt*dt*.4; }
+    if (mode < .5) { rho += lm*amt*dt*2.6*(1.2-rho); q += amt*dt*(.4 + .9*pers); }
     else if (mode < 1.5) { rho *= 1. - clamp(amt*dt*5., 0., 1.); q *= 1. - clamp(amt*dt*2., 0., 1.); }
     else if (mode < 2.5) { ud += uBrushB.zw*amt; }
     else if (mode < 3.5) { T += amt*dt*5.; }

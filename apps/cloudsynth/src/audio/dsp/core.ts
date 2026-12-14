@@ -109,10 +109,10 @@ export const SPECTRA: Record<string, Spectrum> = {
 };
 
 /** frames x mips x WT_SIZE, built by inverse FFT. Mip m keeps harmonics below WT_SIZE/2^(m+1). */
-export function buildWavetable(spec: Spectrum): Float32Array[][] {
+export function buildWavetable(spec: Spectrum, frames = WT_FRAMES): Float32Array[][] {
   const out: Float32Array[][] = [];
   const re = new Float64Array(WT_SIZE), im = new Float64Array(WT_SIZE);
-  for (let f = 0; f < WT_FRAMES; f++) {
+  for (let f = 0; f < frames; f++) {
     const amps: [number, number][] = []; for (let h = 1; h < WT_SIZE / 2; h++) amps.push(spec(f, h));
     const mips: Float32Array[] = [];
     for (let m = 0; m < WT_MIPS; m++) {

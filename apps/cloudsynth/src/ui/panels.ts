@@ -2,7 +2,7 @@
 // essentials and Advanced (.adv) adds everything else, on the same state. Live readouts register a
 // tick that runs ~10x per second while their panel is open.
 import type { App } from "../app.ts";
-import type { Project, Sky, Weather, Instrument, Layer } from "../state/project.ts";
+import { defaultLightning, type Project, type Sky, type Weather, type Instrument, type Layer, type LightningRegion, type LightningMode } from "../state/project.ts";
 import { h, slider, section, note, chips, toggle, select, btn } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { composePanel } from "./panel-compose.ts";
@@ -62,6 +62,12 @@ export function meters(ctx: PanelCtx, items: [string, () => number][]) {
   return wrap;
 }
 
+/** The shared instrument selector (the same state as Notes in Compose and the Laboratory). */
+export function insTabs(app: App) {
+  const P = app.project;
+  return h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Selected instrument" }, ...P.instruments.map(i => h("button", { type: "button", role: "tab", "data-ins": i.id, "aria-selected": String(i.id === app.instrument), onclick: () => app.selectInstrument(i.id) }, h("i", { class: "swatch", style: `background:${i.color}` }), i.name)));
+}
+
 // ---------- weather presets (Simple mode tiles) ----------
 const PRESETS: { id: string; label: string; icon: string; w: Partial<Weather>; t?: number }[] = [
   { id: "clear", label: "Clear", icon: "sun", w: { humidity: 0.25, wind: 0.2, turbulence: 0.25, rain: 0, fog: 0.05, storm: 0, aurora: 0 } },
@@ -81,7 +87,7 @@ function sculptPanel(ctx: PanelCtx) {
   for (const pr of PRESETS) tiles.append(h("button", { type: "button", title: pr.label, onclick: () => { app.store.update(`Weather: ${pr.label}`, p => { Object.assign(W(p), pr.w); if (pr.t !== undefined) S(p).timeOfDay = pr.t; }); ctx.rerender(); } }, icon(pr.icon), h("span", {}, pr.label)));
   out.push(tiles);
   out.push(num(app, "Time of day", S, "timeOfDay", 0, 0.9999, 0.001, clock, { title: "Dawn morphs the synth to triangle, day to square, evening to sine, night to saw and supersaw" }));
-  out.push(num(app, "Day speed", S, "daySpeed", 0, 1, 0.01, v => (v === 0 ? "paused" : `${(1 / v).toFixed(1)} min/day`)));
+  out.push(dayLength(ctx, id));
   out.push(num(app, "Humidity", W, "humidity", 0, 1, 0.01, pct, { title: "Moisture supply: more humidity condenses more cloud" }));
   out.push(num(app, "Wind", W, "wind", 0, 1, 0.01, pct, { title: "Advects the clouds; drives LFO rate and the wind voice" }));
   out.push(num(app, "Turbulence", W, "turbulence", 0, 1, 0.01, pct, { title: "Curl-noise amplitude; drives pitch drift" }));
@@ -103,6 +109,13 @@ function sculptPanel(ctx: PanelCtx) {
     h("div", { class: "row" }, h("label", {}, "Seed"), h("output", {}, String(sky.seed)), btn("New seed", () => { app.store.update("Reseed sky", p => { S(p).seed = Math.floor(Math.random() * 100000); }); app.skies.rebuild(app.project.skies); ctx.rerender(); })),
   );
   out.push(adv);
+
+  out.push(section("Clouds", sky.lockClouds ? "locked" : "living"));
+  out.push(num(app, "Persistence", p => S(p).physics, "persistence", 0, 1, 0.01, pct, { title: "How strongly dense cloud resists evaporating and raining itself out. Thin edges still erode, so clouds wear away from the outside in." }));
+  out.push(num(app, "Lifetime", p => S(p).physics, "cloudLifetime", 15, 900, 5, v => (v < 60 ? `${Math.round(v)} s` : `${(v / 60).toFixed(1)} min`), { title: "About how long the moisture a painted cloud carries keeps it alive" }));
+  out.push(flag(app, "Lock clouds (they still drift and deform, but never dissolve)", S, "lockClouds"));
+
+  out.push(stormCells(ctx, id));
 
   out.push(section("Brush", "drag on the sky"));
   out.push(chips(["0", "1", "2", "3"] as const, String(app.layer) as "0" | "1" | "2" | "3", v => { app.layer = +v as Layer; }, v => ["High", "Middle", "Front", "All"][+v]));
@@ -143,7 +156,7 @@ function sculptPanel(ctx: PanelCtx) {
 function performPanel(ctx: PanelCtx) {
   const { app } = ctx, P = app.project;
   const out: (Node | null)[] = [section("Perform")];
-  out.push(select("Instrument", P.instruments.map(i => [i.id, `${i.name} (${i.role})`] as [string, string]), app.instrument, v => { app.instrument = v; }));
+  out.push(insTabs(app));
   out.push(note("Play the keys at the bottom, your computer keyboard (A–K and W–U, Z/X for octave) or a MIDI controller. Drag on the sky to play it: left to right walks the scale, height opens the filter. Every note sends a pressure wave through the clouds."));
   const status = h("p", { class: "note" }, "MIDI not connected.");
   const show = (s: MidiStatus) => { status.textContent = s.ok ? (s.inputs.length ? `MIDI: ${s.inputs.join(", ")}` : s.reason ?? "") : s.reason ?? "MIDI unavailable"; };
@@ -161,4 +174,66 @@ function performPanel(ctx: PanelCtx) {
   out.push(h("p", { class: "note adv" }, "Pitch bend: MIDI wheel (±2 semitones). Mod wheel: the same height control as dragging on the sky. Sustain pedal holds notes. MIDI channel 10 plays environmental percussion."));
   if (!app.soundOn) out.push(h("div", { class: "btnrow" }, btn("Start sound", () => app.startSound(), "primary")));
   return out;
+}
+
+
+// ---------- day length ----------
+const DAY_LENGTHS: [string, number][] = [["Paused", 0], ["1 min", 1], ["2 min", 2], ["5 min", 5], ["10 min", 10], ["20 min", 20], ["1 hour", 60]];
+function dayLength(ctx: PanelCtx, id: string) {
+  const { app } = ctx, sky = skyOf(app.project, id), mins = sky.daySpeed > 0 ? 1 / sky.daySpeed : 0;
+  const cur = DAY_LENGTHS.find(([, m]) => Math.abs(m - mins) < 0.05)?.[1];
+  const wrap = h("div", { class: "day-length" });
+  wrap.append(select("Day lasts", [...DAY_LENGTHS.map(([l, m]) => [String(m), l] as [string, string]), ...(cur === undefined ? [["custom", `${mins.toFixed(1)} min`] as [string, string]] : [])], cur === undefined ? "custom" : String(cur), v => {
+    if (v === "custom") return; const m = +v; app.store.update("Day length", p => { skyOf(p, id).daySpeed = m ? 1 / m : 0; }); ctx.rerender();
+  }));
+  wrap.append(slider("Minutes per day", mins, 0, 120, 0.5, v => app.store.update("Day length", p => { skyOf(p, id).daySpeed = v > 0 ? 1 / v : 0; }), v => (v === 0 ? "paused" : `${v.toFixed(1)} min`), { cls: "adv" }));
+  return wrap;
+}
+
+// ---------- storm cells (persistent lightning regions) ----------
+const MODES: [LightningMode, string][] = [["manual", "Manual"], ["auto", "Weather"], ["timed", "Timed"], ["beat", "On the beat"]];
+const MODE_NOTE: Record<LightningMode, string> = {
+  manual: "Strikes when you click inside it with the lightning tool.",
+  auto: "Charge builds by itself (faster under thick, charged cloud) and discharges when full.",
+  timed: "Strikes at a fixed rate, plus any strikes cued on the timeline at song beats.",
+  beat: "Locked to the transport: strikes every N beats while the music plays, on exact audio time.",
+};
+function stormCells(ctx: PanelCtx, id: string) {
+  const { app } = ctx, sky = skyOf(app.project, id);
+  const wrap = h("div", { class: "storm-cells" });
+  wrap.append(section("Storm cells", `${sky.lightning.length || "none"}`));
+  if (!sky.lightning.some(r => r.id === app.selectedRegion)) app.selectedRegion = sky.lightning[0]?.id ?? null;
+  const list = h("div", { class: "chips cell-list", role: "group", "aria-label": "Storm cells" });
+  sky.lightning.forEach((r, i) => list.append(h("button", { type: "button", "aria-pressed": String(r.id === app.selectedRegion), "data-region": r.id, onclick: () => { app.selectedRegion = r.id; ctx.rerender(); } }, `Cell ${i + 1} · ${MODES.find(m => m[0] === r.mode)![1]}`)));
+  list.append(h("button", { type: "button", class: "add", onclick: () => {
+    const rt = app.rt(id); const r = defaultLightning(0.35 + Math.random() * 0.3, 0.6 + Math.random() * 0.15, "auto");
+    void rt; app.store.update("Add storm cell", p => { skyOf(p, id).lightning.push(r); }); app.selectedRegion = r.id; ctx.rerender();
+  } }, "+ Storm cell"));
+  wrap.append(list);
+  const sel = sky.lightning.find(r => r.id === app.selectedRegion);
+  if (!sel) { wrap.append(note("A storm cell marks part of the sky as electrically active. Draw one with the lightning tool (drag), or add one here. A plain click with the lightning tool strikes once.")); return wrap; }
+  const R = (p: Project): LightningRegion => skyOf(p, id).lightning.find(r => r.id === sel.id) ?? sel;
+  wrap.append(chips(MODES.map(m => m[0]), sel.mode, v => { app.store.update("Storm cell mode", p => { R(p).mode = v; }); ctx.rerender(); }, v => MODES.find(m => m[0] === v)![1]));
+  wrap.append(note(MODE_NOTE[sel.mode]));
+  wrap.append(num(app, "Intensity", R, "intensity", 0.05, 1, 0.01, pct, { title: "Flash, crack and thunder strength; strong cells are also nearer (shorter thunder delay)" }));
+  if (sel.mode === "auto" || sel.mode === "timed") wrap.append(num(app, "Strikes per minute", R, "rate", 0.5, 60, 0.5, v => v.toFixed(1)));
+  if (sel.mode === "auto") wrap.append(num(app, "Charge build-up", R, "accumulation", 0, 1, 0.01, pct, { title: "How quickly charge accumulates between strikes" }));
+  if (sel.mode === "beat") {
+    wrap.append(num(app, "Every (beats)", R, "every", 0.25, 32, 0.25, v => `${v} beat${v === 1 ? "" : "s"}`));
+    wrap.append(num(app, "Offset (beats)", R, "offset", 0, 16, 0.25, v => String(v)));
+    wrap.append(num(app, "Probability", R, "chance", 0, 1, 0.01, pct));
+  }
+  if (sel.mode === "timed") {
+    wrap.append(h("div", { class: "btnrow" }, btn("Cue at playhead", () => { const b = Math.round(app.beat() * 4) / 4; app.store.update("Cue strike", p => { const r = R(p); if (!r.cues.includes(b)) r.cues.push(b); r.cues.sort((a, c) => a - c); }); ctx.rerender(); }),
+      sel.cues.length ? btn(`Clear ${sel.cues.length} cue${sel.cues.length > 1 ? "s" : ""}`, () => { app.store.update("Clear cues", p => { R(p).cues = []; }); ctx.rerender(); }) : null));
+    if (sel.cues.length) wrap.append(note(`Cued at beats ${sel.cues.slice(0, 12).join(", ")}${sel.cues.length > 12 ? "…" : ""} (they also show on the arrangement).`));
+  }
+  wrap.append(chips(["single", "branched", "sheet"] as const, sel.discharge, v => app.store.update("Discharge", p => { R(p).discharge = v; }), v => ({ single: "Single bolt", branched: "Branched", sheet: "Sheet" })[v]));
+  wrap.append(slider("Thunder delay", sel.thunderDelay < 0 ? -0.1 : sel.thunderDelay, -0.1, 4, 0.05, v => app.store.update("Thunder delay", p => { R(p).thunderDelay = v < 0 ? -1 : v; }), v => (v < 0 ? "from distance" : `${v.toFixed(2)} s`)));
+  wrap.append(num(app, "Width", R, "rx", 0.03, 0.4, 0.005, v => v.toFixed(2), { cls: "adv" }), num(app, "Height", R, "ry", 0.03, 0.4, 0.005, v => v.toFixed(2), { cls: "adv" }));
+  wrap.append(flag(app, "Active", R, "enabled"));
+  wrap.append(h("div", { class: "btnrow" },
+    btn("Strike now", () => app.regionStrike(id, R(app.project)), "primary"),
+    btn("Delete cell", () => { app.store.update("Delete storm cell", p => { const s = skyOf(p, id); s.lightning = s.lightning.filter(r => r.id !== sel.id); }); app.selectedRegion = null; ctx.rerender(); })));
+  return wrap;
 }

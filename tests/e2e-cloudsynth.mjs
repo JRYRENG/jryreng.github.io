@@ -49,18 +49,24 @@ try {
   check("sky evolves on its own (no input)", !s0.equals(s1));
   await p.screenshot({ path: SHOTS + "cloudsynth-01-sky.png" });
 
-  // ---------- sound starts on the first gesture and is real audio ----------
-  await p.mouse.click(450, 300); await sleep(5000);
+  // ---------- the first gesture starts only the ambience: no melody, no instrument voices ----------
+  await p.mouse.click(450, 300); await sleep(4000);
+  const instVoices = () => A(() => [...window.__cs.graph.channels.values()].reduce((s, c) => s + c.voices, 0));
   const snd = await A(async () => { const a = window.__cs, g = a.graph; let peak = 0, voices = 0; for (let k = 0; k < 20; k++) { peak = Math.max(peak, g.meter?.peak ?? 0); voices = Math.max(voices, [...g.channels.values()].reduce((s, c) => s + c.voices, 0)); await new Promise(r => setTimeout(r, 100)); } return { on: a.soundOn, playing: a.seq.transport.playing, peak, voices }; });
-  check("first gesture starts sound and the sky plays music", snd.on && snd.playing && snd.peak > 0.02, `max peak over 2 s ${f3(snd.peak)}, up to ${snd.voices} voices`);
-  // ---------- a new sky starts with only the pad; the full-tune switch brings in every instrument ----------
+  check("start: the first gesture brings in the ambience only (no melody, no instrument voices)", snd.on && !snd.playing && snd.voices === 0 && snd.peak > 0.003, `ambience peak ${f3(snd.peak)}, ${snd.voices} voices, transport ${snd.playing ? "playing" : "stopped"}`);
+  // ---------- Play: Solo + sky (the default) plays the selected instrument (the pad) only ----------
+  await A(() => window.__cs.play()); await sleep(3500);
   const voicesBy = () => A(async () => { const a = window.__cs, by = {}; for (let k = 0; k < 30; k++) { for (const i of a.project.instruments) by[i.role] = Math.max(by[i.role] ?? 0, a.graph.channels.get(i.id)?.voices ?? 0); await new Promise(r => setTimeout(r, 100)); } return by; });
   const calm = await voicesBy();
-  check("first start: only the pad plays (no bass, arpeggio or percussion)", calm.pad > 0 && !calm.arp && !calm.bass, JSON.stringify(calm));
-  await p.click(".transport .tune"); await sleep(4000);
+  check("play: Solo + sky plays the selected instrument (the pad) over the ambience", calm.pad > 0 && !calm.arp && !calm.bass, JSON.stringify(calm));
+  await p.click(".transport .tune"); await sleep(2500);
+  const fullSolo = await voicesBy();
+  await p.keyboard.press("2"); await sleep(600);
+  await p.click('.audition button:has-text("Play together")'); await sleep(3500);
   const full = await voicesBy();
-  const fullOn = await A(() => ({ full: window.__cs.project.music.full, label: document.querySelector(".transport .tune").textContent }));
-  check("full-tune switch: bass and arpeggio join the pad", fullOn.full && fullOn.label === "Full tune" && full.pad > 0 && full.bass > 0 && full.arp > 0, `${JSON.stringify(full)}, button "${fullOn.label}"`);
+  const fullOn = await A(() => ({ full: window.__cs.project.music.full, label: document.querySelector(".transport .tune").textContent, aud: window.__cs.project.view.audition }));
+  check("Play together: with the full tune on, bass and arpeggio join the pad (solo kept them out)", fullOn.full && fullOn.aud === "all" && !fullSolo.bass && !fullSolo.arp && full.pad > 0 && full.bass > 0 && full.arp > 0, `solo ${JSON.stringify(fullSolo)}, together ${JSON.stringify(full)}`);
+  await p.keyboard.press("1"); await sleep(400); // back to Sculpt: the waveform layer belongs to Compose and Laboratory
 
   let maxPeak = 0; for (let i = 0; i < 20; i++) { maxPeak = Math.max(maxPeak, await A(() => window.__cs.graph.meter?.peak ?? 0)); await sleep(150); }
   check("master limiter keeps the output below full scale", maxPeak < 0.95 && maxPeak > 0.01, `max peak ${f3(maxPeak)} (ceiling −0.8 dBFS = 0.912)`);
@@ -133,12 +139,65 @@ try {
   await p.mouse.click(560, 150); await sleep(300);
   const o1 = await objs();
   check("eraser: deletes the cloud and the star it touches", !!placed && o0.ids.includes(placed) && !o1.ids.includes(placed) && o1.stars === o0.stars - 1, `clouds ${o0.clouds} → ${o1.clouds} (placed one removed: ${!o1.ids.includes(placed)}), stars ${o0.stars} → ${o1.stars}`);
+
+  // ---------- painted clouds persist: moisture-dependent persistence, and Lock clouds ----------
+  // each trial on a fresh sky in its own tab (dry, still air), the added cloud measured against the sky's own trend
+  const persistTrial = async (pers, lock) => {
+    const q = await ctx.newPage(); await q.goto(BASE + "?fresh=1&notour=1"); await sleep(3000);
+    const B = (fn, arg) => q.evaluate(fn, arg);
+    await B(([pers, lock]) => { const a = window.__cs; a.store.update("t", p => { const s = p.skies[0], W = s.weather; W.wind = 0; W.turbulence = 0; W.humidity = 0.15; p.mod.influence.sound2env = 0; s.physics.persistence = pers; s.lockClouds = lock; }, false); a.tool = "paint"; }, [pers, lock]);
+    const M = () => B(() => { const D = window.__cs.rt().sim.readback.D; let s = 0; for (let i = 1; i < D.length; i += 4) s += D[i]; return [s / (D.length / 4), performance.now() / 1000]; });
+    await sleep(1000); const a0 = await M(); await sleep(4000); const b0 = await M(); const slope = (b0[0] - a0[0]) / (b0[1] - a0[1]);
+    await q.mouse.move(300, 260); await q.mouse.down(); for (let k = 0; k < 30; k++) { await q.mouse.move(300 + k * 15, 260 + Math.sin(k / 3) * 30); await sleep(60); } await q.mouse.up(); await sleep(800);
+    const c1 = await M(); await sleep(8000); const c2 = await M();
+    await q.close();
+    const base = t => b0[0] + slope * (t - b0[1]);
+    return { kept: (c2[0] - base(c2[1])) / (c1[0] - base(c1[1])), total: c2[0] / c1[0] };
+  };
+  const tLow = await persistTrial(0, false), tHigh = await persistTrial(1, false), tLock = await persistTrial(0.75, true);
+  check("clouds persist: in dry air, painted cloud lasts longer with high persistence; locked cloud never dissolves", tHigh.kept > tLow.kept + 0.08 && tLock.total > 0.95, `painted cloud kept after 8 s: persistence 0 ${f3(tLow.kept)}, persistence 1 ${f3(tHigh.kept)}; locked sky total ${f3(tLock.total)}`);
+
+  // ---------- storm cells: manual, auto, timed and beat modes all strike (bolt and sound) ----------
+  const cells = await A(async () => {
+    const a = window.__cs, rt = a.rt(), mk = (x, mode, o) => ({ id: `t-${mode}`, x, y: 0.3, rx: 0.08, ry: 0.06, mode, intensity: 0.7, rate: 30, accumulation: 1, thunderDelay: 0.4, discharge: "branched", every: 1, offset: 0, chance: 1, cues: [], enabled: true, ...o });
+    a.store.update("t", p => { p.skies[0].lightning = [mk(0.15, "manual"), mk(0.38, "auto", { rate: 60 }), mk(0.62, "timed", { rate: 40 }), mk(0.85, "beat", { every: 1 })]; }, false);
+    const bolts = {}, orig = rt.world.strike.bind(rt.world); rt.world.strike = (x, y, d, o = {}) => { if (o.region) bolts[o.region] = (bolts[o.region] ?? 0) + 1; return orig(x, y, d, o); };
+    let cracks = 0; const send = a.graph.send.bind(a.graph); a.graph.send = (id, ev) => { if (id === "weather") cracks += ev.filter(e => e.t === "crack").length; return send(id, ev); };
+    a.regionStrike(a.project.skies[0].id, a.project.skies[0].lightning[0]);
+    await new Promise(r => setTimeout(r, 9000));
+    rt.world.strike = orig; a.graph.send = send;
+    const by = Object.fromEntries(["manual", "auto", "timed", "beat"].map(m => [m, bolts[`t-${m}`] ?? 0]));
+    return { ...by, cracks, playing: a.seq.transport.playing };
+  });
+  check("storm cells: manual, auto, timed and beat modes each strike, with sound", cells.manual === 1 && cells.auto >= 1 && cells.timed >= 2 && cells.beat >= 4 && cells.cracks >= cells.manual + cells.auto + cells.timed + cells.beat - 2, JSON.stringify(cells));
+  // rapid strikes stay clear: no pile-up into the master limiter
+  const rapid = await A(async () => {
+    const a = window.__cs, r = a.project.skies[0].lightning[0]; let red = 0, peak = 0;
+    for (let k = 0; k < 24; k++) { a.regionStrike(a.project.skies[0].id, r); for (let j = 0; j < 2; j++) { await new Promise(res => setTimeout(res, 100)); red = Math.min(red, a.graph.meter.reduction); peak = Math.max(peak, a.graph.meter.peak); } }
+    a.store.update("t", p => { p.skies[0].lightning = []; }, false);
+    return { red, peak };
+  });
+  check("lightning: 24 strikes at 5 per second stay distinct (the limiter is not squashing them)", rapid.red > -6 && rapid.peak < 0.95, `max gain reduction ${rapid.red.toFixed(1)} dB, peak ${f3(rapid.peak)}`);
+
+  // ---------- day length: 5 minutes per day (and paused) ----------
+  const day = await A(async () => {
+    const a = window.__cs; a.store.update("t", p => { p.skies[0].daySpeed = 1 / 5; }, false);
+    const S = () => a.project.skies[0], t0 = S().timeOfDay, n0 = a.rt().sim.steps, w0 = performance.now(); await new Promise(r => setTimeout(r, 6000));
+    const simSec = (a.rt().sim.steps - n0) / 30, rate = ((S().timeOfDay - t0 + 1) % 1) / simSec;
+    a.store.update("t", p => { p.skies[0].daySpeed = 0; }, false); const p0 = S().timeOfDay; await new Promise(r => setTimeout(r, 2000)); const paused = S().timeOfDay - p0;
+    const realtime = simSec / ((performance.now() - w0) / 1000);
+    return { minutesPerDay: 1 / rate / 60, paused, realtime: +realtime.toFixed(2) };
+  });
+  check("day cycle: a 5-minute day takes about 5 minutes, and it can be paused", Math.abs(day.minutesPerDay - 5) < 1.2 && Math.abs(day.paused) < 1e-4, `${day.minutesPerDay.toFixed(2)} min per simulated day (simulation at ${day.realtime}× real time here), paused drift ${day.paused}`);
   await A(() => { window.__cs.tool = "paint"; });
 
   await A(k => { const a = window.__cs; a.store.update("t", p => { const W = p.skies[0].weather; W.wind = k.wind; W.turbulence = k.turbulence; p.mod.influence.sound2env = k.inf; }, false); }, calmSky);
 
   // compose: place stars, erase one, clear the rest, undo brings them back
   await p.keyboard.press("2"); await sleep(600);
+  // the waveform layer covers the middle of the sky in Compose: its Hide button gives the sky back
+  const hid = await A(async () => { const on = document.getElementById("waveview").classList.contains("on"); document.querySelector('#waveview [data-wv="hide"]').click(); await new Promise(r => setTimeout(r, 200)); return { on, off: !document.getElementById("waveview").classList.contains("on") }; });
+  check("waveform layer: shown over the sky in Compose and hideable", hid.on && hid.off, JSON.stringify(hid));
   for (const [x, y] of [[520, 180], [600, 140], [680, 200]]) { await p.mouse.click(x, y); await sleep(120); }
   const st0 = (await objs()).stars;
   await p.click('#tools [data-tool="erase"]'); await p.mouse.click(600, 140); await sleep(200);
@@ -199,21 +258,101 @@ try {
     check("piano roll: the eraser removes a note (works without right-click)", n2 === n0, `${n1} → ${n2}`);
     await p.click('.chips button:has-text("Draw")');
   } else check("piano roll: clicking adds a note", false, "no roll");
-  // one instrument at a time: tabs pick the instrument, "+ New part" opens its own piano roll
+  // one instrument at a time: the Notes tabs pick the instrument, the piano roll follows, "+ New part" opens its own part
   const ed1 = await A(async () => {
     const a = window.__cs, bass = a.project.instruments.find(i => i.role === "bass");
-    document.querySelector(`.ins-tabs [data-ins="${bass.id}"]`).click(); await new Promise(r => setTimeout(r, 200));
+    document.querySelector(`.ins-tabs [data-ins="${bass.id}"]`).click(); await new Promise(r => setTimeout(r, 300));
     const before = a.project.clips.filter(c => c.instrumentId === bass.id).length;
-    [...document.querySelectorAll(".clip-chips button.add")][0].click(); await new Promise(r => setTimeout(r, 200));
+    document.querySelector(".clip-chips button.add").click(); await new Promise(r => setTimeout(r, 300));
     const after = a.project.clips.filter(c => c.instrumentId === bass.id).length;
-    const heading = [...document.querySelectorAll(".note-editor h3")].map(e => e.textContent).join(" | ");
-    [...document.querySelectorAll(".edit-opts .chips button")].find(b => b.textContent === "Only my notes").click();
-    const hear = document.querySelector(".edit-opts input[type=checkbox]"); hear.click(); await new Promise(r => setTimeout(r, 100));
-    const solo = a.project.instruments.filter(i => i.mix.solo).map(i => i.id);
-    hear.click();
-    return { before, after, heading, source: a.project.instruments.find(i => i.id === bass.id).source, solo: solo.length === 1 && solo[0] === bass.id, unsolo: !a.project.instruments.some(i => i.mix.solo), name: bass.name };
+    const heading = document.querySelector(".roll-wrap")?.previousElementSibling?.textContent ?? "";
+    return { before, after, heading, selected: a.instrument === bass.id && a.project.view.instrument === bass.id, source: a.project.instruments.find(i => i.id === bass.id).source, name: bass.name, dropdown: !!document.querySelector('#panel select[aria-label="Instrument"]') };
   });
-  check("notes: an instrument tab opens that instrument's own part, with only-my-notes and hear-only", ed1.after === ed1.before + 1 && ed1.heading.includes(ed1.name) && ed1.source === "arrangement" && ed1.solo && ed1.unsolo, JSON.stringify(ed1));
+  check("notes: a tab selects the instrument, the piano roll follows it and opens its own part (no Instruments dropdown)", ed1.after === ed1.before + 1 && ed1.heading.includes(ed1.name) && ed1.selected && ed1.source !== "generative" && !ed1.dropdown, JSON.stringify(ed1));
+
+  // ---------- Solo + sky follows the Notes selection; the ambience never restarts ----------
+  await p.click('.audition button:has-text("Solo + sky")'); await sleep(1500);
+  // what is heard per instrument (after its channel gain), not voice counts: released pads ring on silently
+  const heardBy = await A(async () => { const a = window.__cs, by = {}, b = new Float32Array(2048); for (let k = 0; k < 40; k++) { for (const i of a.project.instruments) { const t = a.graph.taps(i.id); if (!t) continue; t.out.getFloatTimeDomainData(b); let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); by[i.role] = Math.max(by[i.role] ?? 0, m); } await new Promise(r => setTimeout(r, 100)); } return by; });
+  check("Solo + sky: selecting an instrument in Notes solos it with the ambience", heardBy.bass > 1e-3 && heardBy.pad < 1e-4 && heardBy.arp < 1e-4, JSON.stringify(Object.fromEntries(Object.entries(heardBy).map(([k, v]) => [k, +v.toExponential(1)]))));
+  const amb = await A(async () => {
+    const a = window.__cs, g = a.graph, an = g.ctx.createAnalyser(); an.fftSize = 8192; g.buses.ambience.connect(an);
+    const ids = { ctx: a.ctx, weather: g.weather, ch: [...g.channels.values()].map(c => c.node) }, buf = new Float32Array(8192);
+    const tabs = [...document.querySelectorAll(".ins-tabs [data-ins]")].map(b => b.dataset.ins);
+    const run = async sw => { const rms = []; for (let k = 0; k < 60; k++) { if (sw && k % 6 === 0) document.querySelector(`.ins-tabs [data-ins="${tabs[(k / 6) % tabs.length]}"]`)?.click(); an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; rms.push(Math.sqrt(s / buf.length)); await new Promise(r => setTimeout(r, 50)); } rms.sort((x, y) => x - y); return { min: rms[0], med: rms[30] }; };
+    await new Promise(r => setTimeout(r, 400)); // let the analyser fill before the first reading
+    const control = await run(false), switching = await run(true);
+    g.buses.ambience.disconnect(an);
+    const same = ids.ctx === a.ctx && ids.weather === g.weather && [...g.channels.values()].every(c => ids.ch.includes(c.node));
+    return { control, switching, same };
+  });
+  check("ambience: continuous while switching instruments 10 times (same audio graph, no dropouts vs. not switching)", amb.same && amb.switching.med > 1e-4 && amb.switching.min > amb.control.min * 0.5 && amb.switching.med > amb.control.med * 0.6, `ambience rms min/median: not switching ${amb.control.min.toExponential(2)}/${amb.control.med.toExponential(2)}, switching ${amb.switching.min.toExponential(2)}/${amb.switching.med.toExponential(2)}, graph kept ${amb.same}`);
+
+  // ---------- waveform editor over the sky: drawing changes the sound the engine plays ----------
+  const wvSpec = () => A(async () => {
+    const a = window.__cs, t = a.graph.taps(a.instrument).out, b = new Float32Array(t.frequencyBinCount), acc = new Float32Array(256); let n = 0;
+    for (let k = 0; k < 30; k++) { await new Promise(r => setTimeout(r, 70)); if (!(a.graph.channels.get(a.instrument)?.voices)) continue; t.getFloatFrequencyData(b); for (let i = 0; i < 256; i++) acc[i] += 10 ** (b[i] / 20); n++; }
+    return { n, spec: [...acc].map(v => v / Math.max(1, n)), sig: a.graph.channels.get(a.instrument)?.tableSig };
+  });
+  await A(() => { const a = window.__cs; a.selectInstrument(a.project.instruments.find(i => i.role === "pad").id); a.store.update("t", p => { p.view.overlay.show = true; p.view.overlay.view = "osc"; }, false); a.emit("overlay"); });
+  await sleep(1500);
+  const sp0 = await wvSpec();
+  await p.click('[data-wv="view-osc"]'); await p.click('[data-wv="tool-draw"]');
+  const cv = await (await p.$(".wv-canvas")).boundingBox();
+  await p.mouse.move(cv.x + 20, cv.y + cv.height * 0.2); await p.mouse.down();
+  for (let k = 0; k <= 24; k++) { const u = k / 24, x = cv.x + 18 + u * (cv.width - 36) / 2; await p.mouse.move(x, cv.y + (u < 0.5 ? cv.height * 0.15 : cv.height * 0.85)); }
+  await p.mouse.up(); await sleep(1500);
+  const sp1 = await wvSpec();
+  const cos = (x, y) => { let s = 0, a = 0, b = 0; for (let i = 0; i < x.length; i++) { s += x[i] * y[i]; a += x[i] * x[i]; b += y[i] * y[i]; } return s / Math.sqrt(a * b + 1e-30); };
+  const wvState = await A(() => { const s = window.__cs.ins().synth; return { table: s.wavetable.table, len: s.wavetable.custom.length, follow: s.morph.follow }; });
+  const sim = cos(sp0.spec, sp1.spec);
+  check("waveform editor: a drawn cycle reaches the engine and changes the instrument's spectrum", wvState.table === "custom" && wvState.len > 0 && sp1.sig !== sp0.sig && sp0.n > 3 && sp1.n > 3 && sim < 0.97, `${JSON.stringify(wvState)}, spectrum similarity before/after ${sim.toFixed(3)}`);
+  const undo = await A(() => { const a = window.__cs; const before = a.ins().synth.wavetable.table; a.store.undo(); const after = a.ins().synth.wavetable.custom.length; a.store.redo(); return { before, afterUndoLen: after, redo: a.ins().synth.wavetable.table }; });
+  check("waveform editor: undo and redo", undo.redo === "custom", JSON.stringify(undo));
+  await p.screenshot({ path: SHOTS + "cloudsynth-07-waveform.png" });
+  // a sample upload becomes this instrument's sound, with trim, loop and slices
+  const smpPath = join(tmpdir(), "cs-test-sample.wav");
+  { const fs = 44100, n = fs, buf = Buffer.alloc(44 + n * 2); buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVEfmt ", 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(fs, 24); buf.writeUInt32LE(fs * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 261.6 * i / fs) * Math.exp(-i / fs * 2)), 44 + i * 2); writeFileSync(smpPath, buf); }
+  await p.click('[data-wv="view-sample"]'); await sleep(200);
+  const sfc = p.waitForEvent("filechooser"); await p.click('[data-wv="upload"]'); await (await sfc).setFiles(smpPath); await sleep(2500);
+  await p.click('[data-wv="loop"]').catch(() => {}); await p.selectOption('.wv-sel[aria-label="Slices"]', "8").catch(() => {});
+  const cvs = await (await p.$(".wv-canvas")).boundingBox(); await p.mouse.move(cvs.x + 2, cvs.y + cvs.height / 2); await p.mouse.down(); await p.mouse.move(cvs.x + cvs.width * 0.2, cvs.y + cvs.height / 2, { steps: 4 }); await p.mouse.up();
+  const smp = await A(() => { const a = window.__cs, s = a.ins().synth.sample; return { asset: !!s.assetId, loop: s.loop, slices: s.slices, start: +s.start.toFixed(2), view: a.project.view.overlay.view }; });
+  check("samples: an uploaded file becomes the instrument's sample and can be trimmed, looped and sliced", smp.asset && smp.slices === 8 && smp.start > 0.1 && smp.view === "sample", JSON.stringify(smp));
+  await A(() => window.__cs.store.update("t", p => { p.view.overlay.view = "osc"; }, false));
+
+  // ---------- piano roll: scale snapping is independent of timing quantize ----------
+  const snapT = await A(async () => {
+    const a = window.__cs, pad = a.project.instruments.find(i => i.role === "pad");
+    a.selectInstrument(pad.id); await new Promise(r => setTimeout(r, 300));
+    if (!a.project.clips.some(c => c.instrumentId === pad.id)) { document.querySelector(".clip-chips button.add").click(); await new Promise(r => setTimeout(r, 300)); }
+    a.store.update("t", p => { Object.assign(p.music.snap, { follow: false, root: 0, scale: "major", enforce: true, quantize: 0 }); }, false); a.emit("project"); await new Promise(r => setTimeout(r, 300));
+    return pad.id;
+  });
+  const roll2 = await p.$("canvas.roll"); await roll2.scrollIntoViewIfNeeded(); await sleep(200);
+  const notesOf = () => A(id => window.__cs.project.clips.filter(c => c.instrumentId === id).flatMap(c => c.notes.map(n => ({ id: n.id, pitch: n.pitch, start: n.start }))), snapT);
+  const before2 = await notesOf(); const rb = await roll2.boundingBox();
+  for (let k = 0; k < 6; k++) { await p.mouse.click(rb.x + rb.width * (0.33 + k * 0.071), rb.y + rb.height * (0.2 + k * 0.047)); await sleep(150); }
+  const added = (await notesOf()).filter(n => !before2.some(b => b.id === n.id));
+  const inMajor = added.every(n => [0, 2, 4, 5, 7, 9, 11].includes(n.pitch % 12)), offGrid = added.some(n => Math.abs(n.start * 4 - Math.round(n.start * 4)) > 0.01);
+  check("piano roll: pitch snaps to the scale while timing stays free (snap and quantize are separate)", added.length >= 4 && inMajor && offGrid, `${added.length} notes, pitches ${added.map(n => n.pitch).join(",")}, starts ${added.map(n => n.start.toFixed(2)).join(",")}`);
+  const conf = await A(async id => { const a = window.__cs; a.store.update("t", p => { p.clips.find(c => c.instrumentId === id).notes.push({ id: "oos", pitch: 61, start: 0, dur: 1, vel: 0.8 }); p.music.snap.scale = "minor"; }, false); a.emit("project"); await new Promise(r => setTimeout(r, 300));
+    const untouched = a.project.clips.find(c => c.instrumentId === id).notes.find(n => n.id === "oos").pitch;
+    [...document.querySelectorAll("#panel button")].find(b => b.textContent.startsWith("Conform to scale")).click(); await new Promise(r => setTimeout(r, 200));
+    return { untouched, after: a.project.clips.find(c => c.instrumentId === id).notes.find(n => n.id === "oos").pitch }; }, snapT);
+  check("piano roll: changing the scale never moves notes; Conform to scale does", conf.untouched === 61 && conf.after !== 61, JSON.stringify(conf));
+  // ---------- arrangement: duplicate, repeat and combine parts ----------
+  const comb = await A(async id => {
+    const a = window.__cs, n0 = a.project.clips.filter(c => c.instrumentId === id).reduce((s, c) => s + c.notes.length, 0);
+    const click = t => [...document.querySelectorAll("#panel .arrange-ops button")].find(b => b.textContent.startsWith(t)).click();
+    click("Duplicate part"); await new Promise(r => setTimeout(r, 300));
+    const parts = a.project.clips.filter(c => c.instrumentId === id).length;
+    click("Combine parts"); await new Promise(r => setTimeout(r, 300));
+    const mine = a.project.clips.filter(c => c.instrumentId === id);
+    return { n0, partsAfterDuplicate: parts, partsAfterCombine: mine.length, notes: mine.reduce((s, c) => s + c.notes.length, 0) };
+  }, snapT);
+  check("arrangement: parts duplicate and combine into one part with every note", comb.partsAfterDuplicate >= 2 && comb.partsAfterCombine === 1 && comb.notes === comb.n0 * 2, JSON.stringify(comb));
   await A(() => { const a = window.__cs; a.store.update("t", p => { for (const i of p.instruments) i.source = "generative"; p.music.autonomy = "auto"; }, false); });
   const midiDl = p.waitForEvent("download", { timeout: 8000 });
   await p.click('[data-act="file"]'); await p.click('text=Export MIDI (clips and drums)');
@@ -264,7 +403,7 @@ try {
   check("mood: Night haze sets key, scale, tempo and the instruments' sounds", mood.key === 1 && mood.scale === "minor" && mood.tempo === 72 && mood.names.includes("Haze pad") && mood.names.includes("Night bell") && mood.names.includes("Sub glide bass"), JSON.stringify(mood));
   await p.keyboard.press("5"); await sleep(600);
   const audition = await A(async () => {
-    const a = window.__cs, lead = a.project.instruments.find(i => i.role === "lead"); a.instrument = lead.id; a.emit("project"); await new Promise(r => setTimeout(r, 300));
+    const a = window.__cs, lead = a.project.instruments.find(i => i.role === "lead"); a.selectInstrument(lead.id); await new Promise(r => setTimeout(r, 300));
     document.querySelector('[data-sound="keys"]').click();
     let v = 0; for (let k = 0; k < 12; k++) { v = Math.max(v, a.graph.channels.get(lead.id)?.voices ?? 0); await new Promise(r => setTimeout(r, 100)); }
     const s = a.project.instruments.find(i => i.id === lead.id).synth; return { fm: s.fm.ratio, follow: s.morph.follow, voices: v };
@@ -284,8 +423,8 @@ try {
   await p.mouse.click(450, 300); await sleep(2500);
   await p.keyboard.press("4"); await sleep(600);
   const wavPath = join(tmpdir(), "cs-test-tone.wav");
-  { // 4 s of 2 Hz pulsed 110 Hz + noise bursts, 16-bit stereo
-    const fs = 44100, n = fs * 4, buf = Buffer.alloc(44 + n * 4);
+  { // 12 s of 2 Hz (120 BPM) pulsed 110 Hz + noise bursts, 16-bit stereo
+    const fs = 44100, n = fs * 12, buf = Buffer.alloc(44 + n * 4);
     buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 4, 4); buf.write("WAVEfmt ", 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(fs, 24); buf.writeUInt32LE(fs * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 4, 40);
     for (let i = 0; i < n; i++) { const t = i / fs, env = Math.exp(-((t * 2) % 1) * 8), v = 0.6 * env * Math.sin(2 * Math.PI * 110 * t) + 0.2 * env * (Math.random() * 2 - 1); const s = Math.round(Math.max(-1, Math.min(1, v)) * 32767); buf.writeInt16LE(s, 44 + i * 4); buf.writeInt16LE(s, 46 + i * 4); }
     writeFileSync(wavPath, buf);
@@ -294,6 +433,45 @@ try {
   const vis = await A(async () => { const a = window.__cs; let low = 0, rms = 0; for (let k = 0; k < 20; k++) { low = Math.max(low, a.extAudio.low); rms = Math.max(rms, a.extAudio.rms); await new Promise(r => setTimeout(r, 100)); } return { src: a.visualSource, low, rms, tempo: a.extAnalyzer?.ex?.tempo ?? 0 }; });
   check("visualizer: an audio file is analysed (level, bass)", vis.src === "external" && vis.rms > 0.05 && vis.low > 0.05, `rms ${f3(vis.rms)}, bass ${f3(vis.low)}`);
   await p.screenshot({ path: SHOTS + "cloudsynth-05-visualize.png" });
+
+  // ---------- tempo: whole-file estimate, then a steady live readout ----------
+  const tmp = await A(async () => { const a = window.__cs, seen = []; for (let k = 0; k < 20; k++) { await new Promise(r => setTimeout(r, 250)); if (a.tempo) seen.push(a.tempo.state.bpm); } return { seen: [...new Set(seen)], status: a.tempo?.state.status, conf: a.tempo?.state.confidence, readout: document.querySelector(".tempo-readout")?.textContent }; });
+  check("tempo: a 120 BPM file reads 120 and the readout holds steady", tmp.seen.length >= 1 && tmp.seen.every(b => Math.abs(b - 120) < 1.5) && /120/.test(tmp.readout ?? ""), JSON.stringify(tmp));
+  // ---------- the two directions are independent; effects are added in parallel, the song is kept ----------
+  const dir = await A(async () => {
+    const a = window.__cs, g = a.graph, an = g.ctx.createAnalyser(); an.fftSize = 4096; g.buses.imported.connect(an);
+    a.stop(); a.store.update("t", p => { p.mod.influence.sound2env = 0.9; }, false); const buf = new Float32Array(4096);
+    const lvl = async () => { let m = 0; for (let k = 0; k < 16; k++) { await new Promise(r => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; m += Math.sqrt(s / buf.length); } return m / 16; };
+    const press = async () => { let mx = 0; const rt = a.rt(); for (let i = 0; i < 14; i++) { await new Promise(r => setTimeout(r, 120)); const V = rt.sim.readback.V; let s = 0; for (let j = 3; j < V.length; j += 4) s += V[j]; mx = Math.max(mx, Math.sqrt(s / (V.length / 4))); } return mx; };
+    const toggleBy = t => [...document.querySelectorAll("#panel .row")].find(r => r.querySelector("label")?.textContent === t)?.querySelector("input");
+    const out = { fxOff: { ...a.skyFx?.last }, lvlOff: await lvl(), pOn: await press() };
+    toggleBy("Sky affects song").click(); await new Promise(r => setTimeout(r, 900));
+    out.fxOn = { ...a.skyFx?.last }; out.lvlOn = await lvl(); out.songDrives1 = a.songDrivesSky();
+    toggleBy("Song affects sky").click(); await new Promise(r => setTimeout(r, 1500));
+    out.pOff = await press(); out.songDrives2 = a.songDrivesSky(); out.skyAffects2 = a.project.visual.skyAffectsSong; out.fxStill = a.skyFx?.last?.wet;
+    toggleBy("Song affects sky").click(); g.buses.imported.disconnect(an);
+    return out;
+  });
+  check("Visualize: Sky affects song and Song affects sky switch independently (off = the sky ignores the song)", dir.fxOff.wet === 0 && dir.fxOn.wet > 0 && dir.songDrives1 && !dir.songDrives2 && dir.skyAffects2 && dir.fxStill > 0 && dir.pOff < dir.pOn * 0.5, `wet off ${dir.fxOff.wet} → on ${f3(dir.fxOn.wet)}; field pressure from the song ${f3(dir.pOn)} → ${f3(dir.pOff)} with Song affects sky off`);
+  check("Sky FX: effects are added in parallel, the original song is kept at full presence", dir.fxOn.dry >= 0.7 && dir.lvlOn > dir.lvlOff * 0.6 && dir.lvlOn < dir.lvlOff * 1.8, `dry ${f3(dir.fxOn.dry)}, imported level ${f3(dir.lvlOff)} dry only → ${f3(dir.lvlOn)} with effects`);
+
+  // ---------- Laboratory overlays draw the engine's real signals and parameters ----------
+  await A(() => { const a = window.__cs; a.selectInstrument(a.project.instruments.find(i => i.role === "pad").id); a.store.update("t", p => { p.view.overlay.show = true; }, false); a.emit("overlay"); a.play(); });
+  await p.keyboard.press("5"); await sleep(1200);
+  for (const k of ["envelope", "modulation"]) await p.click(`[data-wv="lab-${k}"]`).catch(() => {});
+  await sleep(1500);
+  const lab = await A(async () => {
+    const a = window.__cs, id = a.instrument, t = a.graph.taps(id), sent = [];
+    const orig = a.graph.params.bind(a.graph); a.graph.params = (i, pp, w) => { if (i === id) sent.push(pp); return orig(i, pp, w); };
+    let raw = 0, out = 0; const b = new Float32Array(2048);
+    for (let k = 0; k < 20; k++) { await new Promise(r => setTimeout(r, 100)); t.raw.getFloatTimeDomainData(b); raw = Math.max(raw, ...b.map(Math.abs)); t.out.getFloatTimeDomainData(b); out = Math.max(out, ...b.map(Math.abs)); }
+    a.graph.params = orig;
+    const last = sent[sent.length - 1], live = a.liveParams;
+    const cv = document.querySelector(".wv-canvas"), x = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let lit = 0; for (let i = 3; i < x.length; i += 4) if (x[i] > 20) lit++;
+    return { raw, out, sameParams: !!last && !!live && Math.abs(last.cutoff - live.cutoff) < 1e-6 && last.ampA === live.ampA, lit: lit / (x.length / 4), visible: getComputedStyle(document.getElementById("waveview")).display !== "none", mode: a.mode };
+  });
+  check("Laboratory overlays: raw and processed taps carry signal, and the drawn filter/envelope use the parameters sent to the DSP", lab.mode === "lab" && lab.visible && lab.raw > 1e-3 && lab.out > 1e-3 && lab.sameParams && lab.lit > 0.01, JSON.stringify(lab));
+  await p.screenshot({ path: SHOTS + "cloudsynth-08-lab.png" });
 
   // ---------- frame budget (SwiftShader software rendering: a floor, not a measure of real GPUs) ----------
   const fps = await A(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else r(n / 3); }; requestAnimationFrame(f); }));

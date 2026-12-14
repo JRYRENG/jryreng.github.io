@@ -1,7 +1,7 @@
 // Polyphonic synth core used inside the instrument AudioWorklet (and directly by unit tests).
 // x(phi,t) = sum_i w_i(t) W_i(phi): one continuous phase per voice feeds every waveform, so morphing
 // the weights never restarts or jumps the oscillator. All discontinuous shapes are PolyBLEP/BLAMP band-limited.
-import { SVF, ADSR, Rand, bsaw, bsquare, btri, fsin, softclip, mtof, readTable, buildWavetable, SPECTRA, spectrumFromCycle } from "./core.ts";
+import { SVF, ADSR, Rand, bsaw, bsquare, btri, fsin, softclip, mtof, readTable, buildWavetable, SPECTRA, spectrumFromCycle, WT_FRAMES } from "./core.ts";
 
 export interface EngineParams {
   weights: number[];        // sine, triangle, square, saw, supersaw, wavetable
@@ -54,12 +54,23 @@ class Voice {
   constructor(r: Rand) { for (let i = 0; i < this.phase.length; i++) this.phase[i] = r.next(); for (let i = 0; i < this.ss.length; i++) this.ss[i] = r.next(); }
 }
 
+/** The band-limited table for a name (or a drawn single cycle for "custom"). A drawn cycle has one
+ *  spectrum, so one frame of mip levels is built and shared by every frame position. */
+export function customTable(name: string, custom?: number[]): Float32Array[][] {
+  if (name === "custom" && custom && custom.length > 8) { const one = buildWavetable(spectrumFromCycle(custom), 1)[0]; return Array.from({ length: WT_FRAMES }, () => one); }
+  return buildWavetable(SPECTRA[name] ?? SPECTRA.harmonic);
+}
+
 export class SynthCore {
   fs: number; p: EngineParams; s: EngineParams; // target and smoothed
   voices: Voice[] = []; events: SynthEvent[] = [];
   rand: Rand; time = 0; frame = 0; ageCounter = 0;
   lfoPh = [0, 0]; lfoVal = [0, 0]; lfoRnd = [0, 0, 0, 0];
   tables: Float32Array[][]; tableName = "harmonic";
+  /** previous table while a new one fades in (~40 ms), so a waveform edit never clicks */
+  prevTables: Float32Array[][] | null = null; xf = 0;
+  /** pre-filter oscillator signal (mono, enveloped) for the Lab and the waveform editor's raw view */
+  raw: Float32Array | null = null;
   sample: Float32Array[] | null = null; sampleRate = 48000;
   lastNote = -1; lastFreq = 0;
   peak = 0; activeCount = 0;
@@ -72,10 +83,13 @@ export class SynthCore {
     this.tables = buildWavetable(SPECTRA.harmonic);
   }
 
-  setTable(name: string, custom?: number[]) {
+  /** Swap the wavetable. `prebuilt` (built on the main thread) avoids any heavy work on the audio thread.
+   *  The old table keeps sounding and crossfades into the new one; the oscillator phase is untouched. */
+  setTable(name: string, custom?: number[], prebuilt?: Float32Array[][]) {
     if (name === this.tableName && name !== "custom") return;
     this.tableName = name;
-    this.tables = buildWavetable(name === "custom" && custom && custom.length > 8 ? spectrumFromCycle(custom) : SPECTRA[name] ?? SPECTRA.harmonic);
+    this.prevTables = this.tables; this.xf = 1;
+    this.tables = prebuilt ?? customTable(name, custom);
   }
   setSample(chs: Float32Array[] | null, rate: number) { this.sample = chs; this.sampleRate = rate; }
 
@@ -166,6 +180,8 @@ export class SynthCore {
     const glideCoef = P.glide > 0 ? 1 - Math.exp(-n / (P.glide * fs)) : 1;
     const velAmt = P.velocity;
     const smp = this.sample, smpOn = smp && S.sampleMix > 0.001;
+    const xf0 = this.xf, xfStep = this.prevTables ? 1 / (0.04 * fs) : 0, prevT = this.prevTables;
+    const raw = this.raw;
     let active = 0;
     for (const v of this.voices) {
       if (!v.active) continue; active++;
@@ -212,7 +228,11 @@ export class SynthCore {
               let nt = tk + dk; if (nt >= 1) nt -= 1; v.ss[idx] = nt;
             }
           }
-          if (w[5] > 0.001) x += w[5] * readTable(this.tables, wt, t + pmOff, fu, fs);
+          if (w[5] > 0.001) {
+            let tv = readTable(this.tables, wt, t + pmOff, fu, fs);
+            if (prevT) { const k = Math.max(0, xf0 - xfStep * i); tv += (readTable(prevT, wt, t + pmOff, fu, fs) - tv) * k; }
+            x += w[5] * tv;
+          }
           t += dt; if (t >= 1) t -= Math.floor(t); v.phase[u] = t;
           const pu = det * S.uniSpread * S.width;
           outL += x * (1 - pu) * 0.5 + sl * 0.5; outR += x * (1 + pu) * 0.5 + sr * 0.5;
@@ -243,6 +263,8 @@ export class SynthCore {
         v.amPh += (f0 * P.amRatio) / fs; if (v.amPh > 1) v.amPh -= 1;
         if (S.ringMix > 0.001) { const rm = fsin(v.ringPh); outL = outL * (1 - S.ringMix) + outL * rm * S.ringMix; outR = outR * (1 - S.ringMix) + outR * rm * S.ringMix; }
         v.ringPh += (f0 * P.ringRatio) / fs; if (v.ringPh > 1) v.ringPh -= 1;
+        // the raw tap: everything before drive and filter, with the amp envelope so it reads like the voice
+        if (raw) raw[off + i] += (outL + outR) * 0.5 * env * velGain * 0.28;
         // drive into the filter
         if (S.drive > 0.001) { const d = 1 + S.drive * 8; outL = softclip(outL * d) / Math.sqrt(d) * 1.2; outR = softclip(outR * d) / Math.sqrt(d) * 1.2; }
         const ft = P.filterType | 0;
@@ -254,6 +276,7 @@ export class SynthCore {
       if (v.amp.stage === 0) { v.active = false; v.released = false; }
     }
     this.activeCount = active;
+    if (prevT) { this.xf = Math.max(0, xf0 - xfStep * n); if (this.xf <= 0) this.prevTables = null; }
     for (let i = 0; i < n; i++) { const m = Math.max(Math.abs(L[off + i]), Math.abs(R[off + i])); if (m > this.peak) this.peak = m; }
   }
 }

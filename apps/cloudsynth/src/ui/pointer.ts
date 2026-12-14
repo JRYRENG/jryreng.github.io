@@ -2,7 +2,8 @@
 // Sculpt tools write into the simulated fields (a brush applied on every simulation step while held)
 // or edit objects (clouds, vortices, stars, sun, moon); Perform turns the sky into a playing surface.
 import type { App } from "../app.ts";
-import { uid, type Layer } from "../state/project.ts";
+import { uid, defaultLightning, type Layer } from "../state/project.ts";
+import { inRegion } from "../world/lightning.ts";
 import { fieldX, PARALLAX } from "../world/objects.ts";
 import { timeFromSunDrag, sunPos, moonPos } from "../world/celestial.ts";
 import { scaleOf, degreeToMidi } from "../music/theory.ts";
@@ -48,7 +49,8 @@ export function bindPointer(app: App) {
       app.store.update("Place vortex", pr => { pr.skies.find(x => x.id === skyId)!.vortices.push({ id, x: toField(p.rt, p.sx, 1), y: p.sy, radius: 0.08, strength: 1 }); });
       drag = { ...base, kind: "vortex", obj: id }; return;
     }
-    if (t === "lightning") { p.rt.world.strike(p.sx, Math.max(0.2, p.sy), 0.15); return; }
+    // lightning: a click strikes (inside a storm cell it uses the cell's settings); a drag draws a new cell
+    if (t === "lightning") { drag = { ...base, kind: "bolt" }; return; }
     if (t === "star") { app.store.update("Constellation", pr => { pr.skies.find(x => x.id === skyId)!.stars.push({ id: uid("st"), x: p.sx, y: p.sy, brightness: 0.8 }); }); return; }
     if (t === "select") {
       // nearest cloud object in screen space (accounting for each layer's parallax)
@@ -80,6 +82,16 @@ export function bindPointer(app: App) {
       case "vortex": app.store.update("Shape vortex", pr => { const v = pr.skies.find(x => x.id === drag!.skyId)!.vortices.find(x => x.id === drag!.obj); if (v) { const dx = p.sx - drag!.sx, dy = p.sy - drag!.sy; v.radius = Math.max(0.04, Math.hypot(dx * p.rt.cam.aspect, dy) + 0.04); v.strength = dx >= 0 ? 1 : -1; } }); break;
       case "move": app.store.update("Move cloud", pr => { const cl = pr.skies.find(x => x.id === drag!.skyId)!.clouds.find(x => x.id === drag!.obj); if (cl) { const nx = drag!.ox! + (p.sx - drag!.sx) * p.rt.cam.aspect; cl.x = nx - Math.floor(nx); cl.y = Math.min(0.95, Math.max(0.05, drag!.oy! + p.sy - drag!.sy)); } }); break;
       case "play": playAt(p.sx, p.sy, false); break;
+      case "bolt": {
+        const dx = Math.abs(p.sx - drag.sx) * p.rt.cam.aspect, dy = Math.abs(p.sy - drag.sy);
+        if (!drag.obj && Math.hypot(dx, dy) > 0.025) {
+          const r = defaultLightning(drag.sx, Math.max(0.15, drag.sy), "auto"); drag.obj = r.id;
+          app.store.update("Draw storm cell", pr => { pr.skies.find(x => x.id === drag!.skyId)!.lightning.push(r); });
+          app.selectedRegion = r.id;
+        }
+        if (drag.obj) app.store.update("Draw storm cell", pr => { const r = pr.skies.find(x => x.id === drag!.skyId)!.lightning.find(x => x.id === drag!.obj); if (r) { r.rx = Math.max(0.03, Math.abs(p.sx - drag!.sx)); r.ry = Math.max(0.03, Math.abs(p.sy - drag!.sy)); } });
+        break;
+      }
     }
     drag.lx = p.sx; drag.ly = p.sy; drag.lt = now;
   });
@@ -88,6 +100,15 @@ export function bindPointer(app: App) {
     if (!drag || e.pointerId !== drag.id) return;
     if (drag.kind === "brush") { const rt = app.rt(drag.skyId); if (rt) rt.sim.brush = null; }
     if (drag.kind === "play" && drag.note !== undefined) app.noteOff(drag.note, app.instrument, "pointer");
+    if (drag.kind === "bolt") {
+      const sky = app.project.skies.find(s => s.id === drag!.skyId), rt = app.rt(drag.skyId);
+      if (drag.obj) app.emit("region");
+      else if (sky && rt) {
+        const r = sky.lightning.find(x => inRegion(x, drag!.sx, drag!.sy, rt.cam.aspect));
+        if (r) { app.selectedRegion = r.id; app.regionStrike(sky.id, r, { x: drag.sx, y: Math.max(0.15, drag.sy) }); app.emit("region"); }
+        else rt.world.strike(drag.sx, Math.max(0.2, drag.sy), 0.15);
+      }
+    }
     drag = null;
   };
   c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);

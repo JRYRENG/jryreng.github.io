@@ -18,7 +18,7 @@ export class Timeline {
     this.raf = requestAnimationFrame(loop);
   }
   private g() {
-    const r = this.canvas.getBoundingClientRect(), P = this.app.project, lanes = P.instruments.length + 1, ruler = 14, lw = 0;
+    const r = this.canvas.getBoundingClientRect(), P = this.app.project, lanes = P.instruments.length + 2, ruler = 14, lw = 0;
     const bl = this.app.conductor.barLen(), beats = this.bars * bl, laneH = (r.height - ruler) / lanes;
     return { r, P, lanes, ruler, lw, bl, beats, laneH, bx: (b: number) => (b / beats) * r.width, xb: (x: number) => (x / r.width) * beats };
   }
@@ -28,9 +28,15 @@ export class Timeline {
       const g = this.g(), x = e.clientX - g.r.left, y = e.clientY - g.r.top, b = g.xb(x);
       cv.setPointerCapture(e.pointerId);
       if (y < g.ruler) { const s = Math.floor(b / g.bl) * g.bl; this.app.store.update("Loop region", p => { p.music.loop = { on: true, start: s, end: s + g.bl }; }); this.drag = { kind: "loop", b0: s, start0: s }; return; }
-      const lane = Math.floor((y - g.ruler) / g.laneH), ins = g.P.instruments[lane]; if (!ins) return;
+      const lane = Math.floor((y - g.ruler) / g.laneH), ins = g.P.instruments[lane];
+      if (lane === g.P.instruments.length + 1) { // sky track: jump the sky to the nearest key
+        const k = g.P.skyTrack.reduce<{ id: string; d: number } | null>((best, k) => { const d = Math.abs(k.beat - b); return d < (best?.d ?? 1e9) ? { id: k.id, d } : best; }, null);
+        if (k && k.d < g.bl / 2) this.app.applySkyKey(k.id); return;
+      }
+      if (!ins) return;
       const clip = g.P.clips.find(c => c.instrumentId === ins.id && b >= c.start && b < c.start + c.length);
       if (clip) { this.selected = clip.id; this.onSelect?.(clip.id); this.drag = { kind: "clip", id: clip.id, b0: b, start0: clip.start }; }
+      else if (ins.id !== this.app.instrument) this.app.selectInstrument(ins.id);
     });
     cv.addEventListener("dblclick", e => {
       const g = this.g(), x = e.clientX - g.r.left, y = e.clientY - g.r.top, b = g.xb(x);
@@ -59,7 +65,7 @@ export class Timeline {
     for (let bar = 0; bar <= this.bars; bar++) { const bx = g.bx(bar * g.bl); x.fillStyle = "rgba(255,255,255,.1)"; x.fillRect(bx, g.ruler, 1, r.height); if (bar < this.bars && bar % 2 === 0) { x.fillStyle = "rgba(255,255,255,.45)"; x.fillText(String(bar + 1), bx + 2, 10); } }
     P.instruments.forEach((ins, i) => {
       const y = g.ruler + i * g.laneH;
-      x.fillStyle = "rgba(255,255,255,.03)"; if (i % 2) x.fillRect(0, y, r.width, g.laneH);
+      x.fillStyle = ins.id === this.app.instrument ? "rgba(237,197,173,.08)" : "rgba(255,255,255,.03)"; if (i % 2 || ins.id === this.app.instrument) x.fillRect(0, y, r.width, g.laneH);
       for (const c of P.clips.filter(c => c.instrumentId === ins.id)) {
         const reps = c.loop ? Math.ceil((g.beats - c.start) / c.length) : 1;
         for (let k = 0; k < reps; k++) {
@@ -75,6 +81,11 @@ export class Timeline {
     const dy = g.ruler + P.instruments.length * g.laneH;
     x.fillStyle = "rgba(255,255,255,.6)"; x.fillText("Sky percussion", 3, dy + 11);
     for (const d of P.drums) { if (d.beat >= g.beats) continue; x.fillStyle = d.kind === "kick" ? "#E8BACB" : d.kind === "snare" ? "#C4B5E5" : "#B7D9EA"; x.fillRect(g.bx(d.beat), dy + g.laneH * (d.kind === "kick" ? 0.7 : d.kind === "snare" ? 0.45 : 0.2), 2, 4); }
+    // sky track: weather keys and the lightning cues of storm cells
+    const ky = g.ruler + (P.instruments.length + 1) * g.laneH;
+    x.fillStyle = "rgba(255,255,255,.6)"; x.fillText("Sky track", 3, ky + 11);
+    for (const k of P.skyTrack) { if (k.beat >= g.beats) continue; const kx = g.bx(k.beat), cy = ky + g.laneH * 0.6; x.fillStyle = "#B7D9EA"; x.beginPath(); x.moveTo(kx, cy - 4); x.lineTo(kx + 4, cy); x.lineTo(kx, cy + 4); x.lineTo(kx - 4, cy); x.closePath(); x.fill(); }
+    for (const sk of P.skies) for (const rg of sk.lightning ?? []) for (const c of rg.mode === "timed" ? rg.cues : []) if (c < g.beats) { x.fillStyle = "#E8DDAE"; x.fillRect(g.bx(c), ky + 2, 1.5, g.laneH - 4); }
     const s = songPos(this.app.beat(), loop);
     if (s < g.beats) { x.fillStyle = "#EDC5AD"; x.fillRect(g.bx(s), 0, 1.5, r.height); }
   }

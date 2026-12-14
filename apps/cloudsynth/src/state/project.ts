@@ -2,7 +2,7 @@
 // simulation, the audio engine, the conductor and the exporters. Pure data, no DOM, so it is unit-tested.
 // Bump PROJECT_VERSION when the shape changes and add a step to MIGRATIONS.
 
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 export const FORMAT = "cloudsynth-project";
 
 export type Layer = 0 | 1 | 2; // 0 high deck, 1 middle, 2 foreground
@@ -31,6 +31,27 @@ export interface Physics {
   lightningThreshold: number;
   extinction: number;     // sigma (Beer–Lambert)
   solarHeating: number;
+  /** 0..1: how strongly moist cloud resists evaporating and raining itself out (edges still erode). */
+  persistence: number;
+  /** seconds a painted cloud's moisture takes to relax back to the ambient supply (about its lifetime) */
+  cloudLifetime: number;
+}
+
+export type LightningMode = "manual" | "auto" | "timed" | "beat";
+/** A persistent, electrically active region of the sky. Coordinates are sky-screen (x wraps 0..1). */
+export interface LightningRegion {
+  id: string; x: number; y: number; rx: number; ry: number;
+  mode: LightningMode;
+  intensity: number;     // 0..1 strike strength (flash, crack, thunder level)
+  rate: number;          // strikes per minute (auto: average, timed: fixed period)
+  accumulation: number;  // 0..1 how fast charge builds between strikes (auto mode needs a full charge)
+  thunderDelay: number;  // seconds between flash and thunder; < 0 means "from distance"
+  discharge: "single" | "branched" | "sheet";
+  every: number;         // beat mode: strike every N beats
+  offset: number;        // beat mode: phase in beats
+  chance: number;        // beat mode: probability each due beat strikes (1 = always)
+  cues: number[];        // timed mode: song beats of extra strikes on the timeline
+  enabled: boolean;
 }
 
 export interface Weather {
@@ -61,6 +82,9 @@ export interface Sky {
   stars: StarObject[];   // constellation, played in array order
   horizon: "sea" | "hills" | "none";
   constellationTarget: string | null; // instrument the stars play
+  /** hold every cloud: no evaporation or rain-out while it still moves and deforms with the wind */
+  lockClouds: boolean;
+  lightning: LightningRegion[];
 }
 
 export interface Env { a: number; d: number; s: number; r: number }
@@ -101,6 +125,8 @@ export type NoteSource = "generative" | "arrangement" | "both";
 export interface Instrument {
   id: string; name: string; skyId: string; kind: InstrumentKind; role: Role; source: NoteSource; octave: number;
   synth: SynthParams; granular: GranularParams; mix: Mix; color: string;
+  /** 0..1 how much the weather modulates this instrument (custom and imported sounds often want less) */
+  envInfluence: number;
 }
 
 export interface BendPoint { t: number; cents: number }
@@ -115,13 +141,46 @@ export interface Music {
   /** false: only pads (and stars) play, a calm bed; true: the conductor plays every role and the percussion. */
   full: boolean;
   complexity: number; density: number; loop: { on: boolean; start: number; end: number }; swing: number; percussion: number;
+  /** Piano-roll pitch grid. Highlighting, enforcement (snap) and timing quantization are independent. */
+  snap: PitchSnap;
 }
+
+export type SnapScale = "major" | "minor" | "harmonicMinor" | "melodicMinor" | "pentatonic" | "minorPentatonic" | "dorian" | "phrygian" | "lydian" | "mixolydian" | "locrian" | "chromatic" | "custom";
+export interface PitchSnap {
+  follow: boolean;       // true: use the song key and scale; false: root + scale below
+  root: number;          // 0..11
+  scale: SnapScale;
+  custom: boolean[];     // 12 pitch classes from the root, for "custom"
+  highlight: boolean;    // shade in-scale rows
+  enforce: boolean;      // new and moved notes land on scale tones
+  quantize: number;      // timing grid in beats (0 = free)
+}
+
+/** Weather and time-of-day keyframes on the arrangement timeline. */
+export interface SkyKey { id: string; beat: number; timeOfDay: number | null; weather: Partial<Weather>; label: string }
+
+export interface Bus { gain: number; mute: boolean }
+export interface Buses { ambience: Bus; music: Bus; imported: Bus }
+export type Audition = "sky" | "solo" | "all";
 
 export type ModCurve = "linear" | "exp" | "smooth" | "invert";
 export interface ModRoute { id: string; source: string; target: string; amount: number; curve: ModCurve; smooth: number; enabled: boolean; instrument: string }
 export interface Influence { env2sound: number; sound2env: number; env2env: number }
 
-export interface VisualMapping { sensitivity: number; bass: number; mids: number; highs: number; transients: number; light: number; rain: number; celestial: number }
+export interface VisualMapping {
+  sensitivity: number; bass: number; mids: number; highs: number; transients: number; light: number; rain: number; celestial: number;
+  /** imported/captured audio runs through the sky's effects (dry signal always kept) */
+  skyAffectsSong: boolean;
+  /** imported/captured audio drives the simulation (off = full bypass) */
+  songAffectsSky: boolean;
+  wet: number;
+  /** per-condition effect amounts, 0..1 */
+  fx: SkyFxAmounts;
+  /** analyse the original signal (true) or the processed one */
+  analyzeDry: boolean;
+  tempo: { mode: "auto" | "manual" | "tap"; bpm: number; lock: boolean };
+}
+export interface SkyFxAmounts { day: number; evening: number; night: number; fog: number; rain: number; wind: number; storm: number; aurora: number }
 
 export interface SampleAsset { id: string; name: string; duration: number; sampleRate: number; channels: number }
 
@@ -132,7 +191,16 @@ export interface Project {
   mod: { routes: ModRoute[]; influence: Influence };
   visual: VisualMapping;
   samples: SampleAsset[];
-  view: { sky: string; panorama: boolean };
+  view: View;
+  skyTrack: SkyKey[];
+  buses: Buses;
+}
+export interface View {
+  sky: string; panorama: boolean;
+  /** the one selected instrument shared by Notes, the piano roll, the waveform editor and the Lab */
+  instrument: string | null;
+  audition: Audition;
+  overlay: { show: boolean; opacity: number; size: number; view: "osc" | "sample" | "out" };
 }
 
 // ---------- ids and seeded random ----------
@@ -153,7 +221,12 @@ export const DEFAULT_ANCHORS: MorphAnchor[] = [
 export const defaultPhysics = (): Physics => ({
   diffusion: 0.35, condensation: 1.6, evaporation: 0.5, rainRate: 0.6, rhoCrit: 0.85, buoyancy: 1.4, drag: 0.35,
   waveSpeed: 42, waveDamping: 0.9, pressureCoupling: 9, chargeRate: 0.6, lightningThreshold: 0.72, extinction: 3.2, solarHeating: 0.8,
+  persistence: 0.75, cloudLifetime: 180,
 });
+
+export function defaultLightning(x: number, y: number, mode: LightningMode = "manual"): LightningRegion {
+  return { id: uid("bolt"), x, y, rx: 0.1, ry: 0.08, mode, intensity: 0.8, rate: 6, accumulation: 0.5, thunderDelay: -1, discharge: "branched", every: 4, offset: 0, chance: 1, cues: [], enabled: true };
+}
 
 export const defaultWeather = (): Weather => ({
   humidity: 0.55, wind: 0.32, windDir: 0, turbulence: 0.45, rain: 0, fog: 0.12, birds: 14, aurora: 0, stars: 0.8, meteors: 0.25, storm: 0.15, temperature: 0,
@@ -173,6 +246,8 @@ export function defaultSky(name = "Evening", seed = 7, timeOfDay = 0.71): Sky {
     stars: [],
     horizon: "sea",
     constellationTarget: null,
+    lockClouds: false,
+    lightning: [],
   };
 }
 
@@ -214,15 +289,24 @@ export function defaultInstrument(skyId: string, role: Role = "pad", name?: stri
     synth: defaultSynth(role), granular: defaultGranular(),
     mix: { gain: role === "pad" ? 0.7 : 0.6, pan: 0, reverb: role === "bass" ? 0.1 : 0.4, delay: role === "arp" || role === "lead" ? 0.25 : 0.08, chorus: 0.2, mute: false, solo: false },
     color: PALETTE[index % PALETTE.length],
+    envInfluence: 1,
   };
 }
 
 export const defaultMusic = (): Music => ({
   key: 2, scale: "lydian", tempo: 76, meter: [4, 4], autonomy: "auto", seed: 1234, full: false, complexity: 0.45, density: 0.5,
   loop: { on: false, start: 0, end: 16 }, swing: 0, percussion: 0.5,
+  snap: defaultSnap(),
 });
+export const defaultSnap = (): PitchSnap => ({ follow: true, root: 2, scale: "lydian", custom: [true, false, true, false, true, true, false, true, false, true, false, true], highlight: true, enforce: true, quantize: 0.25 });
+export const defaultBuses = (): Buses => ({ ambience: { gain: 0.9, mute: false }, music: { gain: 1, mute: false }, imported: { gain: 1, mute: false } });
+export const defaultFx = (): SkyFxAmounts => ({ day: 0.6, evening: 0.6, night: 0.7, fog: 0.6, rain: 0.6, wind: 0.5, storm: 0.6, aurora: 0.7 });
 
-export const defaultVisual = (): VisualMapping => ({ sensitivity: 0.7, bass: 0.8, mids: 0.6, highs: 0.5, transients: 0.7, light: 0.6, rain: 0.4, celestial: 0.4 });
+export const defaultVisual = (): VisualMapping => ({
+  sensitivity: 0.7, bass: 0.8, mids: 0.6, highs: 0.5, transients: 0.7, light: 0.6, rain: 0.4, celestial: 0.4,
+  skyAffectsSong: false, songAffectsSky: true, wet: 0.5, fx: defaultFx(), analyzeDry: true, tempo: { mode: "auto", bpm: 120, lock: false },
+});
+export const defaultView = (sky: string): View => ({ sky, panorama: false, instrument: null, audition: "solo", overlay: { show: true, opacity: 0.55, size: 0.62, view: "osc" } });
 
 export function newProject(name = "Untitled sky"): Project {
   const sky = defaultSky();
@@ -237,7 +321,8 @@ export function newProject(name = "Untitled sky"): Project {
     music: defaultMusic(),
     mod: { routes: defaultRoutes(), influence: { env2sound: 0.8, sound2env: 0.7, env2env: 0.8 } },
     visual: defaultVisual(), samples: [],
-    view: { sky: sky.id, panorama: false },
+    view: { ...defaultView(sky.id), instrument: pad.id },
+    skyTrack: [], buses: defaultBuses(),
   };
 }
 
@@ -269,7 +354,8 @@ export function defaultRoutes(): ModRoute[] {
     r("env.fog", "fx.reverb", 0.7),
     r("env.fog", "synth.cutoff", -0.35),
     // lightning and thunder
-    r("env.lightning", "synth.drive", 0.8, "linear", 0.02),
+    // (a short smoothed push, not a hard per-strike jump: stacked strikes used to distort every synth at once)
+    r("env.lightning", "synth.drive", LIGHTNING_DRIVE, "linear", 0.12),
     // aurora
     r("env.aurora", "fx.chorus", 0.8),
     r("env.aurora", "synth.wavetable", 0.6),
@@ -286,11 +372,23 @@ export function defaultRoutes(): ModRoute[] {
   ];
 }
 
+export const LIGHTNING_DRIVE = 0.3;
+
 // ---------- serialisation ----------
 type Raw = Record<string, unknown> & { version?: number };
 const MIGRATIONS: Record<number, (p: Raw) => Raw> = {
   // v1 had no visual mapping and no drums
   1: p => ({ ...p, visual: (p.visual as VisualMapping) ?? defaultVisual(), drums: p.drums ?? [], version: 2 }),
+  // v3: audition, buses, lightning regions, cloud persistence, pitch snap, sky track, visualize FX and tempo.
+  // New fields come from repair(); here only values that changed meaning are rewritten:
+  // - the untouched default lightning -> drive route (0.8, 20 ms) becomes the gentler default
+  // - "full tune off" projects keep sounding the same when played: audition all
+  2: p => {
+    const mod = p.mod as { routes?: ModRoute[] } | undefined;
+    for (const r of mod?.routes ?? []) if (r.source === "env.lightning" && r.target === "synth.drive" && r.amount === 0.8 && r.smooth === 0.02) { r.amount = LIGHTNING_DRIVE; r.smooth = 0.12; }
+    const view = (p.view ?? {}) as Partial<View>;
+    return { ...p, view: { ...view, audition: view.audition ?? "all" }, version: 3 };
+  },
 };
 
 export function serialize(p: Project): string {
@@ -310,17 +408,24 @@ export function deserialize(json: string | Raw): Project {
 export function repair(p: Project): Project {
   const base = newProject();
   const out = { ...base, ...p } as Project;
-  out.skies = (p.skies?.length ? p.skies : base.skies).map(s => ({ ...defaultSky(), ...s, weather: { ...defaultWeather(), ...s.weather }, physics: { ...defaultPhysics(), ...s.physics }, sun: { ...base.skies[0].sun, ...s.sun }, moon: { ...base.skies[0].moon, ...s.moon }, clouds: s.clouds ?? [], vortices: s.vortices ?? [], stars: s.stars ?? [] }));
+  out.skies = (p.skies?.length ? p.skies : base.skies).map(s => ({ ...defaultSky(), ...s, weather: { ...defaultWeather(), ...s.weather }, physics: { ...defaultPhysics(), ...s.physics }, sun: { ...base.skies[0].sun, ...s.sun }, moon: { ...base.skies[0].moon, ...s.moon }, clouds: s.clouds ?? [], vortices: s.vortices ?? [], stars: s.stars ?? [], lockClouds: !!s.lockClouds, lightning: (s.lightning ?? []).map(l => ({ ...defaultLightning(l.x ?? 0.5, l.y ?? 0.5), ...l })) }));
   const skyIds = new Set(out.skies.map(s => s.id));
   out.instruments = (p.instruments ?? base.instruments).map((ins, i) => {
     const d = defaultInstrument(out.skies[0].id, ins.role ?? "pad", ins.name, i);
-    return { ...d, ...ins, skyId: skyIds.has(ins.skyId) ? ins.skyId : out.skies[0].id, synth: deepMerge(d.synth, ins.synth), granular: { ...d.granular, ...ins.granular }, mix: { ...d.mix, ...ins.mix } };
+    return { ...d, ...ins, envInfluence: ins.envInfluence ?? 1, skyId: skyIds.has(ins.skyId) ? ins.skyId : out.skies[0].id, synth: deepMerge(d.synth, ins.synth), granular: { ...d.granular, ...ins.granular }, mix: { ...d.mix, ...ins.mix } };
   });
   out.music = { ...defaultMusic(), ...p.music };
+  out.music.snap = { ...defaultSnap(), ...p.music?.snap };
+  if (!Array.isArray(out.music.snap.custom) || out.music.snap.custom.length !== 12) out.music.snap.custom = defaultSnap().custom;
   out.mod = { routes: p.mod?.routes ?? defaultRoutes(), influence: { ...base.mod.influence, ...p.mod?.influence } };
-  out.visual = { ...defaultVisual(), ...p.visual };
+  const dv = defaultVisual();
+  out.visual = { ...dv, ...p.visual, fx: { ...dv.fx, ...p.visual?.fx }, tempo: { ...dv.tempo, ...p.visual?.tempo } };
   out.clips = p.clips ?? []; out.drums = p.drums ?? []; out.samples = p.samples ?? [];
-  out.view = { ...base.view, ...p.view };
+  out.skyTrack = p.skyTrack ?? [];
+  const db = defaultBuses();
+  out.buses = { ambience: { ...db.ambience, ...p.buses?.ambience }, music: { ...db.music, ...p.buses?.music }, imported: { ...db.imported, ...p.buses?.imported } };
+  out.view = { ...base.view, ...p.view, overlay: { ...base.view.overlay, ...p.view?.overlay } };
+  if (!out.instruments.some(i => i.id === out.view.instrument)) out.view.instrument = out.instruments.find(i => i.skyId === out.view.sky)?.id ?? out.instruments[0]?.id ?? null;
   if (!skyIds.has(out.view.sky)) out.view.sky = out.skies[0].id;
   out.format = FORMAT; out.version = PROJECT_VERSION;
   return out;

@@ -6,6 +6,7 @@ import { lastProjectId, loadProject } from "./io/persistence.ts";
 import { initShell } from "./ui/shell.ts";
 import { bindPointer } from "./ui/pointer.ts";
 import { shouldAutoTour, startTour } from "./ui/tour.ts";
+import { WaveView } from "./ui/waveview.ts";
 import { toast } from "./ui/dom.ts";
 import type { Project } from "./state/project.ts";
 
@@ -43,6 +44,7 @@ async function boot() {
 
   const shell = initShell(app);
   bindPointer(app);
+  new WaveView(app);
   app.start();
   const mode = q.get("mode"); if (mode && ["sculpt", "compose", "perform", "visualize", "lab", "cinema"].includes(mode)) shell.setMode(mode as App["mode"]);
 

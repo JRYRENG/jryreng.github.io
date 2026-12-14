@@ -139,6 +139,77 @@ project's key. Moods (Night haze, Dusk choir, Rain keys, Glass dawn) set key, sc
 instrument's sound at once, adding a melody instrument if there is none. Bass and texture fifths come
 from the scale, so they stay in key in minor modes too.
 
+## Workflow and interaction patch (project format v3)
+
+Changes made to the existing app (same engine, renderer, look and synthesis; nothing rebuilt).
+
+**Start and buses.** The first gesture starts the atmosphere only (air, rain, wind, aurora, storm rumble),
+never a melody. Play starts the music. Ambience, instruments (with their effect returns) and imported audio
+are three independent buses (`Graph.buses`), each with its own level and mute (Compose → Listen).
+
+**Lightning.** Repeated strikes used to sum unbounded thunder rolls into the master limiter, which then
+pumped (−3 dB average reduction) and turned each new crack into a muffled crunch. Now: at most three
+thunder rolls at once (the oldest fades out over 60 ms), each roll has its own decorrelated noise, overlapping
+rolls are normalised by `1/sqrt(load)`, and the crack is a clean click + band-passed snap + air without
+soft clipping. Measured on 16 strikes at 0.35 s: pre-limiter peak 3.17 → 0.96, limiter reduction −3.1 dB
+→ 0, onset clarity 25–55 dB (falling) → 30–50 dB (steady). A single strike is as loud as before
+(peak 0.52 → 0.56). Strike accents on instruments only happen with the full tune, only on audible
+instruments, and at most every 0.6 s.
+
+**Sculpt.** Painted clouds persist: dense cores resist evaporation and rain-out by the Persistence amount,
+painted moisture lasts the configured Lifetime, so clouds erode from the edges; Lock clouds stops them
+dissolving (they still drift). Storm cells (lightning tool: drag to draw one, click to strike) with modes
+Manual, Weather (charge accumulates under cloud), Timed (every N per minute, or cues on the timeline) and
+On the beat (every N beats, offset, probability, scheduled sample-accurately), plus intensity, rate,
+accumulation, thunder delay (from distance or fixed), discharge (single, branched, sheet) and size. Day
+length: paused, 1, 2, 5 (default), 10, 20 or 60 minutes, or any value in Advanced.
+
+**Compose.** Listen: Sky only / Solo + sky (default) / Play together. Solo + sky plays only the instrument
+selected in Notes (its generated part even with the full tune off); Play together plays everything not
+muted (Solo in the mix still works there). Mute, solo in the mix and audition are separate. The Instruments
+dropdown is gone: Notes (tabs) is the one selector (add, remove, rename, sound, role, level, weather
+influence, mute, solo, hear it), then the Piano roll of the selected instrument, then the Arrangement.
+Selecting never restarts audio: one AudioContext, one graph, one scheduler.
+
+**Piano roll.** Root and scale for the roll (follow the song, or major, minor, harmonic minor, melodic
+minor, pentatonic major/minor, the modes, chromatic, custom). Highlight scale, Snap pitch to scale and the
+timing grid are independent switches. Changing the scale never moves notes; Conform to scale does,
+explicitly (it says how many).
+
+**Arrangement.** Duplicate, Repeat ×2/×4 and Combine parts; clicking a lane selects that instrument. A Sky
+track on the timeline holds keyframes (time of day and weather) applied on the transport. The ambience is
+not a track and keeps running whatever the arrangement does.
+
+**Waveform layer.** A translucent editor over the sky in Compose (hide it, resize it, change its opacity):
+Wave (draw freehand, drag control points, or set harmonics; smooth, normalise, presets, import a WAV
+wavetable, undo/redo), Sample (upload, trim handles, loop, slices, mix) and Scope (processed output with the
+raw oscillator). An edit becomes a band-limited custom wavetable that the voice crossfades to over 40 ms
+with continuous phase. Each instrument has a Weather influence amount (how much the sky modulates it).
+In Laboratory the same layer shows raw and processed signals, the spectrum, the filter's response from the
+exact coefficients the DSP uses, the envelopes and the modulation (LFOs and the sky's cutoff history), all
+from the parameters actually sent to the engine.
+
+**Visualize.** Two independent switches: Sky affects song (parallel effects with a wet amount; the dry
+signal never drops below 70 %) and Song affects sky (off = the sky ignores the song). Character: day crisp,
+evening warm, night spacious; fog dulls and adds space, rain adds a dripping echo, wind a slow tremolo,
+storm drive, aurora chorus (each amount adjustable). Analysis uses the original signal by default. For a
+file CloudSynth plays the song once (dry + effects); for a tab or microphone it adds only the effects.
+Tempo: whole-file analysis when a file is loaded, then a rolling 6–14 s tracker (onsets in the audio
+thread, autocorrelation and comb, octave consistency, median of recent estimates, a change accepted only
+after it persists), a separate beat phase, modes Auto / Manual / Tap and Lock, ½× and 2×, and a status
+line (BPM, state, confidence, beat).
+
+**Migration.** Projects from v2 open unchanged in sound: Play together as the audition mode, the lightning
+→ drive route rewritten to the gentler default only if it was untouched, every new field filled.
+
+Modified modules: `audio/dsp/weather.ts`, `audio/dsp/synth.ts`, `audio/dsp/core.ts`, `audio/engine.ts`,
+`audio/worklets/processors.ts`, `audio/capture.ts`, `state/project.ts`, `music/sequencer.ts`,
+`sim/shaders.ts`, `sim/atmosphere.ts`, `world/objects.ts`, `render/renderer.ts`, `app.ts`, `main.ts`,
+`ui/panels.ts`, `ui/panel-compose.ts`, `ui/panel-lab.ts`, `ui/panel-visualize.ts`, `ui/pianoroll.ts`,
+`ui/timeline.ts`, `ui/pointer.ts`, `ui/shell.ts`, `style.css`. New: `audio/dsp/tempo.ts`,
+`audio/dsp/views.ts`, `audio/skyfx.ts`, `audio/ir.ts`, `music/snap.ts`, `world/lightning.ts`,
+`ui/waveview.ts`, `tests/unit/cloudsynth-workflow.test.ts`.
+
 ## Modes
 
 Sculpt (paint, wind, heat, moisture brushes per layer; the eraser wipes cloud and deletes any star, cloud
@@ -176,6 +247,11 @@ sound, H hide, P panorama, ? help.
   → cutoff law end to end through the routes, bounded and influence-scaled modulation, continuous morph,
   scale quantisation and voice leading, conductor determinism and key, freeze, loop segments, MIDI, WAV and
   interchange round trips.
+* `tests/unit/cloudsynth-workflow.test.ts`: rapid strikes (pre-limiter peak, limiter reduction, every
+  crack a clear onset, thunder voice cap), one strike as loud as before, the new ambience layers, storm-cell
+  scheduling in all four modes, tempo accuracy and stability (90–174 BPM), change acceptance, lock and tap,
+  scale snapping vs quantise and Conform, audition in the conductor, Sky FX character and dry level, the
+  Lab views against the real SVF and ADSR, click-free custom-wave crossfade, v2 → v3 migration.
 * `tests/e2e-cloudsynth.mjs`: drives the production build in Chromium and measures behaviour: the sky
   evolves without input; the first gesture starts audible music; the limiter holds; cloud lowers the cutoff
   actually sent to the synth; the waveform follows the time of day; notes create pressure waves only when
@@ -185,12 +261,32 @@ sound, H hide, P panorama, ? help.
   survives a reload; an audio file drives the visualizer; the fields stay finite; no console errors.
   Results: `docs/cloudsynth-e2e-results.json`, screenshots `docs/screenshots/cloudsynth-*.png`.
 
-Last run: 66/66 unit tests (all suites in the repo, including `cloudsynth-sounds.test.ts` for the pad-only
-start, the full-tune switch, presets and moods), 34/34 CloudSynth acceptance checks on two consecutive
-runs. The acceptance run also walks the whole tour, checks that a new sky plays only the pad (no bass,
-arpeggio or percussion voices) until the switch is on, and exercises every eraser. Sample measurements:
-pressure RMS 0.006 with sound → sky off vs ≈0.9 on; WAV mix peak ≈0.5; 6–8 fps in SwiftShader
-(software, no GPU).
+Last run (workflow patch): 78/78 unit tests, type check clean, production build OK, 52/52 CloudSynth
+acceptance checks in Chromium (SwiftShader, about 7 fps). The patch's 20 acceptance points map to these
+measured checks:
+
+| # | Requirement | Measured by |
+| --- | --- | --- |
+| 1 | Ambience-only start | first gesture: ambience peak 0.059, 0 instrument voices, transport stopped |
+| 2 | Clouds persist | painted cloud kept after 8 s in dry air: 0.74 (persistence 0) vs 0.88 (persistence 1); locked sky 0.99 |
+| 3 | Rapid strikes clear | unit: peak < 1.1 pre-limiter, every crack > 20 dB onset; browser: 24 strikes at 5/s, 0.0 dB limiter reduction |
+| 4 | Four lightning modes | browser: manual 1, weather 4, timed 6, beat 12 bolts in 9 s, each with its sound; unit: scheduling |
+| 5 | Five-minute day | 5.00 simulated minutes per day; paused drift 0 |
+| 6 | Notes selection solos with ambience | selecting the bass: bass heard 0.084, pad and arpeggio 0 |
+| 7 | Play together | pad, arpeggio and bass all sound (solo had kept them out) |
+| 8 | Ambience continuous | same graph, ambience level unchanged while switching instruments 10 times |
+| 9 | Dropdown removed | no Instruments select; tabs select, the roll follows, parts open per instrument |
+| 10 | Waveform edits audible | drawn cycle reaches the engine: spectrum similarity 0.76 before/after; undo/redo |
+| 11 | Uploads editable | uploaded WAV becomes the sample; trim, loop and 8 slices applied |
+| 12 | Piano roll follows selection | roll heading and part follow the selected tab |
+| 13 | Snap independent of quantise | notes land in C major with free timing (1.97, 2.61, …); Conform moves only out-of-scale notes |
+| 14 | Arrangement combines parts | duplicate then combine: one part with all 24 notes |
+| 15 | Two independent Visualize switches | wet 0 → 0.5; field pressure from the song drops to 0 with Song affects sky off while effects stay on |
+| 16 | Effects do not replace the song | dry 0.85; imported level 0.070 → 0.075 with effects |
+| 17 | Tempo stable | 120 BPM file reads 120, unchanged over 5 s; unit: 90/120/128/174 exact, live range < 0.6 BPM |
+| 18 | Lab overlays real | raw and processed taps carry signal; drawn filter and envelopes use the parameters sent to the DSP |
+| 19 | Existing features | every earlier check still passes (tour, sculpt, eraser, freeze, MIDI/WAV/stems, panorama, granular, moods, autosave) |
+| 20 | Builds and runs standalone | `npm run build`, served by `vite preview` at `/apps/cloudsynth/` |
 
 ## Limitations (honest)
 
@@ -210,3 +306,12 @@ pressure RMS 0.006 with sound → sky off vs ≈0.9 on; WAV mix peak ≈0.5; 6�
   weather at interactive rates, not a meteorological solver.
 * **Samples stay in the browser where they were imported.** A project file opened elsewhere keeps its
   sample references but not the audio.
+* **Workflow patch, open points.**
+  * Live tempo can sit 0.1–0.2 BPM off on short windows (the whole-file value is exact on the test tracks).
+  * Very slow tracks with busy hi-hats can read double time; use ½×.
+  * Lightning, persistence and the day cycle were measured in software rendering only.
+  * Painted cloud still loses some mass in dry air at full persistence (about 12 % in 8 s, partly advection numerics); Lock stops it dissolving.
+  * The waveform layer takes clicks over its own area in Compose; hide it to place stars there.
+  * Imported wavetables use the first frame.
+  * Sky-track keys apply to the sky being viewed.
+  * With tab or microphone input, the added effects reach you with the browser's capture latency, so they can trail the original slightly.

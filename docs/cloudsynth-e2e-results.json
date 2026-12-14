@@ -1,12 +1,12 @@
 {
-  "date": "2026-12-14T05:48:38.531Z",
-  "passed": 35,
-  "total": 35,
+  "date": "2026-12-14T18:49:21.506Z",
+  "passed": 52,
+  "total": 52,
   "results": [
     {
       "name": "boots: app, simulation and panel",
       "ok": true,
-      "detail": "222 sim steps"
+      "detail": "228 sim steps"
     },
     {
       "name": "tour: opens on the first visit and every step points at its control",
@@ -24,29 +24,29 @@
       "detail": ""
     },
     {
-      "name": "first gesture starts sound and the sky plays music",
+      "name": "start: the first gesture brings in the ambience only (no melody, no instrument voices)",
       "ok": true,
-      "detail": "max peak over 2 s 0.315, up to 8 voices"
+      "detail": "ambience peak 0.087, 0 voices, transport stopped"
     },
     {
-      "name": "first start: only the pad plays (no bass, arpeggio or percussion)",
+      "name": "play: Solo + sky plays the selected instrument (the pad) over the ambience",
       "ok": true,
-      "detail": "{\"pad\":9,\"arp\":0,\"bass\":0}"
+      "detail": "{\"pad\":6,\"arp\":0,\"bass\":0}"
     },
     {
-      "name": "full-tune switch: bass and arpeggio join the pad",
+      "name": "Play together: with the full tune on, bass and arpeggio join the pad (solo kept them out)",
       "ok": true,
-      "detail": "{\"pad\":9,\"arp\":9,\"bass\":4}, button \"Full tune\""
+      "detail": "solo {\"pad\":6,\"arp\":0,\"bass\":0}, together {\"pad\":8,\"arp\":10,\"bass\":3}"
     },
     {
       "name": "master limiter keeps the output below full scale",
       "ok": true,
-      "detail": "max peak 0.361 (ceiling −0.8 dBFS = 0.912)"
+      "detail": "max peak 0.276 (ceiling −0.8 dBFS = 0.912)"
     },
     {
       "name": "sky → sound: cloud over the sun lowers the filter cutoff sent to the synth",
       "ok": true,
-      "detail": "1986 Hz clear → 60 Hz overcast"
+      "detail": "1985 Hz clear → 60 Hz overcast"
     },
     {
       "name": "time of day morphs the waveform (dawn triangle, day square, evening sine, night saw/supersaw)",
@@ -56,22 +56,47 @@
     {
       "name": "sound → sky: notes create real pressure waves in the simulated field",
       "ok": true,
-      "detail": "rms p 0.006 with sound→sky off, 0.890 on"
+      "detail": "rms p 0.006 with sound→sky off, 0.867 on"
     },
     {
       "name": "sculpt: erasing removes cloud from the middle layer (vs the same sky left alone)",
       "ok": true,
-      "detail": "left alone -0.014, erased -0.073"
+      "detail": "left alone -0.017, erased -0.069"
     },
     {
       "name": "sculpt: painting adds it back (vs left alone)",
       "ok": true,
-      "detail": "left alone -0.014, painted 0.027"
+      "detail": "left alone -0.010, painted 0.042"
     },
     {
       "name": "eraser: deletes the cloud and the star it touches",
       "ok": true,
-      "detail": "clouds 4 → 3 (placed one removed: true), stars 1 → 0"
+      "detail": "clouds 4 → 2 (placed one removed: true), stars 1 → 0"
+    },
+    {
+      "name": "clouds persist: in dry air, painted cloud lasts longer with high persistence; locked cloud never dissolves",
+      "ok": true,
+      "detail": "painted cloud kept after 8 s: persistence 0 0.742, persistence 1 0.881; locked sky total 0.993"
+    },
+    {
+      "name": "storm cells: manual, auto, timed and beat modes each strike, with sound",
+      "ok": true,
+      "detail": "{\"manual\":1,\"auto\":5,\"timed\":6,\"beat\":11,\"cracks\":24,\"playing\":true}"
+    },
+    {
+      "name": "lightning: 24 strikes at 5 per second stay distinct (the limiter is not squashing them)",
+      "ok": true,
+      "detail": "max gain reduction 0.0 dB, peak 0.681"
+    },
+    {
+      "name": "day cycle: a 5-minute day takes about 5 minutes, and it can be paused",
+      "ok": true,
+      "detail": "5.00 min per simulated day (simulation at 0.73× real time here), paused drift 0"
+    },
+    {
+      "name": "waveform layer: shown over the sky in Compose and hideable",
+      "ok": true,
+      "detail": "{\"on\":true,\"off\":true}"
     },
     {
       "name": "compose: stars can be erased one by one and cleared, undo restores them",
@@ -101,37 +126,77 @@
     {
       "name": "freeze: generated music becomes editable clips",
       "ok": true,
-      "detail": "3 instruments, notes 6,7,23"
+      "detail": "3 instruments, notes 6,13,3"
     },
     {
       "name": "piano roll: clicking adds a note",
       "ok": true,
-      "detail": "36 → 37"
+      "detail": "22 → 23"
     },
     {
       "name": "piano roll: the eraser removes a note (works without right-click)",
       "ok": true,
-      "detail": "37 → 36"
+      "detail": "23 → 22"
     },
     {
-      "name": "notes: an instrument tab opens that instrument's own part, with only-my-notes and hear-only",
+      "name": "notes: a tab selects the instrument, the piano roll follows it and opens its own part (no Instruments dropdown)",
       "ok": true,
-      "detail": "{\"before\":1,\"after\":2,\"heading\":\"Piano rollThunder bass · Part 2\",\"source\":\"arrangement\",\"solo\":true,\"unsolo\":true,\"name\":\"Thunder bass\"}"
+      "detail": "{\"before\":1,\"after\":2,\"heading\":\"Piano rollThunder bass\",\"selected\":true,\"source\":\"arrangement\",\"name\":\"Thunder bass\",\"dropdown\":false}"
+    },
+    {
+      "name": "Solo + sky: selecting an instrument in Notes solos it with the ambience",
+      "ok": true,
+      "detail": "{\"pad\":0,\"arp\":0,\"bass\":0.096}"
+    },
+    {
+      "name": "ambience: continuous while switching instruments 10 times (same audio graph, no dropouts vs. not switching)",
+      "ok": true,
+      "detail": "ambience rms min/median: not switching 4.11e-3/5.68e-3, switching 4.80e-3/6.31e-3, graph kept true"
+    },
+    {
+      "name": "waveform editor: a drawn cycle reaches the engine and changes the instrument's spectrum",
+      "ok": true,
+      "detail": "{\"table\":\"custom\",\"len\":256,\"follow\":false}, spectrum similarity before/after 0.961"
+    },
+    {
+      "name": "waveform editor: undo and redo",
+      "ok": true,
+      "detail": "{\"before\":\"custom\",\"afterUndoLen\":0,\"redo\":\"custom\"}"
+    },
+    {
+      "name": "samples: an uploaded file becomes the instrument's sample and can be trimmed, looped and sliced",
+      "ok": true,
+      "detail": "{\"asset\":true,\"loop\":true,\"slices\":8,\"start\":0.2,\"view\":\"sample\"}"
+    },
+    {
+      "name": "piano roll: pitch snaps to the scale while timing stays free (snap and quantize are separate)",
+      "ok": true,
+      "detail": "4 notes, pitches 79,77,77,72, starts 1.97,2.61,3.25,5.16"
+    },
+    {
+      "name": "piano roll: changing the scale never moves notes; Conform to scale does",
+      "ok": true,
+      "detail": "{\"untouched\":61,\"after\":60}"
+    },
+    {
+      "name": "arrangement: parts duplicate and combine into one part with every note",
+      "ok": true,
+      "detail": "{\"n0\":11,\"partsAfterDuplicate\":2,\"partsAfterCombine\":1,\"notes\":22}"
     },
     {
       "name": "export: MIDI file is a valid Standard MIDI File with tracks",
       "ok": true,
-      "detail": "evening-sky.mid, 1392 bytes, 4 tracks"
+      "detail": "evening-sky.mid, 940 bytes, 4 tracks"
     },
     {
       "name": "export: WAV mix of the recording contains the music",
       "ok": true,
-      "detail": "6.0 s, peak 0.562"
+      "detail": "6.1 s, peak 0.201"
     },
     {
       "name": "export: stems, one WAV per instrument plus sky percussion, rendered offline",
       "ok": true,
-      "detail": "5 files, peaks 0.43,0.162,0.12,0.318"
+      "detail": "5 files, peaks 0.06,0,0,0.134"
     },
     {
       "name": "independent skies and the panorama view",
@@ -141,7 +206,7 @@
     {
       "name": "granular: a grain cloud sounds, holds a spectral freeze, and its grains fall as rain",
       "ok": true,
-      "detail": "peak 0.182, frozen 0.045, 31 drops"
+      "detail": "peak 0.180, frozen 0.067, 36 drops"
     },
     {
       "name": "mood: Night haze sets key, scale, tempo and the instruments' sounds",
@@ -161,12 +226,32 @@
     {
       "name": "visualizer: an audio file is analysed (level, bass)",
       "ok": true,
-      "detail": "rms 1.000, bass 1.000"
+      "detail": "rms 0.750, bass 0.721"
+    },
+    {
+      "name": "tempo: a 120 BPM file reads 120 and the readout holds steady",
+      "ok": true,
+      "detail": "{\"seen\":[120],\"status\":\"stable\",\"conf\":0.999999088069762,\"readout\":\"120 bpm · stable · confidence ●●●●● 100% · beat 1\"}"
+    },
+    {
+      "name": "Visualize: Sky affects song and Song affects sky switch independently (off = the sky ignores the song)",
+      "ok": true,
+      "detail": "wet off 0 → on 0.500; field pressure from the song 1.216 → 0.279 with Song affects sky off"
+    },
+    {
+      "name": "Sky FX: effects are added in parallel, the original song is kept at full presence",
+      "ok": true,
+      "detail": "dry 0.850, imported level 0.060 dry only → 0.051 with effects"
+    },
+    {
+      "name": "Laboratory overlays: raw and processed taps carry signal, and the drawn filter/envelope use the parameters sent to the DSP",
+      "ok": true,
+      "detail": "{\"raw\":0.008967684581875801,\"out\":0.007401249371469021,\"sameParams\":true,\"lit\":0.17175297469415116,\"visible\":true,\"mode\":\"lab\"}"
     },
     {
       "name": "renders continuously in software rendering",
       "ok": true,
-      "detail": "6.3 fps in SwiftShader at 1280×760"
+      "detail": "7.0 fps in SwiftShader at 1280×760"
     },
     {
       "name": "simulation stayed finite (watchdog never had to reset a sky)",

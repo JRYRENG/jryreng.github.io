@@ -4,6 +4,7 @@ import { SynthCore, type SynthEvent } from "../dsp/synth.ts";
 import { WeatherCore, type WeatherEvent } from "../dsp/weather.ts";
 import { GranularCore, type GranularEvent } from "../dsp/granular.ts";
 import { Limiter } from "../dsp/limiter.ts";
+import { OnsetEnvelope } from "../dsp/tempo.ts";
 
 declare const sampleRate: number;
 declare const currentTime: number;
@@ -17,21 +18,38 @@ class InstrumentProcessor extends AudioWorkletProcessor {
     super();
     const p = o.processorOptions ?? {};
     this.core = new SynthCore(sampleRate, (p.seed as number) ?? 1);
-    if (p.table) this.core.setTable(p.table as string, p.custom as number[]);
+    if (p.table) this.core.setTable(p.table as string, p.custom as number[], p.tables as Float32Array[][] | undefined);
     if (p.sample) this.core.setSample(p.sample as Float32Array[], p.sampleRate as number);
     for (const e of (p.events as SynthEvent[]) ?? []) this.core.push(e);
     this.port.onmessage = (m: MessageEvent) => {
       const d = m.data;
       if (d.events) for (const e of d.events) this.core.push(e);
-      if (d.table) this.core.setTable(d.table, d.custom);
+      if (d.table) this.core.setTable(d.table, d.custom, d.tables);
       if ("sample" in d) this.core.setSample(d.sample, d.sampleRate);
       if (d.clear) this.core.events.length = 0;
     };
   }
   process(_i: Float32Array[][], out: Float32Array[][]) {
     const L = out[0][0], R = out[0][1] ?? out[0][0];
+    // second output: the raw (pre-drive, pre-filter) oscillator signal for the Lab and waveform views
+    const raw = out[1]?.[0] ?? null; this.core.raw = raw;
     this.core.process(L, R, L.length, currentTime);
     if (++this.n % 24 === 0) { this.port.postMessage({ peak: this.core.peak, voices: this.core.activeCount }); this.core.peak = 0; }
+    return true;
+  }
+}
+
+/** Onset-strength envelope of an input (imported or captured audio) at a fixed hop, for tempo tracking.
+ *  Analysis only: it outputs nothing. */
+class OnsetProcessor extends AudioWorkletProcessor {
+  env: OnsetEnvelope; buf: number[] = []; mono = new Float32Array(128);
+  constructor() { super(); this.env = new OnsetEnvelope(sampleRate); }
+  process(inp: Float32Array[][]) {
+    const ch = inp[0]; if (!ch || !ch.length) return true;
+    const n = ch[0].length; if (this.mono.length !== n) this.mono = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (const c of ch) s += c[i]; this.mono[i] = s / ch.length; }
+    this.env.push(this.mono, this.buf);
+    if (this.buf.length >= 8) { this.port.postMessage({ onsets: this.buf, rate: this.env.rate }); this.buf = []; }
     return true;
   }
 }
@@ -105,3 +123,4 @@ registerProcessor("cs-instrument", InstrumentProcessor);
 registerProcessor("cs-weather", WeatherProcessor);
 registerProcessor("cs-granular", GranularProcessor);
 registerProcessor("cs-master", MasterProcessor);
+registerProcessor("cs-onset", OnsetProcessor);
