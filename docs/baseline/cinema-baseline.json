@@ -1,0 +1,114 @@
+{
+  "mode": "cinema",
+  "bodyMode": "cinema",
+  "pts": [
+    "40,40:a",
+    "190,40:canvas#sky",
+    "340,40:canvas#sky",
+    "490,40:canvas#sky",
+    "640,40:canvas#sky",
+    "790,40:canvas#sky",
+    "940,40:button#sound",
+    "1090,40:button",
+    "1240,40:button",
+    "40,152:canvas#sky",
+    "190,152:canvas#sky",
+    "340,152:canvas#sky",
+    "490,152:canvas#sky",
+    "640,152:canvas#sky",
+    "790,152:canvas#sky",
+    "940,152:canvas#sky",
+    "1090,152:canvas#sky",
+    "1240,152:canvas#sky",
+    "40,264:canvas#sky",
+    "190,264:canvas#sky",
+    "340,264:canvas#sky",
+    "490,264:canvas#sky",
+    "640,264:canvas#sky",
+    "790,264:canvas#sky",
+    "940,264:canvas#sky",
+    "1090,264:canvas#sky",
+    "1240,264:canvas#sky",
+    "40,376:canvas#sky",
+    "190,376:canvas#sky",
+    "340,376:canvas#sky",
+    "490,376:canvas#sky",
+    "640,376:canvas#sky",
+    "790,376:canvas#sky",
+    "940,376:canvas#sky",
+    "1090,376:canvas#sky",
+    "1240,376:canvas#sky",
+    "40,488:canvas#sky",
+    "190,488:canvas#sky",
+    "340,488:canvas#sky",
+    "490,488:canvas#sky",
+    "640,488:canvas#sky",
+    "790,488:canvas#sky",
+    "940,488:canvas#sky",
+    "1090,488:canvas#sky",
+    "1240,488:canvas#sky",
+    "40,600:canvas#sky",
+    "190,600:canvas#sky",
+    "340,600:canvas#sky",
+    "490,600:canvas#sky",
+    "640,600:canvas#sky",
+    "790,600:canvas#sky",
+    "940,600:canvas#sky",
+    "1090,600:canvas#sky",
+    "1240,600:canvas#sky",
+    "40,712:canvas#sky",
+    "190,712:button",
+    "340,712:button",
+    "490,712:button",
+    "640,712:button",
+    "790,712:button",
+    "940,712:nav#dock",
+    "1090,712:nav#dock",
+    "1240,712:canvas#sky"
+  ],
+  "ui": {
+    "#top": {
+      "display": "flex",
+      "opacity": "0.12",
+      "pe": "none",
+      "visibility": "visible"
+    },
+    "#dock": {
+      "display": "flex",
+      "opacity": "0.12",
+      "pe": "auto",
+      "visibility": "visible"
+    },
+    "#panel": {
+      "display": "block",
+      "opacity": "0",
+      "pe": "none",
+      "visibility": "visible"
+    },
+    "#tools": {
+      "display": "none",
+      "opacity": "0",
+      "pe": "none",
+      "visibility": "visible"
+    },
+    "#keys": {
+      "display": "none",
+      "opacity": "1",
+      "pe": "auto",
+      "visibility": "visible"
+    }
+  },
+  "extra": [
+    "div#hint.show"
+  ],
+  "driftPerStep": 0.0002,
+  "canvas": [
+    816,
+    484
+  ],
+  "capture": {
+    "width": 816,
+    "height": 484
+  },
+  "errors": []
+}

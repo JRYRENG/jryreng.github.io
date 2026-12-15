@@ -2,6 +2,7 @@
 // and simulation targets. Sources are normalised; targets have safe ranges and log/linear scales.
 // Each route belongs to a domain (env->sound, sound->env, env->env) scaled by its own influence control.
 // Pure functions: unit-tested, and reused by offline rendering.
+import { sampleModeIndex } from "../audio/dsp/sampler.ts";
 import type { Instrument, ModRoute, Influence, MorphAnchor, WaveWeights, SynthParams, Sky } from "../state/project.ts";
 import { DEFAULT_ENGINE, type EngineParams } from "../audio/dsp/synth.ts";
 import type { EnvVars } from "../world/environment.ts";
@@ -148,9 +149,15 @@ export function engineParams(ins: Instrument, sky: Sky, c: Map<string, number>):
     lfo1: lf(s.lfo1, rateK), lfo2: lf(s.lfo2, rateK),
     glide: s.glide, drift: modulated("synth.drift", s.drift, c), gain: modulated("synth.gain", s.gain, c), velocity: s.velocity,
     pan: clamp(ins.mix.pan + (c.get("synth.pan") ?? 0), -1, 1), width: modulated("synth.width", 1, c),
-    sampleMix: s.sample.assetId ? s.sample.mix : 0, sampleRoot: s.sample.root, sampleLoop: s.sample.loop ? 1 : 0, sampleReverse: s.sample.reverse ? 1 : 0,
-    sampleStart: s.sample.start, sampleEnd: s.sample.end, sampleSlices: s.sample.slices,
+    sampleMix: s.sample.assetId ? s.sample.mix : 0, sampleRoot: s.sample.root, sampleLoop: s.sample.mode === "loop" ? 1 : 0, sampleReverse: s.sample.reverse ? 1 : 0,
+    sampleStart: s.sample.start, sampleEnd: s.sample.end, sampleSlices: s.sample.mode === "sliced" ? s.sample.slices : 0,
+    sampleMode: sampleModeIndex(s.sample.mode), sampleLoopStart: s.sample.loopStart, sampleLoopEnd: s.sample.loopEnd,
+    sampleFadeIn: s.sample.fadeIn, sampleFadeOut: s.sample.fadeOut, sampleGain: Math.pow(10, s.sample.gain / 20),
+    sampleRate: s.sample.rate * Math.pow(2, s.sample.transpose / 12), samplePoly: s.sample.poly,
     layers: modulated("synth.layers", 0, c),
+    tape: s.fx.tape, wow: s.fx.wow,
+    phMix: s.fx.phaser.mix, phRate: s.fx.phaser.rate, phDepth: s.fx.phaser.depth, phFb: s.fx.phaser.feedback,
+    flMix: s.fx.flanger.mix, flRate: s.fx.flanger.rate, flDepth: s.fx.flanger.depth, flFb: s.fx.flanger.feedback,
   };
   return out;
 }

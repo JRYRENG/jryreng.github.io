@@ -92,7 +92,7 @@ export type LfoShape = "sine" | "triangle" | "saw" | "square" | "random" | "smoo
 export interface Lfo { shape: LfoShape; rate: number; pitch: number; filter: number; pan: number; amp: number; morph: number }
 
 export interface SynthParams {
-  morph: { follow: boolean; anchors: MorphAnchor[]; manual: WaveWeights; shift: number };
+  morph: { follow: boolean; anchors: MorphAnchor[]; manual: WaveWeights; shift: number; /** set by a waveform lock that stopped the morph */ followBeforeLock?: boolean };
   pulseWidth: number;
   supersaw: { voices: number; detune: number; spread: number };
   unison: { voices: number; detune: number; spread: number };
@@ -108,8 +108,33 @@ export interface SynthParams {
   filterEnv: Env;
   lfo1: Lfo; lfo2: Lfo;
   glide: number; drift: number; gain: number; velocity: number;
-  sample: { assetId: string | null; root: number; loop: boolean; reverse: boolean; start: number; end: number; slices: number; mix: number };
+  sample: SampleSettings;
+  /** per-track insert effects after the voices: tape (saturation, wow/flutter), phaser, flanger */
+  fx: TrackFx;
 }
+/** How an instrument plays its sample. Every edit is a parameter over the original asset (non-destructive). */
+export interface SampleSettings {
+  assetId: string | null; root: number;
+  /** pitched: follows the keys; oneshot: plays the whole region once at its own pitch; loop: pitched and
+   *  looping between loopStart and loopEnd; sliced: the region cut into slices mapped to keys from root */
+  mode: "pitched" | "oneshot" | "loop" | "sliced";
+  /** legacy mirrors of mode (kept in step for older readers) */
+  loop: boolean; slices: number;
+  reverse: boolean; start: number; end: number; loopStart: number; loopEnd: number;
+  /** fades in seconds; transpose in semitones; gain in dB; rate multiplies pitch and length together
+   *  (there is no time-stretch: length and pitch cannot be changed independently) */
+  fadeIn: number; fadeOut: number; transpose: number; gain: number; rate: number;
+  /** most notes held at once (older ones are released) */
+  poly: number;
+  mix: number;
+}
+export function setSampleMode(s: SampleSettings, mode: SampleSettings["mode"]) {
+  s.mode = mode; s.loop = mode === "loop";
+  if (mode === "sliced" && s.slices < 2) s.slices = 8;
+}
+
+export interface TrackFx { tape: number; wow: number; phaser: { mix: number; rate: number; depth: number; feedback: number }; flanger: { mix: number; rate: number; depth: number; feedback: number } }
+export const defaultTrackFx = (): TrackFx => ({ tape: 0, wow: 0, phaser: { mix: 0, rate: 0.25, depth: 0.6, feedback: 0.3 }, flanger: { mix: 0, rate: 0.15, depth: 0.5, feedback: 0.4 } });
 
 export interface GranularParams {
   assetId: string | null;
@@ -120,14 +145,21 @@ export interface GranularParams {
 export interface Mix { gain: number; pan: number; reverb: number; delay: number; chorus: number; mute: boolean; solo: boolean }
 
 export type InstrumentKind = "synth" | "granular";
-export type Role = "pad" | "lead" | "bass" | "arp" | "pluck" | "texture";
+export type Role = "pad" | "lead" | "bass" | "arp" | "pluck" | "texture" | "keys";
 export type NoteSource = "generative" | "arrangement" | "both";
 export interface Instrument {
   id: string; name: string; skyId: string; kind: InstrumentKind; role: Role; source: NoteSource; octave: number;
   synth: SynthParams; granular: GranularParams; mix: Mix; color: string;
   /** 0..1 how much the weather modulates this instrument (custom and imported sounds often want less) */
   envInfluence: number;
+  /** locks freeze one domain each: notes (the generated part repeats), waveform (oscillator shape and
+   *  weather routes to it), effects (weather routes to the sends), environment (no weather at all) */
+  locks: TrackLocks;
+  /** the pattern a notes lock replays (beats from its start) */
+  lockedNotes: { len: number; notes: { off: number; pitch: number; dur: number; vel: number }[] } | null;
 }
+export interface TrackLocks { notes: boolean; waveform: boolean; effects: boolean; environment: boolean }
+export const defaultLocks = (): TrackLocks => ({ notes: false, waveform: false, effects: false, environment: false });
 
 export interface BendPoint { t: number; cents: number }
 export interface Note { id: string; pitch: number; start: number; dur: number; vel: number; bend?: BendPoint[] }
@@ -143,6 +175,15 @@ export interface Music {
   complexity: number; density: number; loop: { on: boolean; start: number; end: number }; swing: number; percussion: number;
   /** Piano-roll pitch grid. Highlighting, enforcement (snap) and timing quantization are independent. */
   snap: PitchSnap;
+  /** sky: the weather leads the harmony; loop: one progression repeats; song: intro, verses, choruses,
+   *  bridge and outro, with the arrangement changing only at section boundaries */
+  form: "sky" | "loop" | "song";
+  /** an explicit chord progression (absolute chords; empty: the conductor writes its own) */
+  progression: ChordSpec[];
+  /** freezes the chords: the weather can no longer change them */
+  harmonyLock: boolean;
+  /** how far the weather reaches, separately: the sound (timbre), the chords, the arrangement */
+  weather: { timbre: number; harmony: number; arrangement: number };
 }
 
 export type SnapScale = "major" | "minor" | "harmonicMinor" | "melodicMinor" | "pentatonic" | "minorPentatonic" | "dorian" | "phrygian" | "lydian" | "mixolydian" | "locrian" | "chromatic" | "custom";
@@ -160,7 +201,7 @@ export interface PitchSnap {
 export interface SkyKey { id: string; beat: number; timeOfDay: number | null; weather: Partial<Weather>; label: string }
 
 export interface Bus { gain: number; mute: boolean }
-export interface Buses { ambience: Bus; music: Bus; imported: Bus }
+export interface Buses { ambience: Bus; music: Bus; imported: Bus; master: Bus }
 export type Audition = "sky" | "solo" | "all";
 
 export type ModCurve = "linear" | "exp" | "smooth" | "invert";
@@ -194,15 +235,39 @@ export interface Project {
   view: View;
   skyTrack: SkyKey[];
   buses: Buses;
+  /** generated music kept before it was replaced (a new seed, a new progression): restorable as clips */
+  saved: SavedTake[];
 }
+export interface SavedTake { id: string; name: string; length: number; seed: number; parts: { instrumentId: string; notes: Note[] }[] }
 export interface View {
   sky: string; panorama: boolean;
   /** the one selected instrument shared by Notes, the piano roll, the waveform editor and the Lab */
   instrument: string | null;
   audition: Audition;
+  /** solo auditions are level-matched to a common loudness (bounded, never on silence, never saved into the mix) */
+  levelMatch: boolean;
+  /** show: the workspace is expanded (false: collapsed to its header) */
   overlay: { show: boolean; opacity: number; size: number; view: "osc" | "sample" | "out" };
+  /** what the workspace is focused on: the master output, the ambience, or an instrument (its id).
+   *  The same selection drives the large panel, the tiles, the Lab and the audition. */
+  focus: Focus;
+  workspace: WorkspaceLayout;
 }
+export type Focus = "master" | "ambience" | string;
+export interface WorkspaceLayout {
+  /** the frame, as fractions of the viewport */
+  x: number; y: number; w: number; h: number;
+  page: number;
+  /** per tile: live signal or shape */
+  tiles: Record<string, "live" | "shape">;
+  /** component scopes: pre-audition (the track's own signal) or only what is heard */
+  heardOnly: boolean;
+  /** the large panel: the signal/editor, or the piano roll */
+  pane: "signal" | "roll";
+}
+export const defaultWorkspace = (): WorkspaceLayout => ({ x: 0.25, y: 0.13, w: 0.5, h: 0.66, page: 0, tiles: {}, heardOnly: false, pane: "signal" });
 
+import type { ChordSpec } from "../music/chords.ts";
 // ---------- ids and seeded random ----------
 let idCounter = 0;
 export const uid = (p = "x") => `${p}${Date.now().toString(36)}${(idCounter++).toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
@@ -267,12 +332,14 @@ export function defaultSynth(role: Role = "pad"): SynthParams {
     ampEnv: env(0.6, 0.8, 0.75, 2.2), filterEnv: env(0.9, 1.4, 0.4, 2.0),
     lfo1: lfo(0.18, { pitch: 4, pan: 0.3 }), lfo2: lfo(0.07, { shape: "smooth", filter: 0.35, morph: 0.05 }),
     glide: 0, drift: 3, gain: 0.7, velocity: 0.5,
-    sample: { assetId: null, root: 60, loop: true, reverse: false, start: 0, end: 1, slices: 0, mix: 1 },
+    sample: { assetId: null, root: 60, mode: "loop", loop: true, reverse: false, start: 0, end: 1, loopStart: 0, loopEnd: 1, slices: 0, fadeIn: 0.002, fadeOut: 0.01, transpose: 0, gain: 0, rate: 1, poly: 16, mix: 1 },
+    fx: defaultTrackFx(),
   };
   if (role === "bass") { s.ampEnv = env(0.01, 0.4, 0.7, 0.35); s.filter.cutoff = 600; s.filter.envAmount = 2; s.unison.voices = 1; s.sub.level = 0.5; s.filterEnv = env(0.005, 0.35, 0.2, 0.3); s.lfo1.pitch = 0; s.lfo1.pan = 0; }
   if (role === "lead") { s.ampEnv = env(0.02, 0.3, 0.6, 0.6); s.filter.cutoff = 3200; s.filterEnv = env(0.01, 0.4, 0.4, 0.5); s.glide = 0.04; s.unison.voices = 2; }
   if (role === "pluck" || role === "arp") { s.ampEnv = env(0.003, 0.35, 0.0, 0.45); s.filterEnv = env(0.002, 0.25, 0.1, 0.3); s.filter.envAmount = 2.6; s.filter.cutoff = 900; s.unison.voices = 1; s.lfo1.pitch = 0; }
   if (role === "texture") { s.ampEnv = env(1.5, 1, 0.8, 3); s.noise.level = 0.2; }
+  if (role === "keys") { s.ampEnv = env(0.008, 1.1, 0.45, 0.8); s.filterEnv = env(0.004, 0.6, 0.35, 0.6); s.filter.cutoff = 2200; s.filter.envAmount = 1; s.unison.voices = 2; s.lfo1.pitch = 2; }
   return s;
 }
 
@@ -289,7 +356,7 @@ export function defaultInstrument(skyId: string, role: Role = "pad", name?: stri
     synth: defaultSynth(role), granular: defaultGranular(),
     mix: { gain: role === "pad" ? 0.7 : 0.6, pan: 0, reverb: role === "bass" ? 0.1 : 0.4, delay: role === "arp" || role === "lead" ? 0.25 : 0.08, chorus: 0.2, mute: false, solo: false },
     color: PALETTE[index % PALETTE.length],
-    envInfluence: 1,
+    envInfluence: 1, locks: defaultLocks(), lockedNotes: null,
   };
 }
 
@@ -297,16 +364,17 @@ export const defaultMusic = (): Music => ({
   key: 2, scale: "lydian", tempo: 76, meter: [4, 4], autonomy: "auto", seed: 1234, full: false, complexity: 0.45, density: 0.5,
   loop: { on: false, start: 0, end: 16 }, swing: 0, percussion: 0.5,
   snap: defaultSnap(),
+  form: "sky", progression: [], harmonyLock: false, weather: { timbre: 1, harmony: 1, arrangement: 1 },
 });
 export const defaultSnap = (): PitchSnap => ({ follow: true, root: 2, scale: "lydian", custom: [true, false, true, false, true, true, false, true, false, true, false, true], highlight: true, enforce: true, quantize: 0.25 });
-export const defaultBuses = (): Buses => ({ ambience: { gain: 0.9, mute: false }, music: { gain: 1, mute: false }, imported: { gain: 1, mute: false } });
+export const defaultBuses = (): Buses => ({ ambience: { gain: 0.9, mute: false }, music: { gain: 1, mute: false }, imported: { gain: 1, mute: false }, master: { gain: 1, mute: false } });
 export const defaultFx = (): SkyFxAmounts => ({ day: 0.6, evening: 0.6, night: 0.7, fog: 0.6, rain: 0.6, wind: 0.5, storm: 0.6, aurora: 0.7 });
 
 export const defaultVisual = (): VisualMapping => ({
   sensitivity: 0.7, bass: 0.8, mids: 0.6, highs: 0.5, transients: 0.7, light: 0.6, rain: 0.4, celestial: 0.4,
   skyAffectsSong: false, songAffectsSky: true, wet: 0.5, fx: defaultFx(), analyzeDry: true, tempo: { mode: "auto", bpm: 120, lock: false },
 });
-export const defaultView = (sky: string): View => ({ sky, panorama: false, instrument: null, audition: "solo", overlay: { show: true, opacity: 0.55, size: 0.62, view: "osc" } });
+export const defaultView = (sky: string): View => ({ sky, panorama: false, instrument: null, audition: "solo", levelMatch: true, overlay: { show: true, opacity: 0.55, size: 0.62, view: "osc" }, focus: "master", workspace: defaultWorkspace() });
 
 export function newProject(name = "Untitled sky"): Project {
   const sky = defaultSky();
@@ -320,7 +388,7 @@ export function newProject(name = "Untitled sky"): Project {
     skies: [sky], instruments: [pad, arp, bass], clips: [], drums: [],
     music: defaultMusic(),
     mod: { routes: defaultRoutes(), influence: { env2sound: 0.8, sound2env: 0.7, env2env: 0.8 } },
-    visual: defaultVisual(), samples: [],
+    visual: defaultVisual(), samples: [], saved: [],
     view: { ...defaultView(sky.id), instrument: pad.id },
     skyTrack: [], buses: defaultBuses(),
   };
@@ -412,25 +480,36 @@ export function repair(p: Project): Project {
   const skyIds = new Set(out.skies.map(s => s.id));
   out.instruments = (p.instruments ?? base.instruments).map((ins, i) => {
     const d = defaultInstrument(out.skies[0].id, ins.role ?? "pad", ins.name, i);
-    return { ...d, ...ins, envInfluence: ins.envInfluence ?? 1, skyId: skyIds.has(ins.skyId) ? ins.skyId : out.skies[0].id, synth: deepMerge(d.synth, ins.synth), granular: { ...d.granular, ...ins.granular }, mix: { ...d.mix, ...ins.mix } };
+    return { ...d, ...ins, envInfluence: ins.envInfluence ?? 1, locks: { ...defaultLocks(), ...ins.locks }, lockedNotes: ins.lockedNotes ?? null, skyId: skyIds.has(ins.skyId) ? ins.skyId : out.skies[0].id, synth: withSampleMode(deepMerge(d.synth, ins.synth), ins.synth), granular: { ...d.granular, ...ins.granular }, mix: { ...d.mix, ...ins.mix } };
   });
   out.music = { ...defaultMusic(), ...p.music };
   out.music.snap = { ...defaultSnap(), ...p.music?.snap };
+  out.music.weather = { ...defaultMusic().weather, ...p.music?.weather };
+  if (!Array.isArray(out.music.progression)) out.music.progression = [];
   if (!Array.isArray(out.music.snap.custom) || out.music.snap.custom.length !== 12) out.music.snap.custom = defaultSnap().custom;
   out.mod = { routes: p.mod?.routes ?? defaultRoutes(), influence: { ...base.mod.influence, ...p.mod?.influence } };
   const dv = defaultVisual();
   out.visual = { ...dv, ...p.visual, fx: { ...dv.fx, ...p.visual?.fx }, tempo: { ...dv.tempo, ...p.visual?.tempo } };
+  out.saved = Array.isArray(p.saved) ? p.saved : [];
   out.clips = p.clips ?? []; out.drums = p.drums ?? []; out.samples = p.samples ?? [];
   out.skyTrack = p.skyTrack ?? [];
   const db = defaultBuses();
-  out.buses = { ambience: { ...db.ambience, ...p.buses?.ambience }, music: { ...db.music, ...p.buses?.music }, imported: { ...db.imported, ...p.buses?.imported } };
-  out.view = { ...base.view, ...p.view, overlay: { ...base.view.overlay, ...p.view?.overlay } };
+  out.buses = { ambience: { ...db.ambience, ...p.buses?.ambience }, music: { ...db.music, ...p.buses?.music }, imported: { ...db.imported, ...p.buses?.imported }, master: { ...db.master, ...p.buses?.master } };
+  out.view = { ...base.view, ...p.view, overlay: { ...base.view.overlay, ...p.view?.overlay }, workspace: { ...base.view.workspace, ...p.view?.workspace } };
+  if (!p.view || !("focus" in p.view)) out.view.focus = out.view.audition === "solo" && out.view.instrument ? out.view.instrument : "master";
+  if (out.view.focus !== "master" && out.view.focus !== "ambience" && !out.instruments.some(i => i.id === out.view.focus)) out.view.focus = "master";
   if (!out.instruments.some(i => i.id === out.view.instrument)) out.view.instrument = out.instruments.find(i => i.skyId === out.view.sky)?.id ?? out.instruments[0]?.id ?? null;
   if (!skyIds.has(out.view.sky)) out.view.sky = out.skies[0].id;
   out.format = FORMAT; out.version = PROJECT_VERSION;
   return out;
 }
 
+/** older projects have no sample mode: derive it from their loop and slice settings */
+function withSampleMode(s: SynthParams, raw: unknown) {
+  const old = (raw as { sample?: Partial<SampleSettings> } | undefined)?.sample;
+  if (old && !old.mode) s.sample.mode = (old.slices ?? 0) > 1 ? "sliced" : old.loop === false ? "pitched" : "loop";
+  return s;
+}
 function deepMerge<T>(a: T, b: unknown): T {
   if (b === undefined || b === null) return a;
   if (Array.isArray(a) || typeof a !== "object" || a === null) return b as T;

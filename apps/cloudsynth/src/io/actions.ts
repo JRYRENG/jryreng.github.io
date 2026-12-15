@@ -4,6 +4,7 @@ import type { App } from "../app.ts";
 import { uid, defaultInstrument, serialize, deserialize, skyPreset, fromSkyPreset, type Role, type Note, type Project } from "../state/project.ts";
 import { readMidi, writeMidi, gmDrum, type MidiTrack } from "./midi.ts";
 import { saveAsset, download } from "./persistence.ts";
+import { setSampleMode } from "../state/project.ts";
 import { toInterchange, applyInterchange } from "./interchange.ts";
 import { SCALES } from "../music/theory.ts";
 
@@ -57,7 +58,7 @@ export async function importSample(app: App, file: File, insId: string, kind: "s
     p.samples.push({ id, name: file.name, duration: buf.duration, sampleRate: buf.sampleRate, channels: buf.numberOfChannels });
     const ins = p.instruments.find(i => i.id === insId)!;
     if (kind === "granular") ins.granular.assetId = id;
-    else { ins.synth.sample.assetId = id; ins.synth.sample.start = 0; ins.synth.sample.end = 1; ins.synth.sample.mix = Math.max(ins.synth.sample.mix, 0.8); ins.synth.sample.loop = buf.duration > 1.5; }
+    else { ins.synth.sample.assetId = id; ins.synth.sample.start = 0; ins.synth.sample.end = 1; ins.synth.sample.mix = Math.max(ins.synth.sample.mix, 0.8); setSampleMode(ins.synth.sample, buf.duration > 1.5 ? "loop" : "oneshot"); ins.synth.sample.loopStart = 0; ins.synth.sample.loopEnd = 1; }
   });
   return `${file.name}: ${buf.duration.toFixed(1)} s, ${buf.numberOfChannels} ch, ${buf.sampleRate} Hz`;
 }
@@ -98,7 +99,7 @@ export function exportInterchange(app: App) {
 }
 export async function importInterchangeFile(app: App, file: File) {
   const data = JSON.parse(await file.text());
-  app.store.update("Import Pulse Loom", p => applyInterchange(p, data, (name, role) => { const ins = defaultInstrument(p.view.sky, (["pad", "lead", "bass", "arp", "pluck", "texture"].includes(role) ? role : "lead") as Role, name, p.instruments.length); ins.source = "arrangement"; p.instruments.push(ins); return ins.id; }));
+  app.store.update("Import Pulse Loom", p => applyInterchange(p, data, (name, role) => { const ins = defaultInstrument(p.view.sky, (["pad", "lead", "bass", "arp", "pluck", "texture", "keys"].includes(role) ? role : "lead") as Role, name, p.instruments.length); ins.source = "arrangement"; p.instruments.push(ins); return ins.id; }));
   if (app.project.music.autonomy === "auto") app.store.update("Autonomy", p => { p.music.autonomy = "hybrid"; });
   return `Imported "${data.generator ?? "Pulse Loom"}" at ${data.tempo} bpm`;
 }

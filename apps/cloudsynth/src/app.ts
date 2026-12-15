@@ -1,5 +1,7 @@
 // CloudSynth application core: skies, audio, conductor, sequencer, modulation and the couplings
 // between them. UI lives in ./ui and only calls methods here or edits the store.
+import { lockedRoutes } from "./mod/locks.ts";
+import { LoudnessFollower, levelMatchGain, measure } from "./audio/levels.ts";
 import { Store } from "./state/store.ts";
 import { newProject, uid, defaultInstrument, defaultSky, type Project, type Sky, type Instrument, type Role, type Layer } from "./state/project.ts";
 import { Renderer, type Pane } from "./render/renderer.ts";
@@ -10,7 +12,7 @@ import { Graph, loadWorklets, tableSig, type NodeEvent, type SampleData, type Lo
 import { customTable, type EngineParams } from "./audio/dsp/synth.ts";
 import { stepRegion, beatStrikes, cueStrikes, pointIn, thunderDelay, strikeDepth, newRegionState, type RegionState } from "./world/lightning.ts";
 import { sampleGrid } from "./world/environment.ts";
-import type { LightningRegion, Audition } from "./state/project.ts";
+import type { LightningRegion, Audition, Focus, TrackLocks } from "./state/project.ts";
 import { segments } from "./music/sequencer.ts";
 import { SkyFx, skyFxParams } from "./audio/skyfx.ts";
 import type { TempoTracker } from "./audio/dsp/tempo.ts";
@@ -18,7 +20,7 @@ import { Analyzer } from "./audio/analysis.ts";
 import { Conductor, type SkyInputs } from "./music/conductor.ts";
 import { Sequencer, workerClock, type Audibility } from "./music/sequencer.ts";
 import { scaleOf, quantize, degreeToMidi } from "./music/theory.ts";
-import { contributions, engineParams, modulated, ModState, emptyAudio, type AudioFeatures, type Sources } from "./mod/matrix.ts";
+import { contributions, engineParams, morphWeights, modulated, ModState, emptyAudio, type AudioFeatures, type Sources } from "./mod/matrix.ts";
 import type { GranularEngineParams } from "./audio/dsp/granular.ts";
 import { makeDefaultSource } from "./audio/dsp/granular.ts";
 import { loadAsset } from "./io/persistence.ts";
@@ -79,6 +81,8 @@ export class App {
     this.skies.onStep = (rt, sky) => this.beforeStep(rt, sky);
   }
 
+  /** the spatial workspace (set by main; null in tests and headless use) */
+  workspace: import("./ui/workspace.ts").Workspace | null = null;
   on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit(what: string) { for (const l of this.listeners) l(what); }
   get project() { return this.store.project; }
@@ -165,16 +169,61 @@ export class App {
 
   // ---------------- selection, audition and buses ----------------
   /** Select the instrument everything edits. Never restarts audio: the audition gains crossfade. */
-  selectInstrument(id: string) {
-    if (!this.project.instruments.some(i => i.id === id)) return;
-    this.instrument = id;
-    if (this.project.view.instrument !== id) this.store.update("Select instrument", p => { p.view.instrument = id; }, false);
-    this.emit("select-instrument");
+  /** the workspace focus: "master", "ambience" or an instrument id (one selection, shared everywhere) */
+  get focus(): Focus { return this.project.view.focus; }
+  /** Select an instrument: it becomes the focus and the editing target. Unless Full mix is on, the
+   *  audition becomes Solo + sky so you hear what you are editing. */
+  selectInstrument(id: string) { this.setFocus(id); }
+  /** Select the master: the full enabled mix (unless Sky only is set) and the global settings. */
+  selectMaster() { this.setFocus("master"); }
+  setFocus(f: Focus) {
+    const P = this.project, isIns = P.instruments.some(i => i.id === f);
+    if (f !== "master" && f !== "ambience" && !isIns) return;
+    if (isIns) this.instrument = f;
+    if (P.view.focus !== f || (isIns && P.view.instrument !== f))
+      this.store.update("Select", p => { p.view.focus = f; if (isIns) p.view.instrument = f; }, false);
+    this.emit("select-instrument"); this.emit("audition");
+  }
+  /** What you hear now. `view.audition` is your setting for components (Sky only / Solo + sky /
+   *  Full mix); the Master plays the full enabled mix unless Sky only is set, and the Ambience is the
+   *  sky alone. Focus changes never rewrite the setting. */
+  get audition(): Audition {
+    const V = this.project.view, a = V.audition;
+    if (V.focus === "master") return a === "sky" ? "sky" : "all";
+    if (V.focus === "ambience") return a === "all" ? "all" : "sky";
+    return a;
+  }
+  /** Lock or unlock one domain of a track. A notes lock freezes what the track played in the last bars
+   *  (the progression's length, else 4 bars) and repeats it; with nothing played yet it waits and
+   *  takes the first bars it plays. Returns a short description for the UI. */
+  setLock(id: string, domain: keyof TrackLocks, on: boolean): string {
+    const ins = this.ins(id); if (!ins) return "";
+    let msg = `${ins.name}: ${domain} ${on ? "locked" : "unlocked"}`;
+    this.store.update(`${on ? "Lock" : "Unlock"} ${domain}`, p => {
+      const i = p.instruments.find(x => x.id === id)!; i.locks[domain] = on;
+      if (domain === "waveform") {
+        // the shape stays as it is now: the time-of-day morph stops at the current blend
+        if (on && i.synth.morph.follow) { const sky = p.skies.find(s => s.id === i.skyId) ?? p.skies[0]; i.synth.morph.manual = morphWeights(i.synth.morph.anchors, sky.timeOfDay + i.synth.morph.shift); i.synth.morph.follow = false; i.synth.morph.followBeforeLock = true; }
+        if (!on && i.synth.morph.followBeforeLock) { i.synth.morph.follow = true; i.synth.morph.followBeforeLock = false; }
+      }
+      if (domain === "notes") {
+        if (on) { const pat = this.lockPattern(id); i.lockedNotes = pat; msg = pat ? `${ins.name}: notes locked (${pat.notes.length} notes over ${pat.len / this.conductor.barLen()} bars repeat)` : `${ins.name}: notes lock is waiting for it to play`; }
+        else i.lockedNotes = null;
+      }
+    });
+    return msg;
+  }
+  /** the last bars a track played, as a repeating pattern (null when it has played nothing) */
+  lockPattern(id: string) {
+    const prog = this.project.music.progression, bl = this.conductor.barLen();
+    const bars = prog.length ? Math.max(1, Math.round(prog.reduce((a, c) => a + c.beats, 0) / bl)) : 4;
+    const fr = this.conductor.freeze(bars, this.beat()), list = fr.notes.get(id);
+    return list?.length ? { len: fr.length, notes: list.map(n => ({ off: n.start, pitch: n.pitch, dur: n.dur, vel: n.vel })) } : null;
   }
   setAudition(a: Audition) { this.store.update("Audition", p => { p.view.audition = a; }, false); this.emit("audition"); }
   /** Which instruments the sequencer feeds, from the audition mode. Mute and solo only apply to "all". */
   audibility(): Audibility {
-    const P = this.project, a = P.view.audition, sel = this.instrument, anySolo = P.instruments.some(i => i.mix.solo);
+    const P = this.project, a = this.audition, sel = this.instrument, anySolo = P.instruments.some(i => i.mix.solo);
     const byId = new Map(P.instruments.map(i => [i.id, i]));
     return {
       audible: id => a === "solo" ? id === sel : a === "all" ? (() => { const i = byId.get(id); return !!i && !i.mix.mute && (!anySolo || i.mix.solo); })() : false,
@@ -185,14 +234,53 @@ export class App {
   /** A channel is open when it is heard, and the selected one stays open for live playing (unless muted in the mix). */
   channelOpen(ins: Instrument, aud = this.audibility()) {
     if (aud.audible(ins.id)) return true;
-    return ins.id === this.instrument && !(this.project.view.audition === "all" && ins.mix.mute);
+    return ins.id === this.instrument && !(this.audition === "all" && ins.mix.mute);
   }
   applyBuses() {
     if (!this.graph || !this.ctx) return;
     const B = this.project.buses, t = this.ctx.currentTime;
     for (const k of ["ambience", "music", "imported"] as BusName[]) this.graph.setBus(k, B[k], t);
+    this.graph.setMaster(B.master.mute ? 0 : B.master.gain, t);
   }
-  setBus(name: BusName, b: Partial<{ gain: number; mute: boolean }>) { this.store.update(`Bus ${name}`, p => { Object.assign(p.buses[name], b); }); this.applyBuses(); }
+  setBus(name: BusName | "master", b: Partial<{ gain: number; mute: boolean }>) { this.store.update(`Bus ${name}`, p => { Object.assign(p.buses[name], b); }); this.applyBuses(); }
+
+  // ---------------- audition level matching (bounded; the saved mix is never changed) ----------------
+  private follower = new LoudnessFollower(); private followId = ""; private matchGain = 1; private lmBuf = new Float32Array(2048);
+  /** the gate gain for an instrument: 0 silent, 1 heard, or the bounded level match while it is soloed */
+  private gateFor(ins: Instrument, open: boolean, dt: number) {
+    if (!open) return 0;
+    const V = this.project.view;
+    if (!(V.levelMatch && this.audition === "solo" && ins.id === this.instrument && this.graph)) return 1;
+    if (this.followId !== ins.id) { this.followId = ins.id; this.follower.reset(); this.matchGain = 1; }
+    const t = this.graph.taps(ins.id); if (!t) return 1;
+    t.out.getFloatTimeDomainData(this.lmBuf);
+    const db = this.follower.push(measure(this.lmBuf).rms, dt);
+    const target = levelMatchGain(db, this.matchGain);
+    this.matchGain += (target - this.matchGain) * Math.min(1, dt * 2);
+    return this.matchGain;
+  }
+  private mBuf = new Float32Array(2048); private lockPoll = 0;
+  /** the levels the weather voice is running at (for the ambience tile's texture view) */
+  ambienceParams = { rain: 0, wind: 0, air: 0, aurora: 0, storm: 0 };
+  /** a track's real level, read from its post-fader, pre-audition tap (or what is actually heard) */
+  trackLevel(id: string, heard = false) {
+    const t = this.graph?.taps(id); if (!t) return null;
+    (heard ? t.heard : t.out).getFloatTimeDomainData(this.mBuf);
+    return measure(this.mBuf);
+  }
+  /** a bus's real level after its gain (ambience or imported) */
+  busLevel(name: "ambience" | "imported") {
+    const a = this.graph?.busTaps[name]; if (!a) return null;
+    a.getFloatTimeDomainData(this.mBuf); return measure(this.mBuf);
+  }
+  /** the master output: post-limiter peak/RMS from the limiter worklet; clip = over 0 dBFS before it */
+  masterLevel() {
+    const g = this.graph; if (!g) return null;
+    const m = g.meter;
+    return { peak: m.peak, rms: m.rms, clip: m.inPeak > 1, note: m.reduction > 0.05 ? `limiter −${m.reduction.toFixed(1)} dB` : "headroom ok" };
+  }
+  /** the current audition level-match gain (1 when off), for the UI */
+  get auditionMatch() { return this.project.view.levelMatch && this.audition === "solo" ? this.matchGain : 1; }
 
   play(fromBeat?: number) {
     if (!this.ctx || !this.soundOn) { void this.startSound().then(() => { if (this.ctx && this.soundOn) this.play(fromBeat); }); return; }
@@ -293,7 +381,7 @@ export class App {
     const c = contributions(this.project.mod.routes, ins.id, this.sources(rt), this.project.mod.influence, null, 0);
     const pAmt = modulated("sim.pressure", 1, c), eAmt = modulated("sim.energy", 0.3, c) + modulated("sim.light", 0, c) * 0.5, cAmt = modulated("sim.condense", 0, c);
     let sx = Math.min(0.96, Math.max(0.04, (pitch - 30) / 66 + (Math.random() - 0.5) * 0.08));
-    let sy = { bass: 0.18, pad: 0.42, texture: 0.4, lead: 0.62, arp: 0.55, pluck: 0.7 }[ins.role] ?? 0.45;
+    let sy = { bass: 0.18, pad: 0.42, texture: 0.4, keys: 0.5, lead: 0.62, arp: 0.55, pluck: 0.7 }[ins.role] ?? 0.45;
     if (source === "birds" && rt.world.birds.length) { const b = rt.world.birds[(Math.random() * rt.world.birds.length) | 0]; sx = b.x; sy = b.y; }
     if (source === "stars" && sky.stars.length) { const s = sky.stars.reduce((a, b) => Math.abs(b.y * 36 + 48 - pitch) < Math.abs(a.y * 36 + 48 - pitch) ? b : a); sx = s.x; sy = s.y; }
     const r = ins.role === "bass" ? 0.09 : ins.role === "pad" ? 0.07 : 0.035;
@@ -319,7 +407,7 @@ export class App {
     const ins = this.project.instruments.find(i => i.id === insId); if (!ins || !this.soundOn) return;
     const P = this.project, sc = scaleOf(P.music.scale), root = 48 + P.music.key + ins.octave * 12;
     const deg = (d: number) => root + sc[((d % sc.length) + sc.length) % sc.length] + 12 * Math.floor(d / sc.length);
-    const plan: [number, number, number][] = ins.role === "pad" || ins.role === "texture" ? [[deg(0), 0, 1.8], [deg(2), 0, 1.8], [deg(4), 0, 1.8], [deg(7), 0, 1.8]]
+    const plan: [number, number, number][] = ins.role === "pad" || ins.role === "texture" || ins.role === "keys" ? [[deg(0), 0, 1.8], [deg(2), 0, 1.8], [deg(4), 0, 1.8], [deg(7), 0, 1.8]]
       : ins.role === "bass" ? [[deg(0), 0, 0.5], [deg(0) + 12, 0.45, 0.3], [deg(0), 0.8, 0.8]]
       : [[deg(7), 0, 0.3], [deg(9), 0.3, 0.3], [deg(11), 0.6, 0.3], [deg(14), 0.9, 0.9]];
     for (const [n, t, d] of plan) {
@@ -386,8 +474,11 @@ export class App {
     for (const ins of P.instruments) {
       const rt = this.rt(ins.skyId), sky = P.skies.find(s => s.id === ins.skyId); if (!rt || !sky) continue;
       // per-instrument environmental influence (custom and imported sounds often want the weather lighter)
-      const infl = ins.envInfluence ?? 1;
-      const c = contributions(P.mod.routes, ins.id, this.sources(rt), infl === 1 ? P.mod.influence : { ...P.mod.influence, env2sound: P.mod.influence.env2sound * infl }, this.modState, dt);
+      // and the global weather -> timbre reach; locks cut only their own domain's routes
+      const infl = (ins.envInfluence ?? 1) * (P.music.weather?.timbre ?? 1);
+      // a notes lock that is waiting takes the track's first bars once it has played
+      if (ins.locks.notes && !ins.lockedNotes && this.seq.transport.playing && (this.lockPoll += dt) > 1) { this.lockPoll = 0; const pat = this.lockPattern(ins.id); if (pat) this.store.update("Lock notes", p => { const i = p.instruments.find(x => x.id === ins.id); if (i) i.lockedNotes = pat; }, false); }
+      const c = contributions(lockedRoutes(P.mod.routes, ins.locks), ins.id, this.sources(rt), infl === 1 ? P.mod.influence : { ...P.mod.influence, env2sound: P.mod.influence.env2sound * infl }, this.modState, dt);
       // live performance and automation lanes add on top
       if (this.mode === "perform" && ins.id === this.instrument) c.set("synth.brightness", (c.get("synth.brightness") ?? 0) + (this.performY - 0.5) * 0.6);
       for (const [k, v] of this.automation) { const [id, target] = k.split("|"); if (id === ins.id) c.set(target, (c.get(target) ?? 0) + (v - 0.5)); }
@@ -398,8 +489,8 @@ export class App {
         // the selected instrument's live parameters feed the Lab's envelope, filter and modulation views
         if (ins.id === this.instrument) { this.liveParams = ep; this.paramHist.push({ t: this.ctx.currentTime, cutoff: ep.cutoff, drive: ep.drive, gain: ep.gain, wt: ep.wtPos, detune: ep.uniDetune }); if (this.paramHist.length > 200) this.paramHist.shift(); }
       }
-      const audible = this.channelOpen(ins, aud);
-      this.graph.setMix(ins.id, { gain: audible ? ins.mix.gain : 0, pan: 0, reverb: modulated("fx.reverb", ins.mix.reverb, c), delay: modulated("fx.delay", ins.mix.delay, c), chorus: modulated("fx.chorus", ins.mix.chorus, c) }, when, false);
+      const gate = this.gateFor(ins, this.channelOpen(ins, aud), dt);
+      this.graph.setMix(ins.id, { gain: ins.mix.gain, pan: 0, reverb: modulated("fx.reverb", ins.mix.reverb, c), delay: modulated("fx.delay", ins.mix.delay, c), chorus: modulated("fx.chorus", ins.mix.chorus, c) }, when, gate);
     }
     // the weather voice follows the sky being viewed (and any storm elsewhere)
     const rts = P.skies.map(s => this.rt(s.id)).filter(Boolean) as SkyRuntime[];
@@ -409,7 +500,8 @@ export class App {
     const e = viewRt.env, clear = Math.max(0, 1 - e.cloudCover * 1.2) * (1 - Math.min(1, e.rain * 2));
     const storm = Math.min(1, (e.charge * 0.8 + this.sky.weather.storm * 0.4) * Math.min(1, e.cloudCover * 1.5));
     const auroraNotes = [sc[0], sc[4 % sc.length], sc[2 % sc.length]].map((s, i) => 74 + P.music.key + s + (i === 2 ? 12 : 0));
-    this.graph.send("weather", [{ t: "params", time: when, p: { rain: modulated("voice.rain", 0, c), wind: modulated("voice.wind", 0, c), gust: e.turbulence, dropRate: 3 + 30 * e.rain, dropNotes, perc: P.music.full ? P.music.percussion : 0, air: clear, aurora: e.aurora, auroraNotes, storm, night: e.night } }]);
+    const ap = this.ambienceParams; ap.rain = modulated("voice.rain", 0, c); ap.wind = modulated("voice.wind", 0, c); ap.air = clear; ap.aurora = e.aurora; ap.storm = storm;
+    this.graph.send("weather", [{ t: "params", time: when, p: { rain: ap.rain, wind: ap.wind, gust: e.turbulence, dropRate: 3 + 30 * e.rain, dropNotes, perc: P.music.full ? P.music.percussion : 0, air: clear, aurora: e.aurora, auroraNotes, storm, night: e.night } }]);
     this.graph.setFog(this.sky.weather.fog);
     // Sky affects song: the imported audio's effects follow the viewed sky (wet 0 = the song untouched)
     if (this.skyFx) this.skyFx.set(skyFxParams(e, P.visual.fx, P.visual.skyAffectsSong ? P.visual.wet : 0), when);
@@ -595,6 +687,26 @@ export class App {
   }
 
   /** Freeze: the last N bars of generated music become editable clips; the conductor keeps their motifs. */
+  /** Keep what the conductor played in the last `bars` bars before it is replaced (no clips change).
+   *  Returns the number of parts kept. */
+  saveGenerated(name: string, bars = 8) {
+    const fr = this.conductor.freeze(bars, this.beat()), parts = [...fr.notes].filter(([, n]) => n.length).map(([instrumentId, notes]) => ({ instrumentId, notes }));
+    if (!parts.length) return 0;
+    this.store.update("Keep generated music", p => { p.saved.push({ id: uid("take"), name, length: fr.length, seed: p.music.seed, parts }); if (p.saved.length > 12) p.saved.shift(); });
+    return parts.length;
+  }
+  /** A kept take becomes looping clips again (the tracks then play it). */
+  restoreSaved(id: string) {
+    this.store.update("Restore kept music", p => {
+      const t = p.saved.find(x => x.id === id); if (!t) return;
+      for (const part of t.parts) {
+        if (!p.instruments.some(i => i.id === part.instrumentId)) continue;
+        p.clips.push({ id: uid("clip"), instrumentId: part.instrumentId, start: 0, length: t.length, loop: true, notes: part.notes.map(n => ({ ...n })), automation: [], name: t.name });
+        const ins = p.instruments.find(i => i.id === part.instrumentId)!; if (ins.source === "generative") ins.source = "both";
+      }
+      if (p.music.autonomy === "auto") p.music.autonomy = "hybrid";
+    });
+  }
   freeze(bars = 8) {
     const fr = this.conductor.freeze(bars, this.beat());
     let made = 0;

@@ -2,20 +2,21 @@
 // editing (audition), Notes (the single instrument selector: add, remove, rename, sound, role), the piano
 // roll for the selected instrument, the arrangement of every part with its Sky track, and constellations.
 import type { PanelCtx } from "./panels.ts";
-import { num, flag, pct, insOf } from "./panels.ts";
+import { num, flag, pct, insOf, dbMeter } from "./panels.ts";
 import { h, slider, section, note, chips, select, btn, toast, pickFile, toggle } from "./dom.ts";
 import { MOODS, SOUNDS, applyMood, applySound, soundById } from "../music/sounds.ts";
 import { SCALES, NOTE_NAMES, scaleOf, chordPitchClasses } from "../music/theory.ts";
 import { uid, type Project, type Role, type Autonomy, type Clip, type SnapScale } from "../state/project.ts";
 import { SNAP_LABEL, snapGrid, inGrid, conform, quantizeBeat } from "../music/snap.ts";
 import { PianoRoll, type RollTool } from "./pianoroll.ts";
+import { parseProgression, progressionText } from "../music/chords.ts";
 import { Timeline } from "./timeline.ts";
 import { TARGETS } from "../mod/matrix.ts";
 import { importMidiFile } from "../io/actions.ts";
 
 let currentClip: string | null = null;
 let rollTool: RollTool = "draw";
-const ROLES: Role[] = ["pad", "lead", "bass", "arp", "pluck", "texture"];
+const ROLES: Role[] = ["pad", "keys", "lead", "bass", "arp", "pluck", "texture"];
 const AUTONOMY_TEXT: Record<Autonomy, string> = {
   auto: "The sky composes: the conductor plays every instrument from the weather, the birds and the stars.",
   hybrid: "Each instrument follows its own source: the sky, your clips, or both together.",
@@ -53,18 +54,50 @@ export function composePanel(ctx: PanelCtx) {
   out.push(num(app, "Density", M, "density", 0, 1, 0.01, pct, { title: "How many notes; the weather adds to it (storms are dense, clear skies sparse)" }));
   out.push(num(app, "Sky percussion", M, "percussion", 0, 1, 0.01, pct, { title: "Rain, thunder and wind as rhythm (not a drum machine: it follows the weather)" }));
   out.push(num(app, "Swing", M, "swing", 0, 0.5, 0.01, pct, { cls: "adv" }));
-  out.push(h("div", { class: "row adv" }, h("label", {}, "Seed"), h("output", {}, String(P.music.seed)), btn("New seed", () => { app.store.update("Music seed", p => { p.music.seed = Math.floor(Math.random() * 1e6); }); ctx.rerender(); })));
+  out.push(h("div", { class: "row adv" }, h("label", {}, "Seed"), h("output", {}, String(P.music.seed)), btn("New seed", () => {
+    // what was playing is kept first, so a new seed never loses music you liked
+    const kept = app.saveGenerated(`Seed ${P.music.seed}`);
+    app.store.update("Music seed", p => { p.music.seed = Math.floor(Math.random() * 1e6); });
+    if (kept) toast(`Kept the last 8 bars of seed ${P.music.seed} (${kept} parts) under Kept music`); ctx.rerender();
+  })));
+
+  // ---------- form, progression and the weather's reach ----------
+  out.push(section("Form and harmony", "how the music is built"));
+  out.push(chips(["sky", "loop", "song"] as const, P.music.form, v => { app.store.update("Form", p => { p.music.form = v; }); app.conductor.reset(); ctx.rerender(); }, v => ({ sky: "Sky leads", loop: "Loop", song: "Song" })[v], "form"));
+  out.push(note(P.music.form === "sky" ? "The weather steers the chords and the arrangement as it changes." : P.music.form === "loop" ? "One progression repeats; the weather colours it." : "Intro, verse, chorus, verse, chorus, bridge, chorus, outro. Parts change only at their boundaries; each brings its own instruments."));
+  const progIn = h("input", { type: "text", "aria-label": "Chord progression", placeholder: "e.g. Dm9 Bbmaj7 Gm9 A7sus4/A7", value: progressionText(P.music.progression, P.music.meter[0] * 4 / P.music.meter[1]) });
+  out.push(h("div", { class: "row" }, h("label", {}, "Chords"), progIn,
+    btn("Set", () => {
+      const txt = (progIn as HTMLInputElement).value.trim(), bpb = P.music.meter[0] * 4 / P.music.meter[1];
+      if (!txt) { app.saveGenerated("Before clearing the chords"); app.store.update("Chords", p => { p.music.progression = []; }); app.conductor.reset(); toast("The conductor writes its own chords again"); ctx.rerender(); return; }
+      const prog = parseProgression(txt, bpb);
+      if (!prog) { toast("Could not read that: use chord names like Dm9 Bbmaj7 Gm9 A7sus4/A7 (a slash splits a bar)"); return; }
+      app.saveGenerated("Before new chords");
+      app.store.update("Chords", p => { p.music.progression = prog; }); app.conductor.reset(); toast(`${prog.length} chords; borrowed tones are kept (the piano roll's snap only applies to your own notes)`); ctx.rerender();
+    }, "", "Empty and Set: back to generated chords")));
+  out.push(toggle("Lock the harmony", P.music.harmonyLock, v => app.store.update("Harmony lock", p => { p.music.harmonyLock = v; }), "", ));
+  out.push(note("Weather reach, each on its own: the sound, the chords, the arrangement."));
+  out.push(num(app, "Weather → sound", p => p.music.weather, "timbre", 0, 1, 0.01, pct, { title: "Filter, waveform and effects moved by the sky" }));
+  out.push(num(app, "Weather → chords", p => p.music.weather, "harmony", 0, 1, 0.01, pct, { title: "Storms build tension and clearing skies resolve home (Sky leads; a harmony lock or written chords hold them)" }));
+  out.push(num(app, "Weather → arrangement", p => p.music.weather, "arrangement", 0, 1, 0.01, pct, { title: "How much the sky thickens or thins the parts (changes land on bar lines)" }));
+  if (P.saved.length) out.push(h("details", { class: "kept" }, h("summary", {}, `Kept music · ${P.saved.length}`),
+    ...P.saved.slice().reverse().map(t => h("div", { class: "row" }, h("label", {}, `${t.name} · ${t.parts.length} parts`), btn("Restore as clips", () => { app.restoreSaved(t.id); toast(`${t.name} restored as looping clips`); ctx.rerender(); })))));
 
   // ---------- listen: audition mode and the buses ----------
   out.push(section("Listen", "while you edit"));
-  out.push(chips(["sky", "solo", "all"] as const, P.view.audition, v => { app.setAudition(v); if (v !== "sky" && app.soundOn && !app.seq.transport.playing) app.play(); }, v => ({ sky: "Sky only", solo: "Solo + sky", all: "Play together" })[v], "audition"));
+  out.push(chips(["sky", "solo", "all"] as const, P.view.audition, v => { app.setAudition(v); if (v !== "sky" && app.soundOn && !app.seq.transport.playing) app.play(); }, v => ({ sky: "Sky only", solo: "Solo + sky", all: "Full mix" })[v], "audition"));
+  if (P.view.focus === "master" && P.view.audition !== "sky") out.push(note("The Master is selected, so you hear the full enabled mix. Selecting an instrument uses the setting above."));
   out.push(note(P.view.audition === "solo" ? `Only ${app.ins()?.name ?? "the selected instrument"} plays, over the sky's ambience. Pick another instrument in Notes to hear that one instead.`
     : P.view.audition === "all" ? "Every instrument that is not muted plays together (Solo in the mix still works here)." : "Only the atmosphere: rain, wind, air, aurora and thunder. Live playing still sounds on the selected instrument."));
   out.push(h("div", { class: "grid2 buses" },
     toggle("Ambience", !P.buses.ambience.mute, v => app.setBus("ambience", { mute: !v })),
     slider("Ambience level", P.buses.ambience.gain, 0, 1.5, 0.01, v => app.setBus("ambience", { gain: v }), pct),
     toggle("Instruments", !P.buses.music.mute, v => app.setBus("music", { mute: !v }), "adv"),
-    slider("Instruments level", P.buses.music.gain, 0, 1.5, 0.01, v => app.setBus("music", { gain: v }), pct, { cls: "adv" })));
+    slider("Instruments level", P.buses.music.gain, 0, 1.5, 0.01, v => app.setBus("music", { gain: v }), pct, { cls: "adv" }),
+    slider("Master level", P.buses.master.gain, 0, 1.5, 0.01, v => app.setBus("master", { gain: v }), pct),
+    toggle("Match solo loudness", P.view.levelMatch, v => app.store.update("Audition level match", p => { p.view.levelMatch = v; }, false))));
+  out.push(dbMeter(ctx, "Master out", () => app.masterLevel()));
+  if (app.audition === "solo" && app.ins()) out.push(dbMeter(ctx, app.ins()!.name, () => { const l = app.trackLevel(app.instrument); return l && { ...l, note: app.auditionMatch !== 1 ? `matched ${(20 * Math.log10(app.auditionMatch)).toFixed(1)} dB` : "pre-audition" }; }));
 
   // ---------- Notes: the one place an instrument is chosen ----------
   const sel = app.ins() ?? P.instruments[0];
@@ -193,7 +226,13 @@ export function composePanel(ctx: PanelCtx) {
     const grid = snapGrid(snap, P2.music), outOf = clip.notes.filter(n => !inGrid(n.pitch, grid)).length;
     rollWrap.append(
       chips(["draw", "path", "velocity", "erase"] as const, rollTool, v => { rollTool = v; roll.tool = v; }, v => ({ draw: "Draw", path: "Freehand path", velocity: "Velocity", erase: "Eraser" })[v]),
-      roll.canvas,
+      (() => {
+        // the roll can take over the workspace's large panel (the tiles stay); otherwise it lives here
+        const ws = app.workspace;
+        if (P2.view.workspace.pane === "roll" && ws?.mountRoll(roll.canvas, `${eIns.name} · ${clip.name} · piano roll`))
+          return h("div", { class: "btnrow" }, note("The piano roll is open in the workspace above the tiles."), btn("Show it here", () => ws.setPane("signal"), "", "Move the piano roll back into this panel"));
+        return h("div", {}, ws?.visible() ? h("div", { class: "btnrow" }, btn("Open in workspace", () => { app.store.update("Workspace pane", p => { p.view.workspace.pane = "roll"; p.view.overlay.show = true; }, false); app.emit("pane"); }, "", "Edit the notes in the workspace's large panel, with the tiles still visible")) : null, roll.canvas);
+      })(),
       note("Click to add, drag to move, drag the right edge to resize, right-click or Alt-click to delete. Scroll for other octaves. Changing the scale never moves your notes: use Conform to scale for that.", "simple-only"),
       noteBox,
       h("div", { class: "grid2" },

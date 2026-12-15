@@ -121,7 +121,8 @@ const BED_ROLES = new Set(["pad", "texture"]);
 export function conductorPlayers(p: Project, aud?: Audibility): PlayerSpec[] {
   const a = p.music.autonomy, usesConductor = (src: string) => a === "auto" || (a === "hybrid" && src !== "arrangement");
   return p.instruments.map(i => ({ id: i.id, role: i.role, octave: i.octave, skyId: i.skyId,
-    active: (aud ? aud.audible(i.id) : !i.mix.mute) && usesConductor(i.source) && (p.music.full || BED_ROLES.has(i.role) || aud?.generate === i.id) }));
+    active: (aud ? aud.audible(i.id) : !i.mix.mute) && usesConductor(i.source) && (p.music.full || BED_ROLES.has(i.role) || aud?.generate === i.id),
+    locked: i.locks?.notes && i.lockedNotes?.notes.length ? i.lockedNotes : null }));
 }
 
 /** A Worker-based clock: keeps ticking at 25 ms even when the tab's frame rate drops. */

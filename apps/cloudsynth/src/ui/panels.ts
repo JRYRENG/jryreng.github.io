@@ -62,10 +62,31 @@ export function meters(ctx: PanelCtx, items: [string, () => number][]) {
   return wrap;
 }
 
+/** A dBFS meter fed by real analyser readings: peak and RMS bars, numbers, and a clip light that
+ *  latches for two seconds. `get` returns linear peak/RMS (or null when there is no audio). */
+export function dbMeter(ctx: PanelCtx, label: string, get: () => { peak: number; rms: number; clip?: boolean; note?: string } | null, cls = "") {
+  const pk = h("b", { class: "pk" }), rm = h("b", { class: "rm" }), v = h("span"), led = h("em", { class: "clip", title: "Clipping (over 0 dBFS before the limiter)" }, "CLIP");
+  const el = h("div", { class: `dbmeter ${cls}`, title: `${label}: peak and RMS in dBFS` }, h("span", {}, label), h("i", {}, rm, pk), v, led);
+  let hold = 0, last = performance.now();
+  const pos = (lin: number) => { const db = 20 * Math.log10(Math.max(1e-6, lin)); return Math.max(0, Math.min(1, (db + 60) / 60)); };
+  ctx.ticks.push(() => {
+    const now = performance.now(), dt = (now - last) / 1000; last = now;
+    const m = get();
+    if (!m) { pk.style.width = rm.style.width = "0%"; v.textContent = "no audio"; return; }
+    pk.style.width = `${(pos(m.peak) * 100).toFixed(1)}%`; rm.style.width = `${(pos(m.rms) * 100).toFixed(1)}%`;
+    const d = (x: number) => (x < 1e-5 ? "−∞" : (20 * Math.log10(x)).toFixed(1));
+    v.textContent = `${d(m.peak)} / ${d(m.rms)} dB${m.note ? ` · ${m.note}` : ""}`;
+    if (m.clip || m.peak >= 0.999) hold = 2; else hold = Math.max(0, hold - dt);
+    led.classList.toggle("on", hold > 0);
+  });
+  return el;
+}
+
 /** The shared instrument selector (the same state as Notes in Compose and the Laboratory). */
 export function insTabs(app: App) {
   const P = app.project;
-  return h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Selected instrument" }, ...P.instruments.map(i => h("button", { type: "button", role: "tab", "data-ins": i.id, "aria-selected": String(i.id === app.instrument), onclick: () => app.selectInstrument(i.id) }, h("i", { class: "swatch", style: `background:${i.color}` }), i.name)));
+  return h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Selected instrument" }, h("button", { type: "button", role: "tab", "data-focus": "master", "aria-selected": String(P.view.focus === "master"), onclick: () => app.selectMaster() }, "Master"),
+    ...P.instruments.map(i => h("button", { type: "button", role: "tab", "data-ins": i.id, "aria-selected": String(i.id === P.view.focus), onclick: () => app.selectInstrument(i.id) }, h("i", { class: "swatch", style: `background:${i.color}` }), i.name)));
 }
 
 // ---------- weather presets (Simple mode tiles) ----------

@@ -60,7 +60,7 @@ export async function renderTake(app: App, take: Take, only: string | null, tail
   g.setFog(sky.weather.fog); g.setTempo(take.project.music.tempo, 0);
   for (const m of mixes) {
     if (only && m.target !== only) continue;
-    g.setMix(m.target, m.ev, m.ev.time, false);
+    g.setMix(m.target, m.ev, m.ev.time, 1);
   }
   if (only) {
     for (const [id, ch] of g.channels) if (id !== only) ch.gain.gain.value = 0;

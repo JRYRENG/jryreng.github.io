@@ -131,3 +131,28 @@ export function trigger(x: ArrayLike<number>, from = 0) {
   for (let i = Math.max(1, from); i < x.length / 2; i++) if (x[i - 1] <= 0 && x[i] > 0) return i;
   return 0;
 }
+
+
+// ---------- theoretical curves for the Laboratory (labelled as such where they are drawn) ----------
+/** Bessel function of the first kind J_n(x), by its series (fine for the FM indices used here, x < 20). */
+export function besselJ(n: number, x: number) {
+  let sum = 0, term = Math.pow(x / 2, n); for (let k = 1; k <= n; k++) term /= k;
+  for (let k = 0; k < 60; k++) { sum += term; term *= -(x * x / 4) / ((k + 1) * (k + 1 + n)); if (Math.abs(term) < 1e-12) break; }
+  return sum;
+}
+/** Sideband amplitudes of sine FM: carrier ±n·ratio, |J_n(index)| (theory for one carrier and one modulator). */
+export function fmSidebands(index: number, ratio: number, N = 8) {
+  const out: { rel: number; amp: number }[] = [];
+  for (let n = -N; n <= N; n++) { const a = Math.abs(besselJ(Math.abs(n), index)); out.push({ rel: 1 + n * ratio, amp: a }); }
+  return out;
+}
+/** Echo taps of the ping-pong delay (left at t, right at 2t, then each pair once more through the
+ *  feedback): time, gain and side of each repeat. The damping filter in the loop is not included. */
+export function delayTaps(time: number, feedback: number, send = 1, n = 12) { return Array.from({ length: n }, (_, k) => ({ t: time * (k + 1), g: send * Math.pow(feedback, Math.floor(k / 2)), side: k % 2 ? "R" : "L" })); }
+/** Schroeder energy decay of an impulse response, in dB (0 at the start), sampled at `points` positions. */
+export function energyDecay(ir: Float32Array, points = 160) {
+  const n = ir.length, back = new Float64Array(n + 1);
+  for (let i = n - 1; i >= 0; i--) back[i] = back[i + 1] + ir[i] * ir[i];
+  const e0 = back[0] || 1;
+  return Array.from({ length: points }, (_, k) => 10 * Math.log10(Math.max(1e-12, back[Math.floor((k / (points - 1)) * (n - 1))] / e0)));
+}

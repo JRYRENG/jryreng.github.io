@@ -1,9 +1,11 @@
 // Polyphonic synth core used inside the instrument AudioWorklet (and directly by unit tests).
 // x(phi,t) = sum_i w_i(t) W_i(phi): one continuous phase per voice feeds every waveform, so morphing
 // the weights never restarts or jumps the oscillator. All discontinuous shapes are PolyBLEP/BLAMP band-limited.
+import { playRegion, loopSpan, fadeGain } from "./sampler.ts";
+import { Inserts, NO_INSERTS, type InsertParams } from "./inserts.ts";
 import { SVF, ADSR, Rand, bsaw, bsquare, btri, fsin, softclip, mtof, readTable, buildWavetable, SPECTRA, spectrumFromCycle, WT_FRAMES } from "./core.ts";
 
-export interface EngineParams {
+export interface EngineParams extends InsertParams {
   weights: number[];        // sine, triangle, square, saw, supersaw, wavetable
   pulseWidth: number;
   ssVoices: number; ssDetune: number; ssSpread: number;
@@ -18,6 +20,8 @@ export interface EngineParams {
   lfo1: number[]; lfo2: number[]; // shape, rate, pitch(cents), filter(oct), pan, amp, morph
   glide: number; drift: number; gain: number; velocity: number; pan: number; width: number;
   sampleMix: number; sampleRoot: number; sampleLoop: number; sampleReverse: number; sampleStart: number; sampleEnd: number; sampleSlices: number;
+  /** sampler: mode (0 pitched, 1 one-shot, 2 loop, 3 sliced), loop span, fades (s), gain, rate (× transpose), voices */
+  sampleMode: number; sampleLoopStart: number; sampleLoopEnd: number; sampleFadeIn: number; sampleFadeOut: number; sampleGain: number; sampleRate: number; samplePoly: number;
   layers: number;           // extra octave layer (moon): 0..1
 }
 
@@ -29,6 +33,8 @@ export const DEFAULT_ENGINE: EngineParams = {
   lfo1: [0, 0.2, 0, 0, 0, 0, 0], lfo2: [0, 0.1, 0, 0, 0, 0, 0],
   glide: 0, drift: 0, gain: 0.7, velocity: 0.5, pan: 0, width: 1,
   sampleMix: 0, sampleRoot: 60, sampleLoop: 1, sampleReverse: 0, sampleStart: 0, sampleEnd: 1, sampleSlices: 0, layers: 0,
+  sampleMode: 2, sampleLoopStart: 0, sampleLoopEnd: 1, sampleFadeIn: 0.002, sampleFadeOut: 0.01, sampleGain: 1, sampleRate: 1, samplePoly: 16,
+  ...NO_INSERTS,
 };
 
 export type SynthEvent =
@@ -50,7 +56,7 @@ class Voice {
   amp = new ADSR(); fenv = new ADSR();
   fl = new SVF(); fr = new SVF();
   driftV = 0; driftT = 0; pink = 0; pink2 = 0;
-  smpPos = 0; slice = 0;
+  smpPos = 0; slice = 0; smpRs = 0; smpRe = 0;
   constructor(r: Rand) { for (let i = 0; i < this.phase.length; i++) this.phase[i] = r.next(); for (let i = 0; i < this.ss.length; i++) this.ss[i] = r.next(); }
 }
 
@@ -74,6 +80,8 @@ export class SynthCore {
   sample: Float32Array[] | null = null; sampleRate = 48000;
   lastNote = -1; lastFreq = 0;
   peak = 0; activeCount = 0;
+  /** per-track insert effects (tape, phaser, flanger) after the voices */
+  fx: Inserts;
 
   constructor(fs: number, seed = 1) {
     this.fs = fs; this.rand = new Rand(seed);
@@ -81,6 +89,7 @@ export class SynthCore {
     this.p = JSON.parse(JSON.stringify(DEFAULT_ENGINE)); this.s = JSON.parse(JSON.stringify(DEFAULT_ENGINE));
     for (let i = 0; i < MAX_VOICES; i++) this.voices.push(new Voice(this.rand));
     this.tables = buildWavetable(SPECTRA.harmonic);
+    this.fx = new Inserts(fs);
   }
 
   /** Swap the wavetable. `prebuilt` (built on the main thread) avoids any heavy work on the audio thread.
@@ -103,12 +112,24 @@ export class SynthCore {
   private apply(ev: SynthEvent) {
     if (ev.t === "params") { Object.assign(this.p, ev.p); return; }
     if (ev.t === "on") return this.noteOn(ev.note, ev.vel);
-    if (ev.t === "off") { for (const v of this.voices) if (v.active && v.note === ev.note && !v.released) { v.released = true; v.amp.gate(false); v.fenv.gate(false); } return; }
+    if (ev.t === "off") {
+      if (this.oneShot()) return;   // a one-shot plays its whole region; the voice ends when the sample does
+      for (const v of this.voices) if (v.active && v.note === ev.note && !v.released) { v.released = true; v.amp.gate(false); v.fenv.gate(false); }
+      return;
+    }
     if (ev.t === "bend") { for (const v of this.voices) if (v.active && v.note === ev.note) v.bendCents = ev.cents; return; }
     if (ev.t === "allOff") for (const v of this.voices) if (v.active) { v.released = true; v.amp.gate(false); v.fenv.gate(false); }
   }
 
+  /** one-shot mode with the sampler as the main sound */
+  private oneShot() { return this.p.sampleMode === 1 && !!this.sample && this.p.sampleMix > 0.5; }
+
   noteOn(note: number, vel: number) {
+    // sampler polyphony: past the limit, the oldest held voice is released (it fades by its envelope)
+    if (this.sample && this.p.sampleMix > 0.5 && this.p.samplePoly > 0) {
+      const held = this.voices.filter(x => x.active && !x.released && x.note !== note);
+      if (held.length >= this.p.samplePoly) { const o = held.reduce((a, b) => (a.age < b.age ? a : b)); o.released = true; o.amp.gate(false); o.fenv.gate(false); }
+    }
     // reuse a voice already on this note, else a free one, else steal the quietest released, else the oldest
     let v = this.voices.find(x => x.active && x.note === note);
     if (!v) v = this.voices.find(x => !x.active);
@@ -125,9 +146,10 @@ export class SynthCore {
     // sampler start position (reverse starts at the end), optional key-mapped slices
     const S = this.sample;
     if (S) {
-      const len = S[0].length, st = P.sampleStart * len, en = Math.max(st + 64, P.sampleEnd * len);
-      if (P.sampleSlices > 1) { v.slice = ((note - P.sampleRoot) % P.sampleSlices + P.sampleSlices) % P.sampleSlices; const sl = (en - st) / P.sampleSlices; v.smpPos = P.sampleReverse ? st + sl * (v.slice + 1) - 1 : st + sl * v.slice; }
-      else v.smpPos = P.sampleReverse ? en - 1 : st;
+      const n = P.sampleSlices > 1 ? P.sampleSlices : 1;
+      v.slice = P.sampleMode === 3 ? ((note - P.sampleRoot) % n + n) % n : 0;
+      const [rs, re] = playRegion(P, S[0].length, v.slice); v.smpRs = rs; v.smpRe = re;
+      v.smpPos = P.sampleReverse ? re - 1 : rs;
     }
     this.lastNote = note; this.lastFreq = f;
   }
@@ -245,17 +267,22 @@ export class SynthCore {
         if (S.noiseLevel > 0.001) { const wn = this.rand.bi(); v.pink = 0.97 * v.pink + 0.03 * wn; v.pink2 = 0.6 * v.pink2 + 0.4 * wn; const nz = (P.noiseColor * v.pink * 6 + (1 - P.noiseColor) * v.pink2) * S.noiseLevel; outL += nz; outR += nz; }
         // sampler
         if (smpOn && smp) {
-          const len = smp[0].length, st = P.sampleStart * len, en = Math.max(st + 64, P.sampleEnd * len);
-          const rate = (P.sampleSlices > 1 ? 1 : f0 / mtof(P.sampleRoot)) * (this.sampleRate / fs) * (P.sampleReverse ? -1 : 1);
+          const len = smp[0].length, rs = v.smpRs, re = Math.min(len - 1, v.smpRe), rev = P.sampleReverse > 0.5;
+          const pitched = P.sampleMode === 0 || P.sampleMode === 2, looping = P.sampleMode === 2;
+          const rate = (pitched ? f0 / mtof(P.sampleRoot) : 1) * P.sampleRate * (this.sampleRate / fs) * (rev ? -1 : 1);
           let pos = v.smpPos;
-          if (pos >= st && pos < en - 1) {
+          if (pos >= rs && pos < re - 1) {
             const i0 = pos | 0, fr = pos - i0;
+            const g = S.sampleMix * 1.4 * P.sampleGain * fadeGain(pos, rs, re, P.sampleFadeIn * this.sampleRate, P.sampleFadeOut * this.sampleRate, rev, looping);
             const cl = smp[0][i0] + (smp[0][i0 + 1] - smp[0][i0]) * fr;
             const c2 = smp.length > 1 ? smp[1][i0] + (smp[1][i0 + 1] - smp[1][i0]) * fr : cl;
-            outL = outL * (1 - S.sampleMix) + cl * S.sampleMix * 1.4; outR = outR * (1 - S.sampleMix) + c2 * S.sampleMix * 1.4;
-          } else { outL *= 1 - S.sampleMix; outR *= 1 - S.sampleMix; }
+            outL = outL * (1 - S.sampleMix) + cl * g; outR = outR * (1 - S.sampleMix) + c2 * g;
+          } else {
+            outL *= 1 - S.sampleMix; outR *= 1 - S.sampleMix;
+            if (P.sampleMode === 1 && !v.released && S.sampleMix > 0.5) { v.released = true; v.amp.gate(false); v.fenv.gate(false); }   // one-shot ran out
+          }
           pos += rate;
-          if (P.sampleLoop && P.sampleSlices <= 1) { if (pos >= en - 1) pos = st + (pos - (en - 1)); if (pos < st) pos = en - 2; }
+          if (looping) { const [la, lb] = loopSpan(P, len, rs, re); if (!rev && pos >= lb - 1) pos = la + (pos - (lb - 1)); if (rev && pos < la) pos = lb - 2; }
           v.smpPos = pos;
         }
         // AM and ring modulation
@@ -276,6 +303,7 @@ export class SynthCore {
       if (v.amp.stage === 0) { v.active = false; v.released = false; }
     }
     this.activeCount = active;
+    this.fx.process(L, R, off, n, P);
     if (prevT) { this.xf = Math.max(0, xf0 - xfStep * n); if (this.xf <= 0) this.prevTables = null; }
     for (let i = 0; i < n; i++) { const m = Math.max(Math.abs(L[off + i]), Math.abs(R[off + i])); if (m > this.peak) this.peak = m; }
   }

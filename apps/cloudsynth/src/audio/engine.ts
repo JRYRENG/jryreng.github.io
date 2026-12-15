@@ -16,11 +16,15 @@ export interface MixEvent { t: "mix"; time: number; gain: number; pan: number; r
 export interface SampleData { chs: Float32Array[]; rate: number }
 
 export interface Channel {
-  id: string; kind: Instrument["kind"]; node: AudioWorkletNode; gain: GainNode; pan: StereoPannerNode;
+  /** node -> gain (the track's fader) -> pan -> gate (audition: solo, mute, sky only) -> bus and sends */
+  id: string; kind: Instrument["kind"]; node: AudioWorkletNode; gain: GainNode; pan: StereoPannerNode; gate: GainNode;
   rev: GainNode; del: GainNode; cho: GainNode; peak: number; voices: number; grains: { pos: number; size: number; pan: number }[];
+  /** the last grains played (kept for the Lab view; `grains` is drained by the sky) */
+  recent: { pos: number; size: number; pan: number; t: number }[];
   table: string; tableSig: string; sampleId: string | null;
-  /** analysis taps, created on demand: raw oscillator (pre-filter) and the channel's processed output */
-  taps?: { raw: AnalyserNode | null; out: AnalyserNode };
+  /** analysis taps, created on demand: raw oscillator (pre-filter), the processed signal after the
+   *  track's effects and fader but before the audition gate (`out`), and what is actually heard (`heard`) */
+  taps?: { raw: AnalyserNode | null; out: AnalyserNode; heard: AnalyserNode };
 }
 export type BusName = "ambience" | "music" | "imported";
 /** A cheap signature of a table choice, so an edited custom cycle of the same length is still re-sent. */
@@ -44,7 +48,12 @@ export class Graph {
   /** imported/captured audio enters here (dry), see connectImport */
   importIn: GainNode;
   analyser: AnalyserNode; analyserL: AnalyserNode; analyserR: AnalyserNode;
-  meter = { peak: 0, rms: 0, reduction: 0 }; weatherPeak = 0;
+  /** master meter, after the limiter and the output level; `inPeak` is before the limiter (clip indication) */
+  meter = { peak: 0, rms: 0, reduction: 0, inPeak: 0 }; weatherPeak = 0;
+  /** master scope: the actual output, after the limiter and the master level */
+  masterTap: AnalyserNode;
+  /** bus scopes: the ambience after its level, imported audio after its level */
+  busTaps: { ambience: AnalyserNode; imported: AnalyserNode };
   log: LoggedEvent[] | null = null;
   irKey = "";
 
@@ -97,6 +106,11 @@ export class Graph {
     this.analyserL = ctx.createAnalyser(); this.analyserR = ctx.createAnalyser(); this.analyserL.fftSize = this.analyserR.fftSize = 1024;
     const sp2 = ctx.createChannelSplitter(2);
     this.master.connect(this.analyser); this.master.connect(sp2); sp2.connect(this.analyserL, 0); sp2.connect(this.analyserR, 1);
+    this.masterTap = ctx.createAnalyser(); this.masterTap.fftSize = 2048; this.masterTap.smoothingTimeConstant = 0.6; this.out.connect(this.masterTap);
+    this.out.gain.value = project.buses?.master?.gain ?? 1;
+    const bt = () => { const a = ctx.createAnalyser(); a.fftSize = 2048; a.smoothingTimeConstant = 0.6; return a; };
+    this.busTaps = { ambience: bt(), imported: bt() };
+    this.buses.ambience.connect(this.busTaps.ambience); this.buses.imported.connect(this.busTaps.imported);
     for (const ins of project.instruments) this.addChannel(ins, opts.events?.get(ins.id) ?? [], opts.samples, opts.tables?.get(ins.id));
   }
 
@@ -113,13 +127,13 @@ export class Graph {
       numberOfInputs: 0, numberOfOutputs: synth ? 2 : 1, outputChannelCount: synth ? [2, 1] : [2],
       processorOptions: { seed: hash(ins.id), events, table: tbl.name, custom: tbl.custom, sample: smp?.chs, sampleRate: smp?.rate },
     });
-    const gain = ctx.createGain(), pan = ctx.createStereoPanner(), rev = ctx.createGain(), del = ctx.createGain(), cho = ctx.createGain();
-    node.connect(gain, 0).connect(pan); pan.connect(this.buses.music);
-    pan.connect(rev).connect(this.revIn); pan.connect(del).connect(this.delayIn); pan.connect(cho).connect(this.choIn);
-    gain.gain.value = ins.mix.mute ? 0 : ins.mix.gain; pan.pan.value = 0; rev.gain.value = ins.mix.reverb; del.gain.value = ins.mix.delay; cho.gain.value = ins.mix.chorus;
-    const ch: Channel = { id: ins.id, kind: ins.kind, node, gain, pan, rev, del, cho, peak: 0, voices: 0, grains: [], table: tbl.name, tableSig: tableSig(tbl.name, tbl.custom), sampleId: assetId };
+    const gain = ctx.createGain(), pan = ctx.createStereoPanner(), gate = ctx.createGain(), rev = ctx.createGain(), del = ctx.createGain(), cho = ctx.createGain();
+    node.connect(gain, 0).connect(pan).connect(gate); gate.connect(this.buses.music);
+    gate.connect(rev).connect(this.revIn); gate.connect(del).connect(this.delayIn); gate.connect(cho).connect(this.choIn);
+    gain.gain.value = ins.mix.gain; gate.gain.value = ins.mix.mute ? 0 : 1; pan.pan.value = 0; rev.gain.value = ins.mix.reverb; del.gain.value = ins.mix.delay; cho.gain.value = ins.mix.chorus;
+    const ch: Channel = { id: ins.id, kind: ins.kind, node, gain, pan, gate, rev, del, cho, peak: 0, voices: 0, grains: [], recent: [], table: tbl.name, tableSig: tableSig(tbl.name, tbl.custom), sampleId: assetId };
     node.onprocessorerror = () => { console.error(`CloudSynth: the ${ins.kind} processor for "${ins.name}" stopped with an error`); this.onError?.(ins.name); };
-    node.port.onmessage = m => { if ("peak" in m.data) { ch.peak = m.data.peak; ch.voices = m.data.voices; } if (m.data.grains) ch.grains.push(...m.data.grains); };
+    node.port.onmessage = m => { if ("peak" in m.data) { ch.peak = m.data.peak; ch.voices = m.data.voices; } if (m.data.grains) { ch.grains.push(...m.data.grains); for (const g of m.data.grains) ch.recent.push({ ...g, t: ctx.currentTime }); if (ch.recent.length > 96) ch.recent.splice(0, ch.recent.length - 96); } };
     this.channels.set(ins.id, ch);
     return ch;
   }
@@ -130,8 +144,9 @@ export class Graph {
     if (!c.taps) {
       const mk = () => { const a = this.ctx.createAnalyser(); a.fftSize = 2048; a.smoothingTimeConstant = 0.5; return a; };
       const out = mk(); c.pan.connect(out);
+      const heard = mk(); c.gate.connect(heard);
       let raw: AnalyserNode | null = null; if (c.kind !== "granular") { raw = mk(); c.node.connect(raw, 1); }
-      c.taps = { raw, out };
+      c.taps = { raw, out, heard };
     }
     return c.taps;
   }
@@ -139,7 +154,9 @@ export class Graph {
     this.buses[name].gain.setTargetAtTime(b.mute ? 0 : b.gain, when, 0.04);
   }
 
-  removeChannel(id: string) { const c = this.channels.get(id); if (!c) return; c.node.disconnect(); c.pan.disconnect(); c.node.port.postMessage({ events: [{ t: "allOff", time: 0 }] }); this.channels.delete(id); }
+  setMaster(gain: number, when: number) { this.out.gain.setTargetAtTime(gain, when, 0.04); }
+
+  removeChannel(id: string) { const c = this.channels.get(id); if (!c) return; c.node.disconnect(); c.gate.disconnect(); c.node.port.postMessage({ events: [{ t: "allOff", time: 0 }] }); this.channels.delete(id); }
 
   /** Send timestamped events to an instrument ("weather" for the weather voice). Logged for replay. */
   send(target: string, events: NodeEvent[]) {
@@ -150,16 +167,19 @@ export class Graph {
   }
   params(id: string, p: Partial<EngineParams> | Partial<GranularEngineParams>, when: number) { this.send(id, [{ t: "params", time: when, p } as NodeEvent]); }
 
-  setMix(id: string, m: { gain: number; pan: number; reverb: number; delay: number; chorus: number }, when: number, solo: boolean) {
+  /** `gain` is the track's fader; `gate` is the audition (0 silent, 1 heard, a bounded level match above 1). */
+  setMix(id: string, m: { gain: number; pan: number; reverb: number; delay: number; chorus: number }, when: number, gate = 1) {
     const c = this.channels.get(id); if (!c) return;
-    const g = solo ? m.gain : m.gain;
-    c.gain.gain.setTargetAtTime(g, when, 0.05); c.pan.pan.setTargetAtTime(m.pan, when, 0.05);
+    c.gain.gain.setTargetAtTime(m.gain, when, 0.05); c.pan.pan.setTargetAtTime(m.pan, when, 0.05); c.gate.gain.setTargetAtTime(gate, when, 0.05);
     c.rev.gain.setTargetAtTime(m.reverb, when, 0.1); c.del.gain.setTargetAtTime(m.delay, when, 0.1); c.cho.gain.setTargetAtTime(m.chorus, when, 0.1);
-    this.log?.push({ target: id, ev: { t: "mix", time: when, ...m, gain: g } });
+    this.log?.push({ target: id, ev: { t: "mix", time: when, ...m, gain: m.gain * gate } });
   }
 
+  /** the delay's repeat time (s) and feedback, as set */
+  delayTime = 0.5;
   setTempo(bpm: number, when: number) {
     const t = Math.min(3.9, (60 / bpm) * 0.75); // dotted eighth
+    this.delayTime = t;
     this.delayL.delayTime.setTargetAtTime(t, when, 0.2); this.delayR.delayTime.setTargetAtTime(t, when, 0.2);
   }
   setChorusDepth(d: number, when: number) { for (const g of this.choDepth) g.gain.setTargetAtTime(0.0015 + d * 0.004, when, 0.3); }

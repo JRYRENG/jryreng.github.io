@@ -8,14 +8,19 @@ import type { App } from "../app.ts";
 import { h, toast, pickFile } from "./dom.ts";
 import { importSample } from "../io/actions.ts";
 import { morphWeights } from "../mod/matrix.ts";
-import { WAVES, type Project, type WaveWeights } from "../state/project.ts";
+import { WAVES, setSampleMode, type Project, type WaveWeights } from "../state/project.ts";
+import { extractCycle, renderRegion } from "../audio/dsp/sampletools.ts";
+import { encodeWav } from "../io/wav.ts";
+import { download } from "../io/persistence.ts";
+import { noteName } from "../music/theory.ts";
+const noteLabel = (n: number) => noteName(n);
 import {
   CYCLE, blendCycle, harmonics, additive, smoothCycle, normalizeCycle, pointsOf, cycleFromPoints, tableFrame,
-  cycleFromWavetableFile, trigger, svfResponse, adsrCurve, lfoCurve,
+  cycleFromWavetableFile, trigger, svfResponse, adsrCurve, lfoCurve, fmSidebands, delayTaps, energyDecay,
 } from "../audio/dsp/views.ts";
 
 type Tool = "draw" | "points" | "harmonics";
-export type LabLayer = "raw" | "processed" | "spectrum" | "modulation" | "envelope" | "filter";
+export type LabLayer = "raw" | "processed" | "spectrum" | "modulation" | "envelope" | "filter" | "fm" | "delay" | "reverb" | "grains";
 export const labLayers = new Set<LabLayer>(["raw", "processed", "spectrum", "filter"]);
 
 const PRESETS: [string, string][] = [["sine", "Sine"], ["triangle", "Triangle"], ["square", "Square"], ["saw", "Saw"], ["harmonic", "Soft table"], ["vocal", "Vocal table"], ["glass", "Glass table"]];
@@ -24,7 +29,12 @@ const ACCENT = "rgba(255,244,236,", LAV = "rgba(196,181,229,";
 export class WaveView {
   app: App; root: HTMLDivElement; canvas: HTMLCanvasElement; title: HTMLDivElement; bar: HTMLDivElement; labBar: HTMLDivElement;
   tool: Tool = "draw"; showRaw = true;
-  private work: number[] | null = null; private dragging = false; private lastIdx = -1; private lastCommit = 0; private dragPoint = -1; private dragSample: "start" | "end" | null = null;
+  /** harmonics tool edits amplitudes, or phases */
+  harmPhase = false;
+  /** a held copy of the live scope */
+  private frozen: Float32Array | null = null;
+  private edCache: { ir: AudioBuffer; ed: number[] } | null = null;
+  private work: number[] | null = null; private dragging = false; private lastIdx = -1; private lastCommit = 0; private dragPoint = -1; private dragSample: "start" | "end" | "loopStart" | "loopEnd" | null = null;
   private td = new Float32Array(2048); private tdRaw = new Float32Array(2048); private fd = new Float32Array(1024);
   private sig = "";
 
@@ -35,7 +45,6 @@ export class WaveView {
     this.bar = h("div", { class: "wv-bar", role: "toolbar", "aria-label": "Waveform editor" });
     this.labBar = h("div", { class: "wv-bar wv-lab", role: "toolbar", "aria-label": "Laboratory overlays" });
     this.root = h("div", { id: "waveview", class: "waveview" }, this.title, this.canvas, this.bar, this.labBar);
-    document.body.append(this.root);
     this.bind();
     app.on(w => { if (w === "mode" || w === "select-instrument" || w === "overlay" || w === "project" || w === "edit") this.refreshBar(); });
     const loop = () => { requestAnimationFrame(loop); this.frame(); };
@@ -45,7 +54,10 @@ export class WaveView {
 
   get P() { return this.app.project; }
   get ov() { return this.P.view.overlay; }
-  visible() { const m = this.app.mode; return (m === "compose" || m === "lab") && this.ov.show && !!this.app.ins(); }
+  /** the editor is the workspace's large panel while an instrument is focused (every mode but Cinema) */
+  visible() { const P = this.P, f = P.view.focus; return this.app.mode !== "cinema" && !document.body.classList.contains("clean") && P.view.overlay.show && !this.app.workspace?.rollShown && f !== "master" && f !== "ambience" && !!this.app.ins(); }
+  /** editing happens in Compose; elsewhere the large panel is analysis and the sky keeps the pointer */
+  private editing() { return this.app.mode === "compose"; }
 
   // ---------- current oscillator cycle (what the engine plays) ----------
   /** The cycle the engine is playing now for the selected synth: the blend of its waves at this hour. */
@@ -72,13 +84,14 @@ export class WaveView {
   // ---------- interaction ----------
   private geo() {
     const r = this.canvas.getBoundingClientRect();
-    const harm = this.app.mode === "compose" && this.tool === "harmonics" && this.ov.view === "osc";
+    const harm = this.editing() && this.tool === "harmonics" && this.ov.view === "osc";
     return { r, w: r.width, h: r.height, pad: 18, periods: 2, harm };
   }
   private bind() {
     const cv = this.canvas;
     cv.addEventListener("pointerdown", e => {
-      if (this.app.mode !== "compose") return;
+      if (!this.editing()) return;
+      e.stopPropagation();
       const ins = this.app.ins(); if (!ins) return;
       cv.setPointerCapture(e.pointerId); this.dragging = true; this.lastIdx = -1;
       if (this.ov.view === "sample") { this.sampleDown(e); return; }
@@ -91,7 +104,7 @@ export class WaveView {
     cv.addEventListener("pointermove", e => { if (this.dragging) this.move(e); });
     const up = () => {
       if (!this.dragging) return; this.dragging = false; this.dragSample = null;
-      if (this.work) { this.commit(this.work, this.tool === "harmonics" ? "Harmonics" : this.tool === "points" ? "Move point" : "Draw waveform", true); this.work = null; }
+      if (this.work) { this.commit(this.work, this.tool === "harmonics" ? (this.harmPhase ? "Harmonic phase" : "Harmonics") : this.tool === "points" ? "Move point" : "Draw waveform", true); this.work = null; }
       this.dragPoint = -1;
     };
     cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
@@ -112,20 +125,46 @@ export class WaveView {
       const pts = pointsOf(this.work); pts[this.dragPoint] = this.vOf(y, g); this.work = cycleFromPoints(pts);
     } else if (this.tool === "harmonics") {
       const H = 32, bw = (g.w - g.pad * 2) / H, k = Math.max(0, Math.min(H - 1, Math.floor((x - g.pad) / bw)));
-      const { amp, ph } = harmonics(this.work, H); amp[k] = Math.max(0, Math.min(1, (g.h - g.pad - y) / (g.h - g.pad * 2)));
+      const { amp, ph } = harmonics(this.work, H), u = Math.max(0, Math.min(1, (g.h - g.pad - y) / (g.h - g.pad * 2)));
+      if (this.harmPhase) ph[k] = (u * 2 - 1) * Math.PI; else amp[k] = u;
       this.work = additive(amp, ph);
     }
-    this.commit(this.work, this.tool === "harmonics" ? "Harmonics" : this.tool === "points" ? "Move point" : "Draw waveform");
+    this.commit(this.work, this.tool === "harmonics" ? (this.harmPhase ? "Harmonic phase" : "Harmonics") : this.tool === "points" ? "Move point" : "Draw waveform");
   }
   // sample trim handles
   private sampleDown(e: PointerEvent) {
     const s = this.app.ins()?.synth.sample; if (!s?.assetId) return;
     const g = this.geo(), u = (e.clientX - g.r.left) / g.w;
-    this.dragSample = Math.abs(u - s.start) < Math.abs(u - s.end) ? "start" : "end"; this.sampleMove(e.clientX - g.r.left, g.w);
+    const cands: ["start" | "end" | "loopStart" | "loopEnd", number][] = [["start", s.start], ["end", s.end]];
+    if (s.mode === "loop") cands.push(["loopStart", Math.max(s.start, s.loopStart)], ["loopEnd", Math.min(s.end, s.loopEnd)]);
+    this.dragSample = cands.reduce((a, c) => (Math.abs(u - c[1]) < Math.abs(u - a[1]) ? c : a))[0]; this.sampleMove(e.clientX - g.r.left, g.w);
   }
   private sampleMove(x: number, w: number) {
     const which = this.dragSample; if (!which) return; const u = Math.max(0, Math.min(1, x / w)), id = this.app.instrument;
-    this.app.store.update("Trim sample", p => { const s = p.instruments.find(i => i.id === id)!.synth.sample; if (which === "start") s.start = Math.min(u, s.end - 0.01); else s.end = Math.max(u, s.start + 0.01); });
+    this.app.store.update(which.startsWith("loop") ? "Loop points" : "Trim sample", p => {
+      const s = p.instruments.find(i => i.id === id)!.synth.sample;
+      if (which === "start") s.start = Math.min(u, s.end - 0.01); else if (which === "end") s.end = Math.max(u, s.start + 0.01);
+      else if (which === "loopStart") s.loopStart = Math.max(s.start, Math.min(u, s.loopEnd - 0.005)); else s.loopEnd = Math.min(s.end, Math.max(u, s.loopStart + 0.005));
+    });
+  }
+  /** One band-limited cycle from the sample becomes this instrument's oscillator (the sample stays). */
+  extractCycle() {
+    const ins = this.app.ins(), s = ins?.synth.sample, smp = s?.assetId ? this.app.samples.get(s.assetId) : null;
+    if (!ins || !s || !smp) { toast("Start the sound so the sample is loaded, then try again"); return; }
+    const len = smp.chs[0].length, r = extractCycle(smp.chs[0], smp.rate, s.start * len, s.end * len);
+    if (!r) { toast("No steady pitch found in that region: trim it to a sustained, pitched part"); return; }
+    this.commit(r.cycle, "Extract cycle", true);
+    this.app.store.update("Sample view", p => { p.view.overlay.view = "osc"; }, false); this.refreshBar();
+    toast(`Extracted one cycle at about ${Math.round(r.hz)} Hz (periodicity ${(r.confidence * 100).toFixed(0)}%), rebuilt from 48 harmonics`);
+  }
+  /** The edited region as a WAV (the stored original is unchanged). */
+  exportSample() {
+    const ins = this.app.ins(), s = ins?.synth.sample, smp = s?.assetId ? this.app.samples.get(s.assetId) : null;
+    if (!ins || !s || !smp) { toast("Start the sound so the sample is loaded, then try again"); return; }
+    const chs = renderRegion(smp.chs, smp.rate, { start: s.start, end: s.end, reverse: s.reverse, fadeIn: s.fadeIn, fadeOut: s.fadeOut, gainDb: s.gain });
+    const name = (this.P.samples.find(a => a.id === s.assetId)?.name ?? "sample").replace(/\.[a-z0-9]+$/i, "");
+    download(`${name} (edited).wav`, encodeWav(chs, smp.rate, 24) as BlobPart, "audio/wav");
+    toast(`Exported ${(chs[0].length / smp.rate).toFixed(2)} s at ${smp.rate} Hz`);
   }
 
   // ---------- actions ----------
@@ -153,14 +192,14 @@ export class WaveView {
   }
 
   refreshBar() {
-    const ins = this.app.ins(), ov = this.ov, compose = this.app.mode === "compose";
+    const ins = this.app.ins(), ov = this.ov, compose = this.editing();
     this.root.classList.toggle("on", this.visible());
-    this.root.style.setProperty("--wv-size", String(ov.size)); this.root.style.setProperty("--wv-alpha", String(ov.opacity));
-    const sig = `${this.app.mode}|${ins?.id}|${ov.view}|${this.tool}|${ins?.kind}|${ins?.synth.sample.assetId}|${ins?.synth.sample.loop}|${ins?.synth.sample.slices}|${[...labLayers].join()}|${this.showRaw}`;
+    this.canvas.style.pointerEvents = compose ? "" : "none";   // analysis views let the sky take the pointer
+    const sig = `${this.app.mode}|${this.P.view.focus}|${ins?.id}|${ov.view}|${this.tool}|${ins?.kind}|${JSON.stringify(ins?.synth.sample)}|${[...labLayers].join()}|${this.showRaw}|${this.harmPhase}|${!!this.frozen}`;
     if (sig === this.sig) return; this.sig = sig;
     const b = (label: string, on: () => void, pressed?: boolean, title?: string, data?: string) => h("button", { type: "button", class: "wv-btn", "aria-pressed": pressed === undefined ? undefined : String(pressed), title, "data-wv": data ?? label.toLowerCase(), onclick: () => { on(); this.sig = ""; this.refreshBar(); } }, label);
     const setView = (v: Project["view"]["overlay"]["view"]) => this.app.store.update("Waveform view", p => { p.view.overlay.view = v; }, false);
-    const range = (label: string, val: number, min: number, max: number, on: (v: number) => void) => h("label", { class: "wv-range" }, label, h("input", { type: "range", min, max, step: 0.01, value: val, "aria-label": label, oninput: (e: Event) => on(+(e.target as HTMLInputElement).value) }));
+    const range = (label: string, val: number, min: number, max: number, on: (v: number) => void, step = 0.01, title?: string) => h("label", { class: "wv-range", title }, label, h("input", { type: "range", min, max, step, value: val, "aria-label": label.replace(/ [−+×\d.].*$/, ""), onchange: (e: Event) => on(+(e.target as HTMLInputElement).value) }));
     this.bar.replaceChildren(); this.labBar.replaceChildren();
     if (!ins) return;
     if (compose) {
@@ -171,7 +210,8 @@ export class WaveView {
         b("Scope", () => setView("out"), ov.view === "out", "Live output after the filter and effects, with the raw oscillator", "view-out")));
       if (ov.view === "osc" && synth) {
         this.bar.append(h("div", { class: "wv-group" },
-          b("Draw", () => { this.tool = "draw"; }, this.tool === "draw", "Freehand drawing", "tool-draw"), b("Points", () => { this.tool = "points"; }, this.tool === "points", "Drag control points", "tool-points"), b("Harmonics", () => { this.tool = "harmonics"; }, this.tool === "harmonics", "Set each harmonic's level", "tool-harmonics")),
+          b("Draw", () => { this.tool = "draw"; }, this.tool === "draw", "Freehand drawing", "tool-draw"), b("Points", () => { this.tool = "points"; }, this.tool === "points", "Drag control points", "tool-points"), b("Harmonics", () => { this.tool = "harmonics"; }, this.tool === "harmonics", "Set each harmonic's level", "tool-harmonics"),
+          this.tool === "harmonics" ? b(this.harmPhase ? "Editing phase" : "Editing level", () => { this.harmPhase = !this.harmPhase; }, this.harmPhase, "Switch between each harmonic's level and its phase (−π…π)", "harm-phase") : null),
           h("div", { class: "wv-group" },
             b("Smooth", () => this.act(c => smoothCycle(c, 2), "Smooth wave")), b("Normalize", () => this.act(normalizeCycle, "Normalize wave")),
             h("select", { class: "wv-sel", "aria-label": "Wave presets", onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) this.preset(v); (e.target as HTMLSelectElement).value = ""; } }, h("option", { value: "" }, "Presets…"), ...PRESETS.map(([v, l]) => h("option", { value: v }, l))),
@@ -179,25 +219,42 @@ export class WaveView {
             b("Undo", () => this.app.store.undo(), undefined, "Undo (Ctrl+Z)"), b("Redo", () => this.app.store.redo(), undefined, "Redo (Ctrl+Shift+Z)")));
       }
       if (ov.view === "sample") {
-        const smp = ins.synth.sample, id = ins.id;
+        const smp = ins.synth.sample, id = ins.id, has = synth && !!smp.assetId;
+        const S = (p: Project) => p.instruments.find(i => i.id === id)!.synth.sample;
+        const upd = (label: string, fn: (s: Project["instruments"][number]["synth"]["sample"]) => void) => this.app.store.update(label, p => fn(S(p)));
         this.bar.append(h("div", { class: "wv-group" }, b("Upload sample", () => void this.uploadSample(), undefined, "Use an audio file as this instrument's sound", "upload"),
-          synth && smp.assetId ? b("Loop", () => this.app.store.update("Sample loop", p => { const s = p.instruments.find(i => i.id === id)!.synth.sample; s.loop = !s.loop; }), smp.loop) : null,
-          synth && smp.assetId ? h("select", { class: "wv-sel", "aria-label": "Slices", onchange: (e: Event) => { const n = +(e.target as HTMLSelectElement).value; this.app.store.update("Sample slices", p => { p.instruments.find(i => i.id === id)!.synth.sample.slices = n; }); } }, ...[0, 4, 8, 16].map(n => h("option", { value: n, selected: n === smp.slices }, n ? `${n} slices` : "No slices"))) : null,
-          synth && smp.assetId ? range("Mix", smp.mix, 0, 1, v => this.app.store.update("Sample mix", p => { p.instruments.find(i => i.id === id)!.synth.sample.mix = v; })) : null));
+          has ? b("Export WAV", () => this.exportSample(), undefined, "The edited region (trim, reverse, fades, gain) as a WAV; the original stays untouched", "export-sample") : null,
+          has ? b("Extract cycle", () => this.extractCycle(), undefined, "Take one band-limited cycle from the sample as this instrument's oscillator", "extract") : null));
+        if (has || ins.kind === "granular") this.bar.append(h("div", { class: "wv-group", role: "radiogroup", "aria-label": "Sample mode" },
+          ...(["oneshot", "pitched", "loop", "sliced"] as const).map(m => b({ oneshot: "One-shot", pitched: "Pitched", loop: "Loop", sliced: "Sliced" }[m], () => { if (ins.kind === "granular") this.app.store.update("Sample mode", p => { const i = p.instruments.find(x => x.id === id)!; i.kind = "synth"; i.synth.sample.assetId = i.synth.sample.assetId ?? i.granular.assetId; setSampleMode(i.synth.sample, m); }); else upd("Sample mode", s => setSampleMode(s, m)); }, synth && smp.mode === m, undefined, `mode-${m}`)),
+          b("Granular", () => this.app.store.update("Sample mode: granular", p => { const i = p.instruments.find(x => x.id === id)!; if (i.synth.sample.assetId) i.granular.assetId = i.synth.sample.assetId; i.kind = "granular"; }), ins.kind === "granular", "Play the same sample as a grain cloud", "mode-granular")));
+        if (has) {
+          this.bar.append(h("div", { class: "wv-group" },
+            smp.mode === "sliced" ? h("select", { class: "wv-sel", "aria-label": "Slices", onchange: (e: Event) => { const n = +(e.target as HTMLSelectElement).value; upd("Sample slices", s => { s.slices = n; }); } }, ...[4, 8, 12, 16, 24, 32].map(n => h("option", { value: n, selected: n === smp.slices }, `${n} slices from ${noteLabel(smp.root)}`))) : null,
+            b("Reverse", () => upd("Reverse sample", s => { s.reverse = !s.reverse; }), smp.reverse, undefined, "reverse"),
+            h("select", { class: "wv-sel", "aria-label": "Root note", title: "The key that plays the sample at its own pitch (and the first slice)", onchange: (e: Event) => upd("Sample root", s => { s.root = +(e.target as HTMLSelectElement).value; }) }, ...Array.from({ length: 61 }, (_, k) => 36 + k).map(n => h("option", { value: n, selected: n === smp.root }, `root ${noteLabel(n)}`))),
+            h("select", { class: "wv-sel", "aria-label": "Voices", title: "Most notes held at once", onchange: (e: Event) => upd("Sample voices", s => { s.poly = +(e.target as HTMLSelectElement).value; }) }, ...[1, 2, 4, 8, 16].map(n => h("option", { value: n, selected: n === smp.poly }, `${n} voice${n > 1 ? "s" : ""}`)))),
+            h("div", { class: "wv-group" },
+              range(`Transpose ${smp.transpose > 0 ? "+" : ""}${smp.transpose}`, smp.transpose, -24, 24, v => upd("Sample transpose", s => { s.transpose = Math.round(v); }), 1),
+              range(`Rate ×${smp.rate.toFixed(2)}`, Math.log2(smp.rate), -2, 2, v => upd("Sample rate", s => { s.rate = +Math.pow(2, v).toFixed(3); }), 0.01, "Rate changes pitch and length together (there is no time-stretch)"),
+              range(`Gain ${smp.gain > 0 ? "+" : ""}${smp.gain.toFixed(0)} dB`, smp.gain, -24, 12, v => upd("Sample gain", s => { s.gain = Math.round(v); }), 1),
+              range(`Fade in ${Math.round(smp.fadeIn * 1000)} ms`, Math.sqrt(smp.fadeIn), 0, 1.4, v => upd("Sample fade in", s => { s.fadeIn = +(v * v).toFixed(3); }), 0.01),
+              range(`Fade out ${Math.round(smp.fadeOut * 1000)} ms`, Math.sqrt(smp.fadeOut), 0, 1.4, v => upd("Sample fade out", s => { s.fadeOut = +(v * v).toFixed(3); }), 0.01),
+              range("Mix", smp.mix, 0, 1, v => upd("Sample mix", s => { s.mix = v; }))),
+            h("div", { class: "wv-group" }, b("Undo", () => this.app.store.undo(), undefined, "Every sample edit is undoable; the original file never changes"), b("Redo", () => this.app.store.redo())));
+        }
       }
-      if (ov.view === "out") this.bar.append(h("div", { class: "wv-group" }, b("Raw", () => { this.showRaw = !this.showRaw; }, this.showRaw, "Show the raw oscillator beside the processed output", "raw")));
+      if (ov.view === "out") this.bar.append(h("div", { class: "wv-group" }, b("Raw", () => { this.showRaw = !this.showRaw; }, this.showRaw, "Show the raw oscillator beside the processed output", "raw"),
+        b("Freeze", () => { this.frozen = this.frozen ? null : this.td.slice(); }, !!this.frozen, "Hold the processed trace", "scope-freeze")));
       this.bar.append(h("div", { class: "wv-group wv-view" },
         range("Weather", ins.envInfluence, 0, 1, v => this.app.store.update("Weather influence", p => { p.instruments.find(i => i.id === ins.id)!.envInfluence = v; })),
-        range("Size", ov.size, 0.3, 1, v => { this.app.store.update("Overlay size", p => { p.view.overlay.size = v; }, false); }),
-        range("Opacity", ov.opacity, 0.15, 1, v => { this.app.store.update("Overlay opacity", p => { p.view.overlay.opacity = v; }, false); }),
-        b("Hide", () => { this.app.store.update("Waveform overlay", p => { p.view.overlay.show = false; }, false); this.app.emit("overlay"); }, undefined, "Hide the waveform layer (show it again from Notes or Laboratory)", "hide")));
+        b("Hide", () => { this.app.store.update("Collapse workspace", p => { p.view.overlay.show = false; }, false); this.app.emit("overlay"); }, undefined, "Collapse the workspace (expand it again from its header)", "hide")));
     } else {
-      const L: [LabLayer, string][] = [["raw", "Raw"], ["processed", "Processed"], ["spectrum", "Spectrum"], ["filter", "Filter response"], ["envelope", "Envelopes"], ["modulation", "Modulation"]];
+      const L: [LabLayer, string][] = [["raw", "Raw"], ["processed", "Processed"], ["spectrum", "Spectrum"], ["filter", "Filter response"], ["envelope", "Envelopes"], ["modulation", "Modulation"],
+        ...(ins.kind === "granular" ? [["grains", "Grain positions"]] as [LabLayer, string][] : [["fm", "FM sidebands"]] as [LabLayer, string][]), ["delay", "Delay taps"], ["reverb", "Reverb decay"]];
       this.labBar.append(h("div", { class: "wv-group" }, ...L.map(([k, l]) => b(l, () => { if (labLayers.has(k)) labLayers.delete(k); else labLayers.add(k); }, labLayers.has(k), undefined, `lab-${k}`))),
         h("div", { class: "wv-group wv-view" },
-          range("Size", ov.size, 0.3, 1, v => { this.app.store.update("Overlay size", p => { p.view.overlay.size = v; }, false); }),
-          range("Opacity", ov.opacity, 0.15, 1, v => { this.app.store.update("Overlay opacity", p => { p.view.overlay.opacity = v; }, false); }),
-          b("Hide", () => { this.app.store.update("Waveform overlay", p => { p.view.overlay.show = false; }, false); this.app.emit("overlay"); }, undefined, undefined, "hide")));
+          b("Hide", () => { this.app.store.update("Collapse workspace", p => { p.view.overlay.show = false; }, false); this.app.emit("overlay"); }, undefined, undefined, "hide")));
     }
   }
 
@@ -214,7 +271,7 @@ export class WaveView {
     // restrained guide lines
     x.strokeStyle = "rgba(255,255,255,.10)"; x.lineWidth = 1;
     for (let k = 0; k <= 4; k++) { const y = g.pad + (k / 4) * (g.h - g.pad * 2); x.beginPath(); x.moveTo(g.pad, y); x.lineTo(g.w - g.pad, y); x.stroke(); }
-    if (this.app.mode === "lab") { this.title.textContent = `${ins.name} / laboratory`; this.drawLab(x, g); return; }
+    if (!this.editing()) { this.title.textContent = `${ins.name} / laboratory`; this.drawLab(x, g); return; }
     const v = ins.kind === "granular" && this.ov.view === "osc" ? "sample" : this.ov.view;
     this.title.textContent = `${ins.name} / ${v === "osc" ? (this.tool === "harmonics" ? "harmonics" : "waveform") : v === "sample" ? "sample" : "live scope"}`;
     if (v === "osc") this.drawOsc(x, g);
@@ -235,6 +292,7 @@ export class WaveView {
     if (this.tool === "harmonics") {
       const { amp } = harmonics(cyc, 32), H = 32, bw = (g.w - g.pad * 2) / H, mx = Math.max(1e-6, ...amp);
       for (let k = 0; k < H; k++) { const a = amp[k] / mx, hgt = a * (g.h - g.pad * 2); x.fillStyle = `${LAV}${0.25 + 0.5 * a})`; x.fillRect(g.pad + k * bw + 2, g.h - g.pad - hgt, bw - 4, hgt); }
+      if (this.harmPhase) { const { ph } = harmonics(cyc, 32); for (let k = 0; k < H; k++) { const py = g.h - g.pad - ((ph[k] / Math.PI + 1) / 2) * (g.h - g.pad * 2); x.beginPath(); x.arc(g.pad + k * bw + bw / 2, py, 3.5, 0, Math.PI * 2); x.fillStyle = `${ACCENT}0.95)`; x.fill(); } }
       x.fillStyle = "rgba(255,255,255,.45)"; x.font = "10px system-ui"; for (const k of [0, 1, 3, 7, 15, 31]) x.fillText(String(k + 1), g.pad + k * bw + 3, g.h - 4);
       this.wave(x, cyc, g, 2, ACCENT, 1.2, false);
       return;
@@ -257,8 +315,16 @@ export class WaveView {
     const s = ins.synth.sample, sx = g.pad + s.start * W, ex = g.pad + s.end * W;
     x.fillStyle = "rgba(10,12,30,.35)"; x.fillRect(g.pad, g.pad, sx - g.pad, g.h - g.pad * 2); x.fillRect(ex, g.pad, g.pad + W - ex, g.h - g.pad * 2);
     x.fillStyle = `${LAV}0.95)`; x.fillRect(sx - 1, g.pad, 2, g.h - g.pad * 2); x.fillRect(ex - 1, g.pad, 2, g.h - g.pad * 2);
-    if (s.slices > 1) { x.strokeStyle = `${LAV}0.5)`; x.setLineDash([3, 4]); for (let k = 1; k < s.slices; k++) { const px = sx + ((ex - sx) * k) / s.slices; x.beginPath(); x.moveTo(px, g.pad); x.lineTo(px, g.h - g.pad); x.stroke(); } x.setLineDash([]); }
-    x.fillStyle = "rgba(255,255,255,.55)"; x.font = "11px system-ui"; x.fillText(`${s.loop ? "loop" : "one-shot"} · ${(smp.chs[0].length / smp.rate).toFixed(2)} s · drag the edges to trim`, g.pad, g.h - 4);
+    if (s.mode === "sliced" && s.slices > 1) { x.strokeStyle = `${LAV}0.5)`; x.setLineDash([3, 4]); for (let k = 1; k < s.slices; k++) { const px = sx + ((ex - sx) * k) / s.slices; x.beginPath(); x.moveTo(px, g.pad); x.lineTo(px, g.h - g.pad); x.stroke(); } x.setLineDash([]); }
+    if (s.mode === "loop") { const la = g.pad + Math.max(s.start, s.loopStart) * W, lb = g.pad + Math.min(s.end, s.loopEnd) * W; x.fillStyle = "rgba(255,224,170,.10)"; x.fillRect(la, g.pad, lb - la, g.h - g.pad * 2); x.fillStyle = "rgba(255,224,170,.9)"; x.fillRect(la - 1, g.pad, 2, 10); x.fillRect(lb - 1, g.pad, 2, 10); x.fillRect(la - 1, g.h - g.pad - 10, 2, 10); x.fillRect(lb - 1, g.h - g.pad - 10, 2, 10); }
+    // fades, drawn as ramps over the region (in the direction of play)
+    const secW = W / (smp.chs[0].length / smp.rate), fi = Math.min(ex - sx, s.fadeIn * secW), fo = Math.min(ex - sx, s.fadeOut * secW);
+    x.strokeStyle = "rgba(255,255,255,.5)"; x.lineWidth = 1; x.beginPath();
+    if (fi > 1) { const a0 = s.reverse ? ex : sx; x.moveTo(a0, g.h - g.pad); x.lineTo(s.reverse ? ex - fi : sx + fi, g.pad); }
+    if (fo > 1 && s.mode !== "loop") { const b0 = s.reverse ? sx : ex; x.moveTo(b0, g.h - g.pad); x.lineTo(s.reverse ? sx + fo : ex - fo, g.pad); }
+    x.stroke();
+    const modeLabel = { pitched: "pitched", oneshot: "one-shot", loop: "loop (drag the gold marks)", sliced: `${s.slices} slices from ${noteLabel(s.root)}` }[s.mode];
+    x.fillStyle = "rgba(255,255,255,.55)"; x.font = "11px system-ui"; x.fillText(`${modeLabel}${s.reverse ? " · reversed" : ""} · ${(smp.chs[0].length / smp.rate).toFixed(2)} s, ${smp.rate} Hz · drag the edges to trim · edits never change the file`, g.pad, g.h - 4);
   }
 
   /** Live signals from the channel's analysers: processed output (bright) and the raw oscillator (lavender). */
@@ -266,7 +332,7 @@ export class WaveView {
     const taps = this.app.graph?.taps(this.app.instrument);
     if (!taps) { x.fillStyle = "rgba(255,255,255,.6)"; x.font = "13px system-ui"; x.fillText("Start the sound and play a note to see the live signal", g.pad, g.h / 2); return; }
     const draw = (a: AnalyserNode, buf: Float32Array<ArrayBuffer>, color: string, wdt: number) => {
-      a.getFloatTimeDomainData(buf); const t0 = trigger(buf), span = 1024;
+      if (buf === this.td && this.frozen && this.app.mode !== "lab") buf.set(this.frozen); else a.getFloatTimeDomainData(buf); const t0 = trigger(buf), span = 1024;
       let pk = 1e-4; for (let i = t0; i < t0 + span && i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
       const k = Math.min(30, 0.9 / pk), seg = buf.subarray(t0, t0 + span);
       x.beginPath(); for (let i = 0; i < seg.length; i++) { const px = g.pad + (i / span) * (g.w - g.pad * 2), py = this.yOf(seg[i] * k, g); if (i) x.lineTo(px, py); else x.moveTo(px, py); }
@@ -311,6 +377,39 @@ export class WaveView {
       const amp = adsrCurve(ep.ampA, ep.ampD, ep.ampS, ep.ampR, hold, total, 200), fil = adsrCurve(ep.fA, ep.fD, ep.fS, ep.fR, hold, total, 200);
       this.inset(x, ix, g.pad, iw, ih, [[amp, `${ACCENT}0.95)`], [fil, `${LAV}0.85)`]], 0, 1, `amp + filter env · ${total.toFixed(1)} s`);
       ix += iw + 8;
+    }
+    // module curves: theory is labelled "theory"; measured data says what it was measured from
+    const mods: [number[][], string[], number, number, string, ("bars" | "line")?][] = [];
+    if (labLayers.has("fm") && ep && ins.kind !== "granular") {
+      const sb = fmSidebands(ep.fmIndex, ep.fmRatio, 6).filter(x => x.rel > 0);
+      mods.push([[sb.map(x => x.amp)], [`${ACCENT}0.9)`], 0, 1, `FM sidebands (theory) · index ${ep.fmIndex.toFixed(1)}, ratio ${ep.fmRatio}`, "bars"]);
+    }
+    if (labLayers.has("delay")) {
+      const g = this.app.graph, taps = delayTaps(g?.delayTime ?? 0.5, g ? g.fb.gain.value : 0.38, ins.mix.delay, 10);
+      mods.push([[taps.map(t => t.g)], [`${LAV}0.9)`], 0, Math.max(0.05, ins.mix.delay), `delay taps (theory) · ${Math.round((g?.delayTime ?? 0.5) * 1000)} ms L/R, send ${Math.round(ins.mix.delay * 100)}%`, "bars"]);
+    }
+    if (labLayers.has("reverb") && this.app.graph?.reverb.buffer) {
+      const ir = this.app.graph.reverb.buffer;
+      if (this.edCache?.ir !== ir) this.edCache = { ir, ed: energyDecay(ir.getChannelData(0), 120) };
+      const ed = this.edCache.ed, t60 = ed.findIndex(v => v < -60);
+      mods.push([[ed.map(v => Math.max(-80, v))], ["rgba(183,217,234,0.9)"], -80, 0, `reverb energy decay (measured from its impulse) · ${t60 > 0 ? `RT60 ${(t60 / 119 * ir.duration).toFixed(1)} s` : `${ir.duration.toFixed(1)} s`}`]);
+    }
+    if (labLayers.has("grains") && ins.kind === "granular") {
+      const ch = this.app.graph?.channels.get(ins.id), now = this.app.ctx?.currentTime ?? 0, rec = (ch?.recent ?? []).filter(g => now - g.t < 3);
+      const hist = new Array(40).fill(0); for (const g of rec) hist[Math.min(39, Math.floor(g.pos * 40))]++;
+      mods.push([[hist], [`${ACCENT}0.9)`], 0, Math.max(1, ...hist), `grain positions in the sample (last 3 s, ${rec.length} grains, as played)`, "bars"]);
+    }
+    if (mods.length) {
+      const mw = Math.min(260, (g.w - g.pad * 2) / mods.length - 8), mh = Math.max(50, bot.h * 0.55), my = bot.y + 6;
+      mods.forEach(([series, colors, lo, hi, label, kind], i) => {
+        const mx = g.w - g.pad - (mods.length - i) * (mw + 8) + 8;
+        if (kind === "bars") {
+          x.fillStyle = "rgba(8,10,28,.22)"; x.fillRect(mx, my, mw, mh);
+          const v = series[0], bw = mw / v.length;
+          v.forEach((a, k) => { const hgt = Math.max(0, Math.min(1, (a - lo) / (hi - lo))) * (mh - 16); x.fillStyle = colors[0]; x.fillRect(mx + k * bw + 1, my + mh - hgt, Math.max(1, bw - 2), hgt); });
+          x.fillStyle = "rgba(8,10,28,.45)"; x.fillRect(mx, my, mw, 15); x.fillStyle = "rgba(255,255,255,.75)"; x.font = "10px system-ui"; x.fillText(label, mx + 4, my + 11, mw - 8);
+        } else this.inset(x, mx, my, mw, mh, series.map((s, k) => [s, colors[k]] as [number[], string]), lo, hi, label);
+      });
     }
     if (labLayers.has("modulation") && ep && ins.kind !== "granular") {
       const l1 = lfoCurve(ep.lfo1[0], ep.lfo1[1], 4), l2 = lfoCurve(ep.lfo2[0], ep.lfo2[1], 4);

@@ -151,6 +151,7 @@ export function initShell(app: App) {
     if (what === "project") { buildTabs(); renderPanel(app); }
     if (what === "edit") buildTabs();
     if (what === "region" && app.mode === "sculpt") renderPanel(app);
+    if (what === "pane" && app.mode === "compose") renderPanel(app);
     if ((what === "select-instrument" || what === "audition") && (app.mode === "compose" || app.mode === "lab" || app.mode === "perform")) renderPanel(app);
     if (what === "contextlost") toast("The graphics context was lost. CloudSynth will reload when the GPU is back.", 8000);
   });

@@ -229,8 +229,8 @@ test("project v3: v2 files migrate (gentler lightning drive, audition all) and n
   assert.deepEqual(m.skies[0].lightning, []); assert.equal(m.skies[0].lockClouds, false); assert.ok(m.skies[0].physics.persistence > 0);
   assert.equal(m.instruments[0].envInfluence, 1); assert.equal(m.music.snap.custom.length, 12);
   assert.equal(m.visual.skyAffectsSong, false); assert.equal(m.visual.songAffectsSky, true); assert.ok(m.buses.ambience.gain > 0);
-  // a new project defaults to Solo + Sky and round-trips its new state
-  assert.equal(p.view.audition, "solo");
+  // a new project starts on the Master (it plays the full mix) with Solo + sky as the setting for components
+  assert.equal(p.view.audition, "solo"); assert.equal(p.view.focus, "master");
   p.skies[0].lightning.push(defaultLightning(0.3, 0.7, "beat")); p.skyTrack.push({ id: "k", beat: 8, timeOfDay: 0.9, weather: { rain: 0.5 }, label: "x" });
   const r = deserialize(serialize(p));
   assert.equal(r.skies[0].lightning[0].mode, "beat"); assert.equal(r.skyTrack[0].weather.rain, 0.5);

@@ -94,7 +94,7 @@ class GranularProcessor extends AudioWorkletProcessor {
 }
 
 class MasterProcessor extends AudioWorkletProcessor {
-  lim: Limiter; n = 0; rec = false; chunkL: Float32Array[] = []; chunkR: Float32Array[] = []; peak = 0; sum = 0; cnt = 0;
+  lim: Limiter; n = 0; rec = false; chunkL: Float32Array[] = []; chunkR: Float32Array[] = []; peak = 0; inPeak = 0; sum = 0; cnt = 0;
   constructor(o: Opts) {
     super();
     const p = o.processorOptions ?? {};
@@ -110,11 +110,12 @@ class MasterProcessor extends AudioWorkletProcessor {
     const iL = inp[0]?.[0], iR = inp[0]?.[1] ?? iL, L = out[0][0], R = out[0][1] ?? out[0][0];
     if (!iL) { L.fill(0); R.fill(0); return true; }
     L.set(iL); R.set(iR!);
+    for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a > this.inPeak) this.inPeak = a; if (b > this.inPeak) this.inPeak = b; }
     this.lim.process(L, R, L.length);
     for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a > this.peak) this.peak = a; if (b > this.peak) this.peak = b; this.sum += L[i] * L[i] + R[i] * R[i]; }
     this.cnt += L.length * 2;
     if (this.rec) { this.chunkL.push(L.slice()); this.chunkR.push(R.slice()); if (this.chunkL.length >= 64) this.flush(); }
-    if (++this.n % 12 === 0) { this.port.postMessage({ peak: this.peak, rms: Math.sqrt(this.sum / Math.max(1, this.cnt)), reduction: this.lim.reduction }); this.peak = 0; this.sum = 0; this.cnt = 0; }
+    if (++this.n % 12 === 0) { this.port.postMessage({ peak: this.peak, rms: Math.sqrt(this.sum / Math.max(1, this.cnt)), reduction: this.lim.reduction, inPeak: this.inPeak }); this.peak = 0; this.inPeak = 0; this.sum = 0; this.cnt = 0; }
     return true;
   }
 }

@@ -1,14 +1,14 @@
 // Laboratory: the synthesizer, sampler and granular engine of one instrument, the modulation matrix
 // (every environment <-> sound route), the atmospheric physics, and engine settings with live meters.
 import type { PanelCtx } from "./panels.ts";
-import { num, flag, pct, sec, hz, insOf, skyOf, meters } from "./panels.ts";
+import { num, flag, pct, sec, hz, insOf, skyOf, meters, dbMeter } from "./panels.ts";
 import { h, slider, section, note, chips, select, btn, toast, pickFile, toggle } from "./dom.ts";
-import { defaultPhysics, defaultRoutes, uid, type Project, type WaveWeights, type Lfo, type ModRoute, type Physics } from "../state/project.ts";
+import { defaultPhysics, defaultRoutes, uid, type TrackLocks, type Project, type WaveWeights, type Lfo, type ModRoute, type Physics } from "../state/project.ts";
 import { TARGETS, sourceLabel, morphWeights, domainOf, AUDIO_KEYS, readSource } from "../mod/matrix.ts";
 import { ENV_KEYS } from "../world/environment.ts";
 import { importSample } from "../io/actions.ts";
 import { clock } from "./panels.ts";
-import { SOUNDS, applySound } from "../music/sounds.ts";
+import { SOUNDS, SOUND_GROUPS, applySound } from "../music/sounds.ts";
 
 const WAVE_LABEL = ["Sine", "Triangle", "Square/pulse", "Saw", "Supersaw", "Wavetable"];
 const MUSIC_KEYS = ["tension", "density", "phrase", "chordChange"];
@@ -20,11 +20,23 @@ export function labPanel(ctx: PanelCtx) {
   const id = ins.id, I = (p: Project) => insOf(p, id) ?? p.instruments[0], S = (p: Project) => I(p).synth;
   const out: (Node | null)[] = [];
   // the same selection as Notes in Compose (one shared state, no separate instrument dropdown)
-  out.push(h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Selected instrument" }, ...P.instruments.map(i => h("button", { type: "button", role: "tab", "data-ins": i.id, "aria-selected": String(i.id === id), onclick: () => app.selectInstrument(i.id) }, h("i", { class: "swatch", style: `background:${i.color}` }), i.name))));
+  out.push(focusTabs(ctx));
+  const f = P.view.focus;
+  if (f === "master" || f === "ambience") { out.push(...busSection(ctx, f), ...modMatrix(ctx), ...physicsSection(ctx), ...engineSection(ctx)); return out; }
   out.push(h("div", { class: "btnrow" }, btn(P.view.overlay.show ? "Hide signal views" : "Show signal views", () => { app.store.update("Waveform overlay", p => { p.view.overlay.show = !p.view.overlay.show; }, false); app.emit("overlay"); ctx.rerender(); }, "", "Raw and processed signal, spectrum, filter response, envelopes and modulation over the sky")));
 
+  // ---------- locks: each freezes only its own domain ----------
+  const LOCKS: [keyof TrackLocks, string, string][] = [
+    ["notes", "Notes", "The part it is playing now repeats; nothing new is generated for it"],
+    ["waveform", "Waveform", "The oscillator shape stays: no time-of-day morph, no weather routes into it"],
+    ["effects", "Effects", "No weather routes into its reverb, delay and chorus sends"],
+    ["environment", "Environment", "The weather does not touch this track at all"]];
+  out.push(h("div", { class: "locks chips", role: "group", "aria-label": `${ins.name} locks` }, h("small", {}, "Lock"),
+    ...LOCKS.map(([k, label, title]) => h("button", { type: "button", "data-lock": k, "aria-pressed": String(ins.locks[k]), title, onclick: () => { toast(app.setLock(id, k, !app.ins(id)!.locks[k])); ctx.rerender(); } }, label))));
+  if (ins.locks.notes && !ins.lockedNotes) out.push(note("Notes lock: waiting for this track to play, then its first bars repeat."));
+
   // ---------- sound presets: a starting point; every slider below still edits it ----------
-  const groups = ["Pads", "Melody", "Bass"] as const;
+  const groups = SOUND_GROUPS;
   out.push(h("details", { open: true, class: "sounds" }, h("summary", {}, "Sounds"),
     ...groups.map(g => h("div", { class: "sound-group" }, h("small", {}, g), h("div", { class: "chips" }, ...SOUNDS.filter(s => s.group === g).map(s =>
       h("button", { type: "button", class: "chip", "data-sound": s.id, title: s.blurb, onclick: () => { app.store.update(`Sound: ${s.label}`, p => { applySound(I(p), s); }); toast(`${s.label}: ${s.blurb}`); ctx.rerender(); app.auditionSound(id); } }, s.label))))),
@@ -39,12 +51,56 @@ export function labPanel(ctx: PanelCtx) {
     num(app, "Pan", p => I(p).mix, "pan", -1, 1, 0.01, v => v.toFixed(2)),
     num(app, "Reverb (fog)", p => I(p).mix, "reverb", 0, 1, 0.01, pct),
     num(app, "Delay", p => I(p).mix, "delay", 0, 1, 0.01, pct),
-    num(app, "Chorus (aurora)", p => I(p).mix, "chorus", 0, 1, 0.01, pct)));
+    num(app, "Chorus (aurora)", p => I(p).mix, "chorus", 0, 1, 0.01, pct),
+    dbMeter(ctx, "Track level", () => app.trackLevel(id))));
+  if (ins.kind === "synth") out.push(h("details", {}, h("summary", {}, "Colour: tape, phaser, flanger"),
+    num(app, "Tape saturation", p => I(p).synth.fx, "tape", 0, 1, 0.01, pct, { title: "Warm asymmetric saturation with a soft top end" }),
+    num(app, "Tape wow", p => I(p).synth.fx, "wow", 0, 1, 0.01, pct, { title: "Slow pitch drift and flutter, like a worn tape transport" }),
+    num(app, "Phaser", p => I(p).synth.fx.phaser, "mix", 0, 1, 0.01, pct),
+    num(app, "Phaser rate", p => I(p).synth.fx.phaser, "rate", 0.02, 4, 0.01, v => `${v.toFixed(2)} Hz`, { log: true, cls: "adv" }),
+    num(app, "Phaser depth", p => I(p).synth.fx.phaser, "depth", 0, 1, 0.01, pct, { cls: "adv" }),
+    num(app, "Phaser feedback", p => I(p).synth.fx.phaser, "feedback", 0, 0.9, 0.01, pct, { cls: "adv" }),
+    num(app, "Flanger", p => I(p).synth.fx.flanger, "mix", 0, 1, 0.01, pct),
+    num(app, "Flanger rate", p => I(p).synth.fx.flanger, "rate", 0.02, 4, 0.01, v => `${v.toFixed(2)} Hz`, { log: true, cls: "adv" }),
+    num(app, "Flanger depth", p => I(p).synth.fx.flanger, "depth", 0, 1, 0.01, pct, { cls: "adv" }),
+    num(app, "Flanger feedback", p => I(p).synth.fx.flanger, "feedback", -0.9, 0.9, 0.01, pct, { cls: "adv" })));
 
   out.push(...modMatrix(ctx));
   out.push(...physicsSection(ctx));
   out.push(...engineSection(ctx));
   void S; ins = ins!;
+  return out;
+}
+
+/** One tab row for the shared focus: Master, Ambience, then every instrument. */
+function focusTabs(ctx: PanelCtx) {
+  const { app } = ctx, P = app.project, f = P.view.focus;
+  const tab = (key: string, label: string, on: () => void, sw?: string) => h("button", { type: "button", role: "tab", "data-focus": key, "data-ins": key === "master" || key === "ambience" ? undefined : key, "aria-selected": String(f === key), onclick: on }, sw ? h("i", { class: "swatch", style: `background:${sw}` }) : null, label);
+  return h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Focus" },
+    tab("master", "Master", () => app.selectMaster()), tab("ambience", "Ambience", () => app.setFocus("ambience")),
+    ...P.instruments.map(i => tab(i.id, i.name, () => app.selectInstrument(i.id), i.color)));
+}
+
+/** The master (levels, limiter, meters, level match) or the ambience bus. */
+function busSection(ctx: PanelCtx, f: "master" | "ambience") {
+  const { app } = ctx, P = app.project, out: (Node | null)[] = [];
+  if (f === "master") {
+    out.push(section("Master", "what leaves the speakers"),
+      slider("Master level", P.buses.master.gain, 0, 1.5, 0.01, v => app.setBus("master", { gain: v }), pct),
+      toggle("Master muted", P.buses.master.mute, v => app.setBus("master", { mute: v })),
+      dbMeter(ctx, "Master out", () => app.masterLevel()),
+      slider("Instruments level", P.buses.music.gain, 0, 1.5, 0.01, v => app.setBus("music", { gain: v }), pct),
+      slider("Imported level", P.buses.imported.gain, 0, 1.5, 0.01, v => app.setBus("imported", { gain: v }), pct),
+      toggle("Match solo loudness", P.view.levelMatch, v => app.store.update("Audition level match", p => { p.view.levelMatch = v; }, false)),
+      note("The limiter holds peaks under −0.8 dBFS; the CLIP light means the mix went over 0 dBFS before it. Level matching only applies to Solo + sky, is bounded (+9 / −6 dB), ignores silence, and is never saved into the mix."),
+      ...P.instruments.map(i => dbMeter(ctx, i.name, () => app.trackLevel(i.id))));
+  } else {
+    out.push(section("Ambience", "the weather voice"),
+      toggle("Ambience on", !P.buses.ambience.mute, v => app.setBus("ambience", { mute: !v })),
+      slider("Ambience level", P.buses.ambience.gain, 0, 1.5, 0.01, v => app.setBus("ambience", { gain: v }), pct),
+      dbMeter(ctx, "Ambience", () => app.busLevel("ambience")),
+      note("Rain, wind, air, aurora and thunder come from the sky itself; shape them in Sculpt or with the weather routes below."));
+  }
   return out;
 }
 

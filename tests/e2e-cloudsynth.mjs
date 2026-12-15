@@ -58,15 +58,58 @@ try {
   await A(() => window.__cs.play()); await sleep(3500);
   const voicesBy = () => A(async () => { const a = window.__cs, by = {}; for (let k = 0; k < 30; k++) { for (const i of a.project.instruments) by[i.role] = Math.max(by[i.role] ?? 0, a.graph.channels.get(i.id)?.voices ?? 0); await new Promise(r => setTimeout(r, 100)); } return by; });
   const calm = await voicesBy();
-  check("play: Solo + sky plays the selected instrument (the pad) over the ambience", calm.pad > 0 && !calm.arp && !calm.bass, JSON.stringify(calm));
+  check("play: a fresh project is focused on the Master (Full mix) and, with the full tune off, plays only the pad over the ambience", calm.pad > 0 && !calm.arp && !calm.bass, JSON.stringify(calm));
+
+  // ---------- the workspace: Master on the large panel, real scopes, one tile per track ----------
+  const ws0 = await A(async () => {
+    const a = window.__cs, el = document.getElementById("workspace"), r = el.getBoundingClientRect();
+    const tiles = [...el.querySelectorAll(".ws-tile")].map(t => t.dataset.tile);
+    // the master scope reads the real post-limiter output: compare with the limiter's own meter
+    const b = new Float32Array(2048); let tap = 0, met = 0;
+    for (let k = 0; k < 15; k++) { a.graph.masterTap.getFloatTimeDomainData(b); for (const v of b) tap = Math.max(tap, Math.abs(v)); met = Math.max(met, a.graph.meter.peak); await new Promise(r => setTimeout(r, 60)); }
+    const cv = el.querySelector(".ws-mcanvas"), x = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let lit = 0; for (let i = 3; i < x.length; i += 4) if (x[i] > 20) lit++;
+    return { mode: a.mode, shown: getComputedStyle(el).display !== "none", focus: a.project.view.focus, aud: a.audition,
+      rect: [r.left / innerWidth, r.top / innerHeight, r.right / innerWidth, r.bottom / innerHeight].map(v => +v.toFixed(2)), tiles, n: a.project.instruments.length,
+      tap: +tap.toFixed(4), met: +met.toFixed(4), lit: +(lit / (x.length / 4)).toFixed(3), title: el.querySelector(".ws-master .wv-title").textContent };
+  });
+  check("workspace: shown outside Cinema at x 25–75%, y 13–79%, focused on the Master, one tile per track including the ambience", ws0.shown && ws0.focus === "master" && ws0.aud === "all" && ws0.rect[0] === 0.25 && ws0.rect[2] === 0.75 && ws0.rect[1] === 0.13 && ws0.rect[3] === 0.79 && ws0.tiles[0] === "ambience" && ws0.tiles.length === Math.min(6, ws0.n + 1), JSON.stringify(ws0));
+  check("workspace: the Master panel draws the real post-limiter output (its tap agrees with the limiter meter)", ws0.tap > 1e-3 && Math.abs(ws0.tap - ws0.met) < Math.max(0.05, ws0.met * 0.5) && ws0.lit > 0.002 && /post-limiter/.test(ws0.title), JSON.stringify({ tap: ws0.tap, met: ws0.met, lit: ws0.lit, title: ws0.title }));
+  // selecting a component tile promotes its editor and solos it; the Master takes its slot
+  const padId = await A(() => window.__cs.project.instruments.find(i => i.role === "pad").id);
+  await p.click(`#workspace .ws-tile[data-tile="${padId}"]`); await sleep(500);
+  const ws1 = await A(() => { const a = window.__cs, el = document.getElementById("workspace"); return { focus: a.project.view.focus, ins: a.instrument, aud: a.audition, wave: document.getElementById("waveview").classList.contains("on"), tiles: [...el.querySelectorAll(".ws-tile")].map(t => t.dataset.tile), head: el.querySelector(".ws-name").textContent }; });
+  check("workspace: a component tile focuses it (Solo + sky), promotes its editor and the Master takes its slot", ws1.focus === padId && ws1.ins === padId && ws1.aud === "solo" && ws1.wave && ws1.tiles.includes("master") && !ws1.tiles.includes(padId), JSON.stringify(ws1));
   await p.click(".transport .tune"); await sleep(2500);
   const fullSolo = await voicesBy();
   await p.keyboard.press("2"); await sleep(600);
-  await p.click('.audition button:has-text("Play together")'); await sleep(3500);
+  await p.click('.audition button:has-text("Full mix")'); await sleep(3500);
   const full = await voicesBy();
   const fullOn = await A(() => ({ full: window.__cs.project.music.full, label: document.querySelector(".transport .tune").textContent, aud: window.__cs.project.view.audition }));
-  check("Play together: with the full tune on, bass and arpeggio join the pad (solo kept them out)", fullOn.full && fullOn.aud === "all" && !fullSolo.bass && !fullSolo.arp && full.pad > 0 && full.bass > 0 && full.arp > 0, `solo ${JSON.stringify(fullSolo)}, together ${JSON.stringify(full)}`);
-  await p.keyboard.press("1"); await sleep(400); // back to Sculpt: the waveform layer belongs to Compose and Laboratory
+  check("Full mix: with the full tune on, bass and arpeggio join the pad (solo kept them out)", fullOn.full && fullOn.aud === "all" && !fullSolo.bass && !fullSolo.arp && full.pad > 0 && full.bass > 0 && full.arp > 0, `solo ${JSON.stringify(fullSolo)}, together ${JSON.stringify(full)}`);
+  // Master tile restores the full enabled mix; editor gestures never reach the sky
+  await p.click('#workspace .ws-tile[data-tile="master"]'); await sleep(400);
+  const ws2 = await A(() => ({ focus: window.__cs.project.view.focus, aud: window.__cs.audition }));
+  check("workspace: the Master tile brings back the master panel and the full mix", ws2.focus === "master" && ws2.aud === "all", JSON.stringify(ws2));
+  // drag by the header, resize by the corner, collapse, reset: all persisted in the project
+  const hb = await (await p.$("#workspace .ws-name")).boundingBox();
+  await p.mouse.move(hb.x + 10, hb.y + hb.height / 2); await p.mouse.down(); await p.mouse.move(hb.x - 118, hb.y + hb.height / 2 + 38, { steps: 6 }); await p.mouse.up(); await sleep(200);
+  const gb = await (await p.$("#workspace .ws-resize")).boundingBox();
+  await p.mouse.move(gb.x + 8, gb.y + 8); await p.mouse.down(); await p.mouse.move(gb.x + 8 + 64, gb.y + 8 + 40, { steps: 6 }); await p.mouse.up(); await sleep(200);
+  const lay1 = await A(() => ({ ...window.__cs.project.view.workspace }));
+  await p.click('#workspace [data-ws="collapse"]'); await sleep(250);
+  const col = await A(() => ({ collapsed: document.getElementById("workspace").classList.contains("collapsed"), tiles: getComputedStyle(document.querySelector("#workspace .ws-lower")).display }));
+  await p.click('#workspace [data-ws="collapse"]'); await p.click('#workspace [data-ws="reset"]'); await sleep(250);
+  const lay2 = await A(() => ({ ...window.__cs.project.view.workspace }));
+  check("workspace: drag moves it, the corner resizes it, it collapses to its header and Reset restores the default (persisted in the project)",
+    lay1.x < 0.2 && lay1.y > 0.16 && lay1.w > 0.53 && lay1.h > 0.68 && col.collapsed && col.tiles === "none" && lay2.x === 0.25 && lay2.w === 0.5,
+    JSON.stringify({ lay1: [lay1.x, lay1.y, lay1.w, lay1.h].map(v => +v.toFixed(3)), col, lay2: [lay2.x, lay2.w] }));
+  // Cinema bypasses the workspace entirely and the previous state comes back on exit
+  await p.click(`#workspace .ws-tile[data-tile="${padId}"]`); await sleep(300);
+  await p.keyboard.press("6"); await sleep(500);
+  const cin = await A(() => ({ shown: getComputedStyle(document.getElementById("workspace")).display !== "none", wave: getComputedStyle(document.getElementById("waveview")).display !== "none" && document.getElementById("waveview").offsetParent !== null }));
+  await p.keyboard.press("1"); await sleep(500);
+  const back = await A(() => ({ shown: getComputedStyle(document.getElementById("workspace")).display !== "none", focus: window.__cs.project.view.focus }));
+  check("workspace: hidden in Cinema, restored with the same focus afterwards", !cin.shown && !cin.wave && back.shown && back.focus === padId, JSON.stringify({ cin, back }));
 
   let maxPeak = 0; for (let i = 0; i < 20; i++) { maxPeak = Math.max(maxPeak, await A(() => window.__cs.graph.meter?.peak ?? 0)); await sleep(150); }
   check("master limiter keeps the output below full scale", maxPeak < 0.95 && maxPeak > 0.01, `max peak ${f3(maxPeak)} (ceiling −0.8 dBFS = 0.912)`);
@@ -269,11 +312,20 @@ try {
     return { before, after, heading, selected: a.instrument === bass.id && a.project.view.instrument === bass.id, source: a.project.instruments.find(i => i.id === bass.id).source, name: bass.name, dropdown: !!document.querySelector('#panel select[aria-label="Instrument"]') };
   });
   check("notes: a tab selects the instrument, the piano roll follows it and opens its own part (no Instruments dropdown)", ed1.after === ed1.before + 1 && ed1.heading.includes(ed1.name) && ed1.selected && ed1.source !== "generative" && !ed1.dropdown, JSON.stringify(ed1));
+  // the piano roll can take over the workspace's large panel; the tiles stay, Back returns the sound editor
+  await p.click('#panel button:has-text("Open in workspace")'); await sleep(500);
+  const rollWs = await A(() => ({ inWs: !!document.querySelector("#workspace .ws-roll canvas.roll"), shown: getComputedStyle(document.querySelector("#workspace .ws-roll")).display !== "none", tiles: document.querySelectorAll("#workspace .ws-tile").length, wave: document.getElementById("waveview").classList.contains("on"), pane: window.__cs.project.view.workspace.pane }));
+  const wrb = await (await p.$("#workspace .ws-roll canvas.roll")).boundingBox(); const nb0 = await A(() => window.__cs.project.clips.reduce((s, c) => s + c.notes.length, 0));
+  await p.mouse.click(wrb.x + wrb.width * 0.55, wrb.y + wrb.height * 0.4); await sleep(250);
+  const nb1 = await A(() => window.__cs.project.clips.reduce((s, c) => s + c.notes.length, 0));
+  await p.click('#workspace [data-ws="roll-back"]'); await sleep(500);
+  const rollBack = await A(() => ({ inPanel: !!document.querySelector("#panel canvas.roll"), inWs: !!document.querySelector("#workspace .ws-roll canvas.roll"), wave: document.getElementById("waveview").classList.contains("on"), pane: window.__cs.project.view.workspace.pane }));
+  check("piano roll in the workspace: replaces only the large panel (tiles stay), takes notes, and Back restores the sound editor", rollWs.inWs && rollWs.shown && rollWs.tiles > 1 && !rollWs.wave && rollWs.pane === "roll" && nb1 === nb0 + 1 && rollBack.inPanel && !rollBack.inWs && rollBack.wave && rollBack.pane === "signal", JSON.stringify({ rollWs, nb0, nb1, rollBack }));
 
   // ---------- Solo + sky follows the Notes selection; the ambience never restarts ----------
   await p.click('.audition button:has-text("Solo + sky")'); await sleep(1500);
-  // what is heard per instrument (after its channel gain), not voice counts: released pads ring on silently
-  const heardBy = await A(async () => { const a = window.__cs, by = {}, b = new Float32Array(2048); for (let k = 0; k < 40; k++) { for (const i of a.project.instruments) { const t = a.graph.taps(i.id); if (!t) continue; t.out.getFloatTimeDomainData(b); let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); by[i.role] = Math.max(by[i.role] ?? 0, m); } await new Promise(r => setTimeout(r, 100)); } return by; });
+  // what is heard per instrument (after the audition gate: taps.heard), not voice counts or the pre-audition scope
+  const heardBy = await A(async () => { const a = window.__cs, by = {}, b = new Float32Array(2048); for (let k = 0; k < 40; k++) { for (const i of a.project.instruments) { const t = a.graph.taps(i.id); if (!t) continue; t.heard.getFloatTimeDomainData(b); let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); by[i.role] = Math.max(by[i.role] ?? 0, m); } await new Promise(r => setTimeout(r, 100)); } return by; });
   check("Solo + sky: selecting an instrument in Notes solos it with the ambience", heardBy.bass > 1e-3 && heardBy.pad < 1e-4 && heardBy.arp < 1e-4, JSON.stringify(Object.fromEntries(Object.entries(heardBy).map(([k, v]) => [k, +v.toExponential(1)]))));
   const amb = await A(async () => {
     const a = window.__cs, g = a.graph, an = g.ctx.createAnalyser(); an.fftSize = 8192; g.buses.ambience.connect(an);
@@ -316,10 +368,23 @@ try {
     for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 261.6 * i / fs) * Math.exp(-i / fs * 2)), 44 + i * 2); writeFileSync(smpPath, buf); }
   await p.click('[data-wv="view-sample"]'); await sleep(200);
   const sfc = p.waitForEvent("filechooser"); await p.click('[data-wv="upload"]'); await (await sfc).setFiles(smpPath); await sleep(2500);
-  await p.click('[data-wv="loop"]').catch(() => {}); await p.selectOption('.wv-sel[aria-label="Slices"]', "8").catch(() => {});
+  await p.click('[data-wv="mode-sliced"]'); await sleep(200); await p.selectOption('.wv-sel[aria-label="Slices"]', "8");
   const cvs = await (await p.$(".wv-canvas")).boundingBox(); await p.mouse.move(cvs.x + 2, cvs.y + cvs.height / 2); await p.mouse.down(); await p.mouse.move(cvs.x + cvs.width * 0.2, cvs.y + cvs.height / 2, { steps: 4 }); await p.mouse.up();
-  const smp = await A(() => { const a = window.__cs, s = a.ins().synth.sample; return { asset: !!s.assetId, loop: s.loop, slices: s.slices, start: +s.start.toFixed(2), view: a.project.view.overlay.view }; });
-  check("samples: an uploaded file becomes the instrument's sample and can be trimmed, looped and sliced", smp.asset && smp.slices === 8 && smp.start > 0.1 && smp.view === "sample", JSON.stringify(smp));
+  const smp = await A(() => { const a = window.__cs, s = a.ins().synth.sample; return { asset: !!s.assetId, mode: s.mode, slices: s.slices, start: +s.start.toFixed(2), view: a.project.view.overlay.view }; });
+  check("samples: an uploaded file becomes the instrument's sample and can be trimmed and sliced", smp.asset && smp.mode === "sliced" && smp.slices === 8 && smp.start > 0.1 && smp.view === "sample", JSON.stringify(smp));
+  // modes, undo, the edited WAV and cycle extraction (all on the original asset, which never changes)
+  await p.click('[data-wv="mode-oneshot"]'); await sleep(150); await p.click('[data-wv="reverse"]'); await sleep(150);
+  const sm2 = await A(() => { const s = window.__cs.ins().synth.sample; return { mode: s.mode, reverse: s.reverse }; });
+  await p.keyboard.press("Control+z"); await sleep(150);
+  const sm3 = await A(() => window.__cs.ins().synth.sample.reverse);
+  const dl = p.waitForEvent("download"); await p.click('[data-wv="export-sample"]'); const d = await dl; const edPath = await d.path();
+  const wav = readFileSync(edPath), wavSr = wav.readUInt32LE(24), wavCh = wav.readUInt16LE(22);
+  await A(() => window.__cs.store.update("t", p => { const s = p.instruments.find(i => i.id === window.__cs.instrument).synth.sample; s.start = 0; s.end = 1; }));
+  await p.click('[data-wv="extract"]'); await sleep(400);
+  const ex = await A(() => { const s = window.__cs.ins().synth; return { table: s.wavetable.table, len: s.wavetable.custom.length, view: window.__cs.project.view.overlay.view, asset: !!s.sample.assetId }; });
+  check("samples: modes and reverse are undoable edits; Export WAV writes the edited region; Extract cycle makes a wavetable and keeps the sample",
+    sm2.mode === "oneshot" && sm2.reverse && sm3 === false && d.suggestedFilename().endsWith("(edited).wav") && wav.toString("ascii", 0, 4) === "RIFF" && (wavSr === 48000 || wavSr === 44100) && wavCh === 1 && wav.length > 44 + 3 * 1000 && ex.table === "custom" && ex.len === 256 && ex.view === "osc" && ex.asset,
+    JSON.stringify({ sm2, sm3, file: d.suggestedFilename(), bytes: wav.length, wavSr, wavCh, ex }));
   await A(() => window.__cs.store.update("t", p => { p.view.overlay.view = "osc"; }, false));
 
   // ---------- piano roll: scale snapping is independent of timing quantize ----------
@@ -401,6 +466,15 @@ try {
   await p.click('[data-mood="night"]'); await sleep(400);
   const mood = await A(() => { const P = window.__cs.project; return { key: P.music.key, scale: P.music.scale, tempo: P.music.tempo, names: P.instruments.map(i => i.name) }; });
   check("mood: Night haze sets key, scale, tempo and the instruments' sounds", mood.key === 1 && mood.scale === "minor" && mood.tempo === 72 && mood.names.includes("Haze pad") && mood.names.includes("Night bell") && mood.names.includes("Sub glide bass"), JSON.stringify(mood));
+  // the psychedelic mood writes its progression; the conductor plays it (chord names from the running conductor)
+  const chordsHeard = await A(async () => {
+    const a = window.__cs;
+    a.store.update("t", p => { p.music.progression = [{ root: 2, quality: "m9", beats: 4 }, { root: 10, quality: "maj7", beats: 4 }, { root: 7, quality: "m9", beats: 4 }, { root: 9, quality: "7sus4", beats: 2 }, { root: 9, quality: "7", beats: 2 }]; p.music.form = "loop"; p.music.full = true; });
+    const t0 = a.store.project.music.tempo; a.conductor.reset(); a.play(0); const seen = new Set();
+    a.store.update("t", p => { p.music.tempo = 120; }); for (let k = 0; k < 120; k++) { await new Promise(r => setTimeout(r, 100)); seen.add(a.conductor.chordName()); }
+    a.stop(); a.store.update("t", p => { p.music.progression = []; p.music.form = "sky"; p.music.tempo = t0; }); return [...seen];
+  });
+  check("chords: a written progression drives the running conductor (Dm9 B♭maj7 Gm9 A7sus4/A7)", ["Dm9", "B♭maj7", "Gm9"].every(c => chordsHeard.includes(c)) && (chordsHeard.includes("A7sus4") || chordsHeard.includes("A7")), JSON.stringify(chordsHeard));
   await p.keyboard.press("5"); await sleep(600);
   const audition = await A(async () => {
     const a = window.__cs, lead = a.project.instruments.find(i => i.role === "lead"); a.selectInstrument(lead.id); await new Promise(r => setTimeout(r, 300));
@@ -471,6 +545,19 @@ try {
     return { raw, out, sameParams: !!last && !!live && Math.abs(last.cutoff - live.cutoff) < 1e-6 && last.ampA === live.ampA, lit: lit / (x.length / 4), visible: getComputedStyle(document.getElementById("waveview")).display !== "none", mode: a.mode };
   });
   check("Laboratory overlays: raw and processed taps carry signal, and the drawn filter/envelope use the parameters sent to the DSP", lab.mode === "lab" && lab.visible && lab.raw > 1e-3 && lab.out > 1e-3 && lab.sameParams && lab.lit > 0.01, JSON.stringify(lab));
+  // module curves (labelled theory or measured) and the track locks
+  for (const k of ["fm", "delay", "reverb"]) await p.click(`[data-wv="lab-${k}"]`).catch(() => {});
+  await sleep(500);
+  const mod = await A(() => ({ on: ["fm", "delay", "reverb"].map(k => document.querySelector(`[data-wv="lab-${k}"]`)?.getAttribute("aria-pressed")) }));
+  const follow0 = await A(() => window.__cs.ins().synth.morph.follow);
+  await p.click('#panel [data-lock="effects"]'); await sleep(200); await p.click('#panel [data-lock="waveform"]'); await sleep(300);
+  const lk = await A(() => { const i = window.__cs.ins(); return { locks: { ...i.locks }, follow: i.synth.morph.follow, tile: document.querySelector(`#workspace .ws-tile em`)?.textContent ?? "", head: document.querySelector("#workspace .ws-name").textContent }; });
+  await p.click('#panel [data-lock="waveform"]'); await sleep(200);
+  const lk2 = await A(() => { const i = window.__cs.ins(); return { waveform: i.locks.waveform, follow: i.synth.morph.follow }; });
+  check("Laboratory: FM, delay and reverb curves can be shown; the effects and waveform locks hold only their domain and undo cleanly",
+    mod.on.every(v => v === "true") && lk.locks.effects && lk.locks.waveform && !lk.locks.notes && !lk.locks.environment && lk.follow === false && /locked/.test(lk.head) && lk2.waveform === false && lk2.follow === follow0,
+    JSON.stringify({ mod, lk, lk2, follow0 }));
+  await A(() => { const a = window.__cs; a.setLock(a.instrument, "effects", false); });
   await p.screenshot({ path: SHOTS + "cloudsynth-08-lab.png" });
 
   // ---------- frame budget (SwiftShader software rendering: a floor, not a measure of real GPUs) ----------
