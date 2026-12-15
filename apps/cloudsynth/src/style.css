@@ -208,7 +208,7 @@ table.matrix td.val { font-family: var(--mono); font-size: .62rem; color: var(--
 body.clean #workspace, body[data-mode="cinema"] #workspace { display: none !important; }
 #workspace .ws-head { pointer-events: auto; cursor: grab; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 4px; touch-action: none; user-select: none; }
 #workspace .ws-head:active { cursor: grabbing; }
-#workspace .ws-name { flex: 1 1 auto; font-size: .74rem; letter-spacing: .22em; text-transform: uppercase; color: rgba(255,246,240,.86); text-shadow: 0 1px 8px rgba(0,0,0,.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#workspace .ws-name { flex: 1 1 60px; min-width: 0; font-size: .74rem; letter-spacing: .22em; text-transform: uppercase; color: rgba(255,246,240,.86); text-shadow: 0 1px 8px rgba(0,0,0,.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #workspace .ws-name small { letter-spacing: .05em; text-transform: none; opacity: .7; }
 #workspace.collapsed .ws-stage, #workspace.collapsed .ws-lower, #workspace.collapsed .ws-resize { display: none; }
 #workspace .ws-stage { flex: 1 1 52%; min-height: 0; display: flex; flex-direction: column; }
@@ -241,7 +241,7 @@ body.clean #workspace, body[data-mode="cinema"] #workspace { display: none !impo
 #workspace .wv-btn[aria-pressed="true"] { background: rgba(196,181,229,.38); color: #fff; }
 #workspace .wv-btn:hover { background: rgba(255,255,255,.16); }
 #workspace .wv-range { display: flex; align-items: center; gap: 6px; font-size: .68rem; color: rgba(255,255,255,.7); padding: 0 6px; }
-#workspace .wv-range input { width: 70px; accent-color: #C4B5E5; }
+#workspace .wv-range input { width: 56px; accent-color: #C4B5E5; }
 #panel .audition button { flex: 1; }
 #panel .snap-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #panel .add-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
