@@ -7,6 +7,9 @@ import * as store from "./store.ts";
 import { h, slider, section, chips, toggle, toast, pickFile } from "./ui.ts";
 import { Competition } from "./compete.ts";
 import type { Net } from "./graph/network.ts";
+import { Experimental } from "./exp/index.ts";
+import { ExpPanel } from "./exp/panel.ts";
+import { renderOffline } from "./exp/offline.ts";
 
 export const VIDEO_URL = "";   // shown on the landing page only once a real video link is supplied
 
@@ -89,20 +92,25 @@ worker.onmessage = ev => {
 };
 worker.onerror = e => toast(`Simulation error: ${e.message}`, 6000);
 export const nextFrame = () => new Promise<FrameData>(r => frameWaiters.push(r));
+// ---------------- experimental features (Living Canvas only, off by default) ----------------
+const exp = new Experimental({ send, frame: () => frame, seed: () => S.seed, dirty: () => { dirty = true; }, rate: () => runRate(), reseed: () => regrow() });
 export const currentFrame = () => frame;
 
 export function loadMap(m: MapData, seed = S.seed, fit = true) {
   S.map = m; S.seed = seed; S.series = []; S.graph = null; S.mask = null;
   send("load", { map: { ...m, env: m.env.slice() }, seed, params: S.params });
-  send("run", { running: S.running, rate: S.rate });
+  send("run", { running: S.running, rate: runRate() });
   if (fit) fitView(); else dirty = true;
 }
 /** Living Canvas runs get a new seed each time, so the same spores grow a different network; the seed is shown so a run can be repeated (Advanced). Competition keeps its fixed seed. */
 const freshSeed = () => 1 + Math.floor(Math.random() * 999998);
 export const storyRate = () => (STORY_TICKS / (S.duration * 60)) * S.speed;
+/** While experiments run in Living Canvas, "fast response" keeps the simulation at ≥ 32 ticks/s so it can answer the music. */
+const runRate = () => (S.mode === "control" && exp.active && exp.s.fast ? Math.max(S.rate, 32) : S.rate);
+let sentRate = 0;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function setRunning(r: boolean) {
-  S.running = r; send("run", { running: r, rate: S.rate });
+  S.running = r; send("run", { running: r, rate: runRate() });
   document.querySelectorAll<HTMLButtonElement>('[data-act="toggle"]').forEach(b => {
     if (b.classList.contains("btn")) b.textContent = r ? "Pause" : frame?.tick ? "Resume" : "Start growing";
     else { b.textContent = r ? "❚❚" : "▶"; b.setAttribute("aria-label", r ? "Pause (Space)" : "Play (Space)"); }
@@ -134,11 +142,13 @@ function loop() {
   requestAnimationFrame(loop);
   const canvasEl = document.getElementById("art") as HTMLCanvasElement;
   if (canvasEl !== art && !(R instanceof CanvasRenderer)) { R = new CanvasRenderer(canvasEl); if (frame) R.setFrame(frame); }
-  if (fresh && frame) { R.setFrame(frame, S.look.particleHistory); fresh = false; dirty = true; send("ack", { wantVel: S.overlays.velocity }); }
+  if (S.mode === "control") exp.tick(performance.now());
+  if (S.running && runRate() !== sentRate) { sentRate = runRate(); send("run", { running: true, rate: sentRate }); }
+  if (fresh && frame) { exp.onFrame(frame); R.setFrame(frame, S.look.particleHistory); fresh = false; dirty = true; send("ack", { wantVel: S.overlays.velocity }); }
   const lerp = Math.min(1, (performance.now() - frameAt) / frameDt);
   if (!dirty && !(S.running && lerp < 1)) return;   // keep drawing between ticks so motion stays smooth at the display rate
   dirty = false;
-  R.render(S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp });
+  R.render(S.mode === "control" ? exp.look(S.look) : S.look, S.view, canvasEl.width, canvasEl.height, { heat: S.heat, heatMax: S.heatMax, seed: reduced ? 1 : undefined, lerp, speaker: S.mode === "control" ? exp.speaker(performance.now()) : null });
   drawOverlay();
   fpsN++;
   const now = performance.now();
@@ -177,6 +187,7 @@ function drawOverlay() {
     }
   }
   if (S.mode === "compete") compete.draw(octx, toScreen, dpr, drawNet);
+  if (S.mode === "control") { exp.drawDebug(octx, toScreen, dpr); if (exp.s.sym.enabled) exp.editor.draw(octx, toScreen, dpr); }
   if (S.mode === "build" || (S.mode === "control" && f.tick === 0)) {   // spores that have not grown yet
     octx.strokeStyle = "rgba(188,227,205,0.8)"; octx.fillStyle = "rgba(188,227,205,0.12)"; octx.lineWidth = 1.5 * dpr; octx.setLineDash([3 * dpr, 3 * dpr]);
     for (const c of S.map.colonies) { const [x, y, s] = toScreen(c.x, c.y); octx.beginPath(); octx.arc(x, y, Math.min(c.r, 40) * s, 0, 7); octx.fill(); octx.stroke(); }
@@ -202,7 +213,8 @@ export function fitView() {
 }
 const pts = new Map<number, { x: number; y: number }>();
 let pinch: { d: number; zoom: number; cx: number; cy: number; mx: number; my: number } | null = null, cursor: [number, number] | null = null;
-let painting = false;
+let painting = false, editing = false;
+const editTol = () => (12 * dpr) / toScreen(0, 0)[2];   // handle radius: 12 px in cells at the current zoom
 function panBy(dx: number, dy: number) { const [, , s] = toScreen(0, 0); S.view.cx -= (dx * dpr) / s; S.view.cy -= (dy * dpr) / s; dirty = true; }
 art.parentElement!.addEventListener("pointerdown", e => {
   if (e.target !== document.getElementById("art")) return;
@@ -214,6 +226,7 @@ art.parentElement!.addEventListener("pointerdown", e => {
     return;
   }
   const [gx, gy] = toGrid(e.clientX, e.clientY);
+  if (S.mode === "control" && exp.s.sym.enabled && pts.size === 1 && !e.shiftKey && exp.editor.pointer("down", gx, gy, editTol())) { editing = true; dirty = true; return; }   // symbol editor first: never pans or paints
   if (e.shiftKey || e.button === 1 || S.mode === "control" || S.mode === "landing") return;
   if (S.mode === "build") { painting = true; beginStroke(); applyTool(gx, gy); }
   else if (S.mode === "compete") compete.pointer("down", gx, gy, e);
@@ -222,6 +235,7 @@ window.addEventListener("pointermove", e => {
   const p = pts.get(e.pointerId);
   const [gx, gy] = toGrid(e.clientX, e.clientY);
   if (S.mode === "build") { cursor = [gx, gy]; dirty = true; }
+  if (S.mode === "control" && (editing || exp.editor.placing)) { exp.editor.pointer("move", gx, gy, editTol()); dirty = true; if (!pinch) { if (p) pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; } }
   if (!p) { if (S.mode === "compete") compete.pointer("hover", gx, gy, e); return; }
   if (pinch && pts.size === 2) {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -238,6 +252,7 @@ const up = (e: PointerEvent) => {
   if (!pts.delete(e.pointerId)) return;
   if (pts.size < 2) pinch = null;
   if (painting) { painting = false; endStroke(); }
+  if (editing) { editing = false; const [gx, gy] = toGrid(e.clientX, e.clientY); exp.editor.pointer("up", gx, gy, editTol()); dirty = true; }
   if (S.mode === "compete") { const [gx, gy] = toGrid(e.clientX, e.clientY); compete.pointer("up", gx, gy, e); }
 };
 window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
@@ -298,6 +313,7 @@ export const builtMap = () => canvasMap;
 export function go(mode: Mode) {
   const from = S.mode;
   if (from === "compete" && mode !== "compete") compete.leave();
+  if (from === "control" && mode !== "control") { expPanel.toggle(false); if (mode !== "build") exp.shutdown(); }   // audio and symbols live only in the Living Canvas
   if (mode === "compete" && (from === "build" || from === "control")) canvasMap = S.map;   // keep the Living Canvas world while competing
   S.mode = mode; document.body.dataset.mode = mode;
   document.querySelectorAll<HTMLButtonElement>(".modes button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.go === mode)));
@@ -335,10 +351,11 @@ function setLook(p: Partial<Look>) { Object.assign(S.look, p); saveLook(); }
 function controlPanel() {
   const L = S.look;
   panel.append(...section("Growth", "How long one full story takes: the spore explores, branches, links food, then prunes and reshapes its network. It keeps living after that."),
-    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["2", "5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); buildPanel(); }, v => `${v} min`)),
+    h("div", { class: "row" }, h("label", {}, "Duration"), chips(["2", "5", "10", "20"], String(S.duration), v => { S.duration = +v; S.rate = storyRate(); send("run", { running: S.running, rate: runRate() }); buildPanel(); }, v => `${v} min`)),
     h("div", { class: "btns" }, h("button", { class: "btn primary", type: "button", "data-act": "toggle" }, S.running ? "Pause" : frame?.tick ? "Resume" : "Start growing"),
-      h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now")),
-    h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: S.rate }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
+      h("button", { class: "btn", type: "button", onclick: regrow }, "New seed now"),
+      h("button", { class: "btn", type: "button", "data-act": "exp", "aria-pressed": String(expPanel.open), title: "Audio morphogenesis and symbolic growth (X)" }, "Experimental features")),
+    h("div", { class: "row" }, h("label", {}, "Speed"), chips(["0.5", "1", "2", "4"], String(S.speed), v => { S.speed = +v; S.rate = storyRate(); send("run", { running: S.running, rate: runRate() }); }, v => (v === "0.5" ? "½×" : `${v}×`))),
     h("div", { class: "row" }, h("label", {}, "Skip ahead"), h("div", { class: "btns" }, ...[100, 500, 2000].map(n => h("button", { class: "btn", type: "button", onclick: (ev: Event) => skip(n, ev.currentTarget as HTMLButtonElement) }, `+${n} ticks`)))),
     seedRow(),
     h("div", { class: "row" }, h("label", {}, `Regrow every ${S.duration} min`), chips(["on", "off"], S.reseed ? "on" : "off", v => { S.reseed = v === "on"; }, v => (v === "on" ? "On" : "Off"))));
@@ -440,7 +457,9 @@ function liveRecord() {
   if (!recorderType()) return toast("Recording is not supported in this browser. Use Timelapse to save PNG frames.");
   const c = document.getElementById("art") as HTMLCanvasElement;
   // shortcut: chunks stay in memory, ~1 MB/s at 8 Mbit/s; a 25-minute cap keeps it near 1.5 GB. Stream to disk (File System Access) if longer videos are needed.
-  rec = record(c.captureStream(30), REC_MAX_MIN * 60, 2e9, (s, b) => { btn.textContent = `■ ${clock(s)}`; btn.title = `Recording · ${store.fmtBytes(b)} · click to stop`; dirty = true; });
+  const stream = c.captureStream(30), at = exp.s.recordAudio && S.mode === "control" ? exp.input.recordTrack() : null;   // audio only after explicit opt-in
+  if (at) stream.addTrack(at);
+  rec = record(stream, REC_MAX_MIN * 60, 2e9, (s, b) => { btn.textContent = `■ ${clock(s)}`; btn.title = `Recording · ${store.fmtBytes(b)} · click to stop`; dirty = true; });
   btn.classList.add("on"); btn.setAttribute("aria-pressed", "true");
   const tick = setInterval(() => (dirty = true), 33);
   rec.done.then(blob => {
@@ -448,6 +467,25 @@ function liveRecord() {
     if (blob) { download(blob, `slime-live.${blob.type.includes("mp4") ? "mp4" : "webm"}`); toast(`Saved video (${store.fmtBytes(blob.size)})`); }
   });
 }
+let offCancel = false, offBusy = false;
+/** Offline render from a local audio file: tick-exact, sampled at the chosen fps, independent of how fast this device draws. */
+async function offline(file: File, opts: { res: 720 | 1080 | 2160; fps: number; maxSec: number; markers: boolean }, status: HTMLElement) {
+  if (rec || offBusy) return toast("Finish the current recording first");
+  const wasRunning = S.running; setRunning(false); offCancel = false; offBusy = true; exp.resetForOffline();
+  try {
+    await renderOffline(file, opts, {
+      exp, rate: () => runRate(), maxSize: R.maxSize,
+      advance: async (n, now) => {
+        const r = await call("step", { n }); let f: FrameData;
+        do f = await nextFrame(); while (f.tick !== r.tick);
+        exp.onFrame(f, now); R.setFrame(f, S.look.particleHistory); fresh = false; send("ack", {}); return f;
+      },
+      render: (w, hh, now) => R.render(exp.look(S.look), { ...S.view, fit: "cover" }, w, hh, { out: "export", seed: 1, speaker: exp.speaker(now) })!,
+    }, t => (status.textContent = t), () => offCancel);
+  } catch (e) { status.textContent = `Offline render stopped: ${(e as Error).message}`; }
+  finally { offBusy = false; dirty = true; setRunning(wasRunning); }
+}
+const expPanel = new ExpPanel(exp, { offline, cancelOffline: () => { offCancel = true; } });
 async function timelapse(status: HTMLElement) {
   if (rec) return toast("Finish the current recording first");
   const frames = 240, every = 6, wasRunning = S.running; setRunning(false); timelapseCancel = false;
@@ -629,6 +667,10 @@ function placeCrop() {
 }
 
 // ---------------- wiring ----------------
+/** The Experimental button works from Build too: it opens the Living Canvas, then the panel. */
+function openExp() { if (S.mode === "landing" || S.mode === "compete") return; if (S.mode !== "control") { go("control"); expPanel.toggle(true); } else expPanel.toggle(); }
+function clean() { const on = document.body.classList.toggle("clean"), b = document.querySelector<HTMLButtonElement>(".top-actions .hide"); if (b) b.textContent = on ? "◐ Show" : "◐ Hide"; }
+function dropNow() { toast(exp.drop() ? "Drop" : "Turn on audio (Experimental › Enable audio) to drop"); }
 document.addEventListener("click", e => {
   const t = (e.target as Element).closest<HTMLElement>("[data-go],[data-act]"); if (!t) return;
   if (t.dataset.go) return go(t.dataset.go as Mode);
@@ -638,8 +680,10 @@ document.addEventListener("click", e => {
     case "step": setRunning(false); send("step", { n: 1 }); break;
     case "reset": if (S.mode === "compete") compete.reset(); else { loadMap(S.map, freshSeed()); toast(`Restarted from the spores · seed ${S.seed}`); } break;
     case "record": liveRecord(); break;
+    case "exp": openExp(); break;
+    case "drop": dropNow(); break;
     case "help": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
-    case "hide": document.body.classList.toggle("clean"); break;
+    case "hide": clean(); break;
     case "fullscreen": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is not available here")); break;
     case "panel": { const c = document.body.classList.toggle("panel-closed"); t.setAttribute("aria-expanded", String(!c)); fitView(); break; }
   }
@@ -647,15 +691,20 @@ document.addEventListener("click", e => {
 window.addEventListener("keydown", e => {
   if ((e.target as Element).matches("input,select,textarea")) return;
   if ((e.target as Element).matches("button") && (e.key === " " || e.key === "Enter")) return;   // a focused button handles its own activation
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); return redo(); }
+  const symEdit = S.mode === "control" && exp.s.sym.enabled;
+  if (symEdit && exp.editor.key(e)) { e.preventDefault(); dirty = true; return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (symEdit) { if (!(e.shiftKey ? exp.editor.redo() : exp.editor.undo())) toast(e.shiftKey ? "Nothing to redo" : "Nothing to undo"); return; } return e.shiftKey ? redo() : undo(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); if (symEdit) { if (!exp.editor.redo()) toast("Nothing to redo"); return; } return redo(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (S.mode === "compete" && compete.key(e)) return;
   switch (e.key) {
     case " ": e.preventDefault(); if (S.mode !== "build") setRunning(!S.running); break;
     case "s": case "S": setRunning(false); send("step", { n: 1 }); break;
-    case "h": case "H": document.body.classList.toggle("clean"); break;
+    case "h": case "H": clean(); break;
     case "f": case "F": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
+    case "x": case "X": openExp(); break;
+    case "d": case "D": if (S.mode === "control") dropNow(); break;
+    case "g": case "G": if (S.mode === "control" && exp.s.sym.enabled) exp.request(null); break;
     case "1": go("build"); break; case "2": go("control"); break; case "3": go("compete"); break;
     case "?": (document.getElementById("help") as HTMLDialogElement).showModal(); break;
   }
@@ -675,7 +724,7 @@ async function start() {
   }
   setRunning(S.running);
   requestAnimationFrame(loop);
-  (window as any).__slime = { S, call, send, compete, currentFrame, setRunning, go, toScreen: (x: number, y: number) => { const [a, b] = toScreen(x, y); return [a / dpr, b / dpr]; }, renderer: () => (R instanceof GLRenderer ? "webgl2" : "canvas2d"), stopRecording: () => rec?.stop() };
+  (window as any).__slime = { S, call, send, compete, exp, expPanel, currentFrame, setRunning, go, toScreen: (x: number, y: number) => { const [a, b] = toScreen(x, y); return [a / dpr, b / dpr]; }, renderer: () => (R instanceof GLRenderer ? "webgl2" : "canvas2d"), stopRecording: () => rec?.stop() };
 }
 start();
 void CELL_NAMES;

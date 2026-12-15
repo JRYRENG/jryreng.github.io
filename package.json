@@ -12,7 +12,8 @@
     "test:e2e:slime": "node tests/e2e-slime.mjs"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "webm-muxer": "^5.1.4"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

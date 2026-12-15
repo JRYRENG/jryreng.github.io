@@ -18,14 +18,15 @@ export function exportSize(res: keyof typeof RESOLUTIONS, aspect: keyof typeof A
   return a >= b ? { w: Math.round((s * a) / b), h: s } : { w: s, h: Math.round((s * b) / a) };
 }
 
-export function recorderType() {
+export function recorderType(audio = false) {
   if (typeof MediaRecorder === "undefined") return null;
-  return ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t)) ?? null;
+  const types = audio ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm", "video/mp4"] : ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) ?? null;
 }
 
 /** Records a canvas stream. Stops at maxSeconds or maxBytes, or when cancel() is called (cancel discards). */
 export function record(stream: MediaStream, maxSeconds: number, maxBytes: number, onTick: (s: number, bytes: number) => void) {
-  const type = recorderType();
+  const type = recorderType(stream.getAudioTracks().length > 0);
   if (!type) throw new Error("Video recording is not supported in this browser");
   const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 }), chunks: Blob[] = [];
   let bytes = 0, cancelled = false; const t0 = performance.now();

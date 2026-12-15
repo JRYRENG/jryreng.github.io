@@ -7,10 +7,12 @@
 import { CELL } from "../sim/engine.ts";
 import { hexToLinear, layerColors, ROLE, type Look } from "./look.ts";
 
-export interface FrameData {
+export interface FrameData {   // envShown: terrain as drawn (experimental symbol walls), never simulated
   w: number; h: number; tick: number; n: number; agents: Float32Array;
-  fields: Record<string, Float32Array>; env: Uint8Array | null; food: { x: number; y: number; r: number; amount: number; consumable: boolean }[];
+  fields: Record<string, Float32Array>; env: Uint8Array | null; envShown?: Uint8Array | null; food: { x: number; y: number; r: number; amount: number; consumable: boolean }[];
 }
+/** Experimental canvas speaker (picture only): cone bulge 0..1, buzz 0..1, rings [radius, amplitude] in dish radii, time s; nucleus marks [x, y, r, contraction] in cells. */
+export interface Speaker { bulge: number; jit: number; rings: [number, number][]; t: number; nuclei: number[]; mark: number }
 export interface View { cx: number; cy: number; zoom: number; fit: "contain" | "cover"; rot?: number }
 export type HeatField = "none" | "C" | "A" | "occ";
 
@@ -42,6 +44,7 @@ uniform vec2 uGrid, uOffset, uRes; uniform float uScale;
 uniform vec3 cBg, cChem, cFood, cBio, cVein, cCore, cWall, cWater, cHaz;
 uniform float oChem, oFood, oBio, vContrast, oMap, uVeinOn, uHeat, uHeatMax;
 uniform vec4 uFood[48]; uniform float uFoodN, uMarkers;
+uniform vec4 uNuc[8]; uniform float uNucN, uNucA;   // experimental nuclei: centre (cells), radius, contraction 0..1
 uniform vec3 cRamp[5];
 out vec4 o;
 vec2 g2uv(vec2 g){ return g / uGrid; }
@@ -94,6 +97,15 @@ void main(){
   float vline = smoothstep(0.5 - va, 0.5 + va, B.a) * body;
   col = mix(col, cVein, vline * (0.3 + 0.6 * vein) * uVeinOn);
   col += cVein * vein * vline * uVeinOn * 0.2;
+  // nuclei: the centre of a lumped mass (a transport hub) reads as a cream kernel in a thin membrane, not just denser biomass;
+  // it tightens when its hub contracts
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uNucN) break;
+    vec4 nu = uNuc[i]; float d = length(g - nu.xy), r = nu.z * (1. - 0.3 * nu.w);
+    float hz = exp(-d * d / (r * r * 2.6)), ker = exp(-d * d / (r * r * 0.35));
+    col = mix(col, mix(cFood, vec3(1.), 0.55), hz * 0.3 * uNucA);                  // a translucent haze sets it apart from the bright biomass
+    col = mix(col, mix(cFood, cCore, 0.4) * (1.25 + 0.35 * nu.w), ker * 0.8 * uNucA);   // and a warm kernel that flares as its hub contracts
+  }
   vec2 wl = contour(es.r);
   col = mix(col, cWall, wl.x * max(oMap, 0.6));
   col = mix(col, mix(cWall, cVein, 0.32), wl.y * 0.7 * max(oMap, 0.6));   // wall outline
@@ -123,8 +135,18 @@ void main(){ vec2 uv = gl_FragCoord.xy * uTexel; vec3 s = texture(t, uv).rgb * 0
   s += (texture(t, uv + uDir * uTexel * 3.23).rgb + texture(t, uv - uDir * uTexel * 3.23).rgb) * 0.07; o = vec4(s, 1.); }`;
 const FINAL_FS = `#version 300 es
 precision highp float; uniform sampler2D tScene, tBloom; uniform vec2 uRes; uniform float uBloom, uGrain, uVig, uExpo, uSeed; out vec4 o;
+uniform vec4 uSpk; uniform vec3 uSc; uniform vec2 uRing[6];   // experimental speaker: bulge, buzz, time, on · dish centre px and radius px · ripple rings (radius, amplitude)
 float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
-void main(){ vec2 uv = gl_FragCoord.xy / uRes; vec3 c = texture(tScene, uv).rgb + texture(tBloom, uv).rgb * uBloom;
+void main(){ vec2 uv = gl_FragCoord.xy / uRes;
+  if (uSpk.w > 0.) {   // the dish sits on a speaker cone: bass bulges it, hits send ripples out, rough sound makes it buzz
+    vec2 d = gl_FragCoord.xy - uSc.xy; float r = length(d) / uSc.z; vec2 dir = r > 1e-4 ? d / (r * uSc.z) : vec2(0.);
+    float dr = -uSpk.x * 0.22 * r * exp(-r * r * 1.6);
+    for (int i = 0; i < 6; i++) { float x = r - uRing[i].x * 1.4; dr += uRing[i].y * 0.035 * sin(x * 40.) * exp(-x * x * 60.); }
+    vec2 cell = floor(gl_FragCoord.xy / 3.), fr = vec2(floor(uSpk.z * 60.));
+    vec2 j = vec2(hash(cell + fr), hash(cell.yx + 3.1 + fr)) - .5;
+    uv = (gl_FragCoord.xy + dir * dr * uSc.z + j * uSpk.y * 5.) / uRes;
+  }
+  vec3 c = texture(tScene, uv).rgb + texture(tBloom, uv).rgb * uBloom;
   c = 1. - exp(-c * 1.35 * uExpo);                     // soft tone map, never clips
   float v = length((uv - .5) * vec2(uRes.x / uRes.y, 1.)); c *= 1. - uVig * smoothstep(0.35, 1.0, v);
   c = pow(c, vec3(1. / 2.2));
@@ -187,8 +209,8 @@ export class GLRenderer {
     const fresh = !this.frame || f.w !== this.grid[0] || f.h !== this.grid[1];
     this.grid = [f.w, f.h];
     for (const k of ["C", "A", "occ", "vein"]) this.fieldTex(k, f.fields[k], f.w, f.h);
-    if (f.env || fresh) {
-      const env = f.env ?? new Uint8Array(f.w * f.h), m = new Uint8Array(f.w * f.h * 4);
+    if (f.envShown || f.env || fresh) {
+      const env = f.envShown ?? f.env ?? new Uint8Array(f.w * f.h), m = new Uint8Array(f.w * f.h * 4);
       for (let i = 0; i < env.length; i++) {
         const t = env[i];
         m[4 * i] = t === CELL.WALL ? 255 : 0; m[4 * i + 1] = t === CELL.WATER ? 255 : 0;
@@ -243,7 +265,7 @@ export class GLRenderer {
     return o.subarray(0, a.length);
   }
 
-  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number } = {}) {
+  render(look: Look, view: View, W: number, H: number, opts: { heat?: HeatField; heatMax?: number; out?: "screen" | "export"; seed?: number; lerp?: number; speaker?: Speaker | null } = {}) {
     const gl = this.gl, f = this.frame; if (!f || gl.isContextLost()) return;
     const [gw, gh] = this.grid, { scale, ox, oy } = GLRenderer.transform(gw, gh, W, H, view);
     const col = layerColors(look), L = (h: string) => hexToLinear(h);
@@ -274,6 +296,9 @@ export class GLRenderer {
     gl.uniform1f(P.u("uHeat"), heat); gl.uniform1f(P.u("uHeatMax"), opts.heatMax ?? 12);
     gl.uniform3fv(P.u("cRamp"), new Float32Array(["#050506", ...col.stops.slice(0, 3), "#FFFFFF"].slice(0, 5).flatMap(L)));
     const fd = new Float32Array(48 * 4); f.food.slice(0, 48).forEach((q, i) => fd.set([q.x, q.y, q.r, q.consumable ? q.amount : 1], i * 4));
+    const nu = new Float32Array(32), sk = heat ? null : opts.speaker, nn = sk && sk.mark > 0 ? Math.min(8, sk.nuclei.length >> 2) : 0;
+    if (nn) nu.set(sk!.nuclei.slice(0, nn * 4));
+    gl.uniform4fv(P.u("uNuc"), nu); gl.uniform1f(P.u("uNucN"), nn); gl.uniform1f(P.u("uNucA"), sk ? Math.min(1, sk.mark) : 0);
     gl.uniform4fv(P.u("uFood"), fd); gl.uniform1f(P.u("uFoodN"), Math.min(48, f.food.length)); gl.uniform1f(P.u("uMarkers"), look.markersOn && heat === 0 ? 1 : 0);
     this.drawQuad();
     // ---- particles: agent history ring, older snapshots fainter ----
@@ -309,6 +334,10 @@ export class GLRenderer {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scene.tex); gl.uniform1i(F.u("tScene"), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b1.tex); gl.uniform1i(F.u("tBloom"), 1);
     gl.uniform2f(F.u("uRes"), W, H); gl.uniform1f(F.u("uBloom"), heat ? 0 : look.bloom); gl.uniform1f(F.u("uGrain"), heat ? 0 : look.grain);
+    const sp = heat ? null : opts.speaker, live = sp && (sp.bulge > 0.003 || sp.jit > 0.003 || sp.rings.length);
+    gl.uniform4f(F.u("uSpk"), sp?.bulge ?? 0, sp?.jit ?? 0, sp?.t ?? 0, live ? 1 : 0);
+    gl.uniform3f(F.u("uSc"), ox + (gw * scale) / 2, H - (oy + (gh * scale) / 2), (Math.min(gw, gh) * scale) / 2);
+    const rg = new Float32Array(12); sp?.rings.slice(0, 6).forEach(([r, a], i) => { rg[i * 2] = r; rg[i * 2 + 1] = a; }); gl.uniform2fv(F.u("uRing"), rg);
     gl.uniform1f(F.u("uVig"), heat ? 0 : look.vignette); gl.uniform1f(F.u("uExpo"), look.exposure); gl.uniform1f(F.u("uSeed"), opts.seed ?? (this.seed = (this.seed + 1) % 1000));
     this.drawQuad();
     if (out) {
@@ -328,7 +357,7 @@ export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D; frame: FrameData | null = null; private img: ImageData | null = null; private off = document.createElement("canvas");
   constructor(public canvas: HTMLCanvasElement) { this.ctx = canvas.getContext("2d")!; }
   get maxSize() { return 4096; }
-  setFrame(f: FrameData) { this.frame = f; if (f.env) this.env = f.env; }
+  setFrame(f: FrameData) { this.frame = f; if (f.envShown || f.env) this.env = f.envShown ?? f.env; }
   private env: Uint8Array | null = null;
   render(look: Look, view: View, W: number, H: number, opts: { out?: "screen" | "export"; heat?: HeatField; heatMax?: number } = {}) {
     const f = this.frame; if (!f) return;

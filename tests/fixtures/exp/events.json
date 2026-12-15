@@ -1,0 +1,30 @@
+{
+  "sampleRate": 22050,
+  "durationSeconds": 5,
+  "onsetsSeconds": {
+    "regular": [
+      0.5,
+      1,
+      1.5,
+      2,
+      2.5,
+      3,
+      3.5,
+      4
+    ],
+    "chopped": [
+      0.5,
+      0.68,
+      1.11,
+      1.18,
+      1.83,
+      2.4,
+      2.53,
+      2.92,
+      3.8,
+      4.05,
+      4.12
+    ]
+  },
+  "note": "Synthetic original test clicks, not musical stems. Includes silent gaps. Onset detector tolerance must account for frame hop."
+}
