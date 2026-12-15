@@ -82,6 +82,8 @@ body.panel-closed #panel, body[data-mode="cinema"] #panel { opacity: 0; pointer-
 .chips button[aria-pressed="true"], .btn.on { border-color: var(--accent); color: var(--accent); }
 .btn:hover, .chips button:hover { border-color: var(--accent-d); }
 .btn.primary { background: var(--accent); color: #1a1530; border-color: var(--accent); }
+.btn.danger { background: #c9584f; color: #fff; border-color: #c9584f; }
+.reset label.row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
 .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .big-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
 .big-tiles button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 6px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.02); font-size: .66rem; color: var(--dim); }

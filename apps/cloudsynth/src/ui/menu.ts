@@ -1,5 +1,6 @@
 // The project menu (⋯): projects and checkpoints in this browser, files, recording and exports.
 import type { App } from "../app.ts";
+import { wipeAll } from "../io/persistence.ts";
 import { h, toast, pickFile } from "./dom.ts";
 import { newProject } from "../state/project.ts";
 import { listProjects, loadProject, deleteProject, saveProject, saveCheckpoint, listCheckpoints, loadCheckpoint, download } from "../io/persistence.ts";
@@ -21,6 +22,7 @@ export function openMenu(app: App, anchor: HTMLElement) {
     item("Rename…", () => { const n = prompt("Project name", app.project.name); if (n) app.store.update("Rename project", p => { p.name = n.slice(0, 80); }); }),
     item("New project", () => { if (!confirm("Start a new project? The current one stays saved in this browser.")) return; app.store.replace(newProject("Untitled sky"), "load"); app.skies.rebuild(app.project.skies); toast("New project"); }),
     item("Projects in this browser…", () => projectsDialog(app)),
+    item("Reset everything…", () => resetDialog(app), "Start from a clean slate: erase every project, sample, stem, checkpoint and setting kept in this browser"),
     item("Save checkpoint", async () => { await saveProject(app.project); await saveCheckpoint(app.project, prompt("Checkpoint name", new Date().toLocaleTimeString()) || "Checkpoint"); toast("Checkpoint saved"); }),
     item("Checkpoints…", () => checkpointsDialog(app)),
     h("hr"),
@@ -54,6 +56,21 @@ export function openMenu(app: App, anchor: HTMLElement) {
     document.addEventListener("pointerdown", off);
   });
   m.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); anchor.focus(); } });
+}
+
+function resetDialog(app: App) {
+  const model = h("input", { type: "checkbox" }) as HTMLInputElement;
+  const body = h("div", { class: "menu static reset" },
+    h("p", { class: "note" }, "This erases everything CloudSynth keeps in this browser: all projects and checkpoints, imported samples and stems, settings and layout, and the tour. The page then reloads as on a first visit. Files you saved or exported to disk are not touched."),
+    h("label", { class: "row" }, model, " Also forget the stem-separation model (146 MB; you would load the file again)"),
+    h("div", { class: "btnrow" },
+      h("button", { type: "button", class: "btn danger", "data-act": "reset-all", onclick: async () => {
+        app.stop(); app.store.dirty = false;
+        await wipeAll(model.checked);
+        location.replace(location.pathname);
+      } }, "Erase and start fresh"),
+      h("button", { type: "button", class: "btn", onclick: () => d.close() }, "Cancel")));
+  const d = dialog("Reset everything", body);
 }
 
 function dialog(title: string, body: HTMLElement) {

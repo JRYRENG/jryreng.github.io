@@ -304,6 +304,12 @@ Master → Compose → **Stems**.
 | Restore the cached model after a reload | 5.3 s |
 | Network requests to anything but the page's own server during the stems run | 0 |
 
+### Hearing a tile, and starting over
+
+- **Clicking a waveform tile plays it.** Sound starts if it is off. A stopped instrument then plays a short phrase in the key: a chord swell on pads, a figure on leads, a root bounce on basses. A stem or the Master starts the transport. While the transport plays, the click just selects, so you hear the selection solo (or in the full mix). The **▶ Hear** button in the workspace header does the same thing. When something would keep it silent, a toast names the cause: the Master or a bus is muted, the track is muted in Full mix, or its level is zero.
+- Concurrent calls to start the sound now wait for the same start-up. The first click on a cold page used to arrive before the audio graph existed, so it played nothing.
+- **Project menu → Reset everything…** deletes saved projects, samples, recordings, checkpoints, settings, the tour flag and undo history, then reloads as a first visit. A checkbox also forgets the cached stem-separation model, which otherwise survives the reset so it doesn't have to be loaded again. Autosave is blocked as soon as the reset starts, so the open project can't write itself back.
+
 ### Files changed and added
 
 New:

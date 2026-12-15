@@ -112,8 +112,14 @@ export class App {
   }
 
   // ---------------- audio ----------------
-  async startSound() {
-    if (this.soundOn || this.starting) return;
+  /** Start the audio. Concurrent callers (a click that also starts sound on first gesture) all wait for
+   *  the same start, so nothing that follows runs against a half-built graph. */
+  startSound(): Promise<void> {
+    if (this.soundOn) return Promise.resolve();
+    return this.startP ??= this.doStartSound().finally(() => { this.startP = null; });
+  }
+  private startP: Promise<void> | null = null;
+  private async doStartSound() {
     this.starting = true;
     try {
       if (!this.ctx) {
@@ -193,6 +199,25 @@ export class App {
   selectInstrument(id: string) { this.setFocus(id); }
   /** Select the master: the full enabled mix (unless Sky only is set) and the global settings. */
   selectMaster() { this.setFocus("master"); }
+  /** Select a track and let it be heard straight away (a click on its waveform tile): sound starts if it
+   *  is off; a stopped instrument plays a short phrase of its sound; a stem or the Master starts the
+   *  transport (a recording only exists in time); the ambience is always running once sound is on. */
+  async hear(f: Focus): Promise<string | null> {
+    this.setFocus(f);
+    if (!this.soundOn) { try { await this.startSound(); } catch { return "Sound could not start in this browser"; } }
+    // say why it would stay silent rather than leave you guessing
+    const B = this.project.buses, ins = this.project.instruments.find(i => i.id === f);
+    if (B.master.mute || B.master.gain < 0.01) return "The Master is muted or at zero (Laboratory → Master)";
+    if (f === "ambience") return B.ambience.mute || B.ambience.gain < 0.01 ? "The ambience bus is muted or at zero" : null;
+    const bus = ins?.stem ? B.imported : B.music;
+    if (ins && (bus.mute || bus.gain < 0.01)) return `The ${ins.stem ? "Imported" : "Instruments"} bus is muted or at zero (Compose → Listen)`;
+    if (ins && ins.mix.mute && this.audition === "all") return `${ins.name} is muted: choose Solo + sky, or unmute it`;
+    if (ins && ins.mix.gain < 0.01) return `${ins.name}'s level is at zero`;
+    if (this.seq.transport.playing) return null; // the selection is now soloed (or in the mix) as it plays
+    if (f === "master" || ins?.stem) { this.play(); return null; }
+    if (ins) this.auditionSound(ins.id);
+    return null;
+  }
   setFocus(f: Focus) {
     const P = this.project, isIns = P.instruments.some(i => i.id === f);
     if (f !== "master" && f !== "ambience" && !isIns) return;

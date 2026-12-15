@@ -8,7 +8,7 @@
 // and the editor canvas take them, and none of those reach the sculpting canvas.
 // Cinema never shows the workspace and nothing here touches its camera, overlays or capture.
 import type { App } from "../app.ts";
-import { h } from "./dom.ts";
+import { h, toast } from "./dom.ts";
 import type { WaveView } from "./waveview.ts";
 import { defaultWorkspace, type Focus, type Instrument, type WorkspaceLayout } from "../state/project.ts";
 import { morphWeights } from "../mod/matrix.ts";
@@ -135,6 +135,7 @@ export class Workspace {
       h("div", { class: "wv-group ws-aud", role: "radiogroup", "aria-label": "What you hear" }, ...(["sky", "solo", "all"] as const).filter(a => !(a === "solo" && f === "master")).map(a =>
         btn(AUD_LABEL[a], () => app.setAudition(a), app.audition === a, a === "solo" ? `Only ${app.ins()?.name ?? "the selected instrument"} over the sky` : a === "all" && f !== "master" ? "Keep the full mix when you select a component" : undefined, `aud-${a}`))),
       h("div", { class: "wv-group" },
+        btn("▶ Hear", () => void app.hear(f).then(m => { if (m) toast(m, 4000); }), undefined, f === "ambience" ? "Start the sound (the ambience runs whenever sound is on)" : f === "master" ? "Play the full mix" : "Play a short phrase on this sound (or solo it as the music plays)", "hear"),
         f !== "master" ? btn("Master", () => app.selectMaster(), undefined, "Back to the master output and the global settings", "to-master") : null,
         h("label", { class: "wv-range" }, "Opacity", h("input", { type: "range", min: 0.15, max: 1, step: 0.01, value: P.view.overlay.opacity, "aria-label": "Workspace opacity", oninput: (e: Event) => this.app.store.update("Workspace opacity", p => { p.view.overlay.opacity = +(e.target as HTMLInputElement).value; }, false) })),
         btn(this.collapsed ? "Expand" : "Collapse", () => { this.app.store.update("Workspace", p => { p.view.overlay.show = !p.view.overlay.show; }, false); this.app.emit("overlay"); }, undefined, undefined, "collapse"),
@@ -155,9 +156,9 @@ export class Workspace {
       const mode = L.tiles[id] ?? "live";
       const cv = h("canvas", { class: "ws-tcv" }), val = h("span", { class: "ws-tval" }), st = h("span", { class: "ws-tst" });
       const flags = i ? [i.mix.mute ? "M" : "", i.mix.solo ? "S" : "", Object.values(i.locks).some(Boolean) ? "L" : ""].filter(Boolean).join(" ") : id === "ambience" && P.buses.ambience.mute ? "M" : "";
-      const el = h("div", { class: "ws-tile", role: "option", tabindex: 0, "data-tile": id, "aria-selected": "false", title: `${label}: click to focus`,
-        onclick: () => (id === "master" ? app.selectMaster() : app.setFocus(id)),
-        onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (id === "master" ? app.selectMaster() : app.setFocus(id)); } } },
+      const el = h("div", { class: "ws-tile", role: "option", tabindex: 0, "data-tile": id, "aria-selected": "false", title: `${label}: click to focus and hear it`,
+        onclick: (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("button")) void app.hear(id).then(m => { if (m) toast(m, 4000); }); },
+        onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void app.hear(id).then(m => { if (m) toast(m, 4000); }); } } },
         h("div", { class: "ws-thead" }, i ? h("i", { class: "swatch", style: `background:${i.color}` }) : null, h("b", {}, label), flags ? h("em", {}, flags) : null,
           id !== "master" ? btn(mode === "live" ? "Live" : "Shape", () => this.setLayout(l => { l.tiles = { ...l.tiles, [id]: mode === "live" ? "shape" : "live" }; }), undefined, "Live signal or the sound's shape", `tile-mode-${id}`) : null),
         cv, h("div", { class: "ws-tfoot" }, st, val));

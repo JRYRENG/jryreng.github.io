@@ -24,7 +24,19 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
 }
 
 export interface ProjectMeta { id: string; name: string; updated: number }
-export async function saveProject(p: Project) { await tx("projects", "readwrite", s => s.put({ id: p.id, name: p.name, updated: Date.now(), json: serialize(p) })); localStorage.setItem("cloudsynth:last", p.id); }
+/** set by a full reset: nothing may be written back while the page reloads */
+let wiped = false;
+/** Erase everything CloudSynth keeps in this browser: projects, checkpoints, imported samples and stems,
+ *  settings, the tour flag, the last-project pointer, and (optionally) the cached stem model. */
+export async function wipeAll(includeModel: boolean) {
+  wiped = true;
+  if (dbp) { try { (await dbp).close(); } catch { /* never opened */ } dbp = null; }
+  const del = (name: string) => new Promise<void>(res => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = () => res(); r.onblocked = () => setTimeout(res, 1500); });
+  await del(DB);
+  if (includeModel) await del("cloudsynth-models");
+  for (const k of Object.keys(localStorage)) if (k.startsWith("cloudsynth:")) localStorage.removeItem(k);
+}
+export async function saveProject(p: Project) { if (wiped) return; await tx("projects", "readwrite", s => s.put({ id: p.id, name: p.name, updated: Date.now(), json: serialize(p) })); localStorage.setItem("cloudsynth:last", p.id); }
 export async function loadProject(id: string) { const r = await tx<{ json: string } | undefined>("projects", "readonly", s => s.get(id)); return r ? deserialize(r.json) : null; }
 export async function listProjects(): Promise<ProjectMeta[]> { const all = await tx<{ id: string; name: string; updated: number }[]>("projects", "readonly", s => s.getAll()); return all.map(({ id, name, updated }) => ({ id, name, updated })).sort((a, b) => b.updated - a.updated); }
 export async function deleteProject(id: string) { await tx("projects", "readwrite", s => s.delete(id)); }

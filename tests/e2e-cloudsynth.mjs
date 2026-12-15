@@ -563,10 +563,29 @@ try {
   // ---------- frame budget (SwiftShader software rendering: a floor, not a measure of real GPUs) ----------
   const fps = await A(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else r(n / 3); }; requestAnimationFrame(f); }));
   check("renders continuously in software rendering", fps > 3, `${fps.toFixed(1)} fps in SwiftShader at 1280×760`);
+  // ---------- a click on a waveform tile is heard, with the transport stopped ----------
+  await A(() => { const a = window.__cs; a.stop(); a.selectMaster(); }); await sleep(400);
+  const tileIds = await A(() => window.__cs.project.instruments.filter(i => !i.stem).map(i => i.id));
+  const heardTiles = [];
+  for (const id of tileIds) {
+    await p.click(`#workspace .ws-tile[data-tile="${id}"]`); await sleep(150);
+    heardTiles.push(await A(async id => { const a = window.__cs, b = new Float32Array(2048); let m = 0; for (let k = 0; k < 30; k++) { a.graph.taps(id).heard.getFloatTimeDomainData(b); for (const v of b) m = Math.max(m, Math.abs(v)); await new Promise(r => setTimeout(r, 40)); } return { m: +m.toFixed(3), playing: a.seq.transport.playing, focus: a.project.view.focus === id }; }, id));
+    await A(() => window.__cs.selectMaster()); await sleep(1500);
+  }
+  check("clicking a waveform tile plays that sound (transport stopped)", heardTiles.length > 0 && heardTiles.every(r => r.m > 0.01 && !r.playing && r.focus), JSON.stringify(heardTiles));
 } catch (e) {
   check("run completed", false, e.message);
 }
 check("simulation stayed finite (watchdog never had to reset a sky)", await A(() => window.__cs.skies.resets).catch(() => -1) === 0);
+try {
+  // ---------- Reset everything: projects, settings and history gone; the next load is a first visit ----------
+  await A(() => { localStorage.setItem("cloudsynth:level", "advanced"); window.__cs.store.update("Rename", p => { p.name = "Leftover patch"; }); }); await sleep(2500);
+  await p.click('[data-act="file"]'); await sleep(300);
+  await p.click('button:text-is("Reset everything…")'); await sleep(300);
+  await Promise.all([p.waitForNavigation(), p.click('[data-act="reset-all"]')]); await sleep(4000);
+  const rs = await A(async () => ({ name: window.__cs.project.name, level: localStorage.getItem("cloudsynth:level"), undo: window.__cs.store.canUndo?.() ?? null, search: location.search, tour: !!document.querySelector(".tour-card, .tour") }));
+  check("Reset everything starts from a clean slate (saved project, settings and undo gone; tour shows again)", rs.name !== "Leftover patch" && rs.level !== "advanced" && rs.search === "" && rs.tour, JSON.stringify(rs));
+} catch (e) { check("reset completed", false, e.message); }
 check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 const passed = results.filter(r => r.ok).length;
 console.log(`\n${passed}/${results.length} passed`);
