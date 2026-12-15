@@ -154,9 +154,10 @@ export class App {
     const g = this.graph!, ids = new Set(this.project.instruments.map(i => i.id));
     for (const id of [...g.channels.keys()]) if (!ids.has(id)) g.removeChannel(id);
     for (const ins of this.project.instruments) {
-      const ch = g.channels.get(ins.id);
+      const ch = g.channels.get(ins.id), kind = ins.stem ? "stem" : ins.kind;
       const assetId = ins.kind === "granular" ? ins.granular.assetId : ins.synth.sample.assetId;
-      if (!ch || ch.kind !== ins.kind) { if (ch) g.removeChannel(ins.id); g.addChannel(ins, [], this.samples); continue; }
+      if (!ch || ch.kind !== kind) { if (ch) g.removeChannel(ins.id); g.addChannel(ins, [], this.samples); if (ins.stem) this.loadStemAudio(ins.id, assetId); continue; }
+      if (ch.kind === "stem") { if (ch.sampleId !== assetId) this.loadStemAudio(ins.id, assetId); continue; }
       if (ch.sampleId !== assetId) { const s = assetId ? this.samples.get(assetId) : ins.kind === "granular" ? this.samples.get("__default_granular") : null; ch.node.port.postMessage({ sample: s?.chs ?? null, sampleRate: s?.rate ?? 48000 }); ch.sampleId = assetId; }
       const wt = ins.synth.wavetable, sig = tableSig(wt.table, wt.custom);
       if (ch.kind !== "granular" && ch.tableSig !== sig) {
@@ -165,6 +166,22 @@ export class App {
         ch.node.port.postMessage({ table: wt.table, custom: wt.custom, tables }); ch.table = wt.table; ch.tableSig = sig;
       }
     }
+  }
+
+  /** A stem's recording, resampled once to the context's rate (native resampler), then handed to its player. */
+  private stemJobs = new Map<string, string | null>();
+  private loadStemAudio(id: string, assetId: string | null) {
+    const g = this.graph, ctx = this.ctx; if (!g || !ctx) return;
+    const ch = g.channels.get(id); if (ch) ch.sampleId = assetId; // claimed: no second request
+    this.stemJobs.set(id, assetId);
+    const s = assetId ? this.samples.get(assetId) : null;
+    if (!s) { g.setStemAudio(id, assetId, null); return; }
+    const done = (chs: Float32Array[]) => { if (this.stemJobs.get(id) === assetId) g.setStemAudio(id, assetId, chs); };
+    if (s.rate === ctx.sampleRate) { done(s.chs); return; }
+    const n = Math.ceil((s.chs[0].length * ctx.sampleRate) / s.rate), off = new OfflineAudioContext(s.chs.length, Math.max(1, n), ctx.sampleRate);
+    const b = off.createBuffer(s.chs.length, s.chs[0].length, s.rate); s.chs.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    const src = off.createBufferSource(); src.buffer = b; src.connect(off.destination); src.start();
+    void off.startRendering().then(r => done(Array.from({ length: r.numberOfChannels }, (_, c) => r.getChannelData(c))));
   }
 
   // ---------------- selection, audition and buses ----------------
@@ -314,6 +331,12 @@ export class App {
     // lightning on the beat and cued on the timeline: scheduled in the same window, at exact audio times
     const w = this.seq.window; if (!w) return;
     const T = this.seq.transport;
+    // stems follow the song position (beat 0 = their start), loop aware; the player only jumps when it drifted
+    const stems = P.instruments.filter(i => i.stem);
+    if (stems.length) for (const seg of segments(w.b0, w.b1, P.music.loop)) {
+      const ev = { t: "seek", time: T.timeAt(seg.s0 + seg.offset), pos: (seg.s0 * 60) / P.music.tempo } as unknown as NodeEvent;
+      for (const ins of stems) this.graph?.send(ins.id, [ev]);
+    }
     // the Sky track: weather and time-of-day keyframes on the arrangement timeline
     if (P.skyTrack.length) for (const seg of segments(w.b0, w.b1, P.music.loop)) for (const k of P.skyTrack) if (k.beat >= seg.s0 && k.beat < seg.s1) {
       const delay = Math.max(0, (T.timeAt(k.beat + seg.offset) - this.ctx.currentTime) * 1000);
@@ -482,7 +505,8 @@ export class App {
       // live performance and automation lanes add on top
       if (this.mode === "perform" && ins.id === this.instrument) c.set("synth.brightness", (c.get("synth.brightness") ?? 0) + (this.performY - 0.5) * 0.6);
       for (const [k, v] of this.automation) { const [id, target] = k.split("|"); if (id === ins.id) c.set(target, (c.get(target) ?? 0) + (v - 0.5)); }
-      if (ins.kind === "granular") this.graph.params(ins.id, this.granularParams(ins, rt), when);
+      if (ins.stem) { const sm = ins.synth.sample; this.graph.send(ins.id, [{ t: "stem", time: when, s: { start: sm.start, end: sm.end, gain: sm.gain, fadeIn: sm.fadeIn, fadeOut: sm.fadeOut, reverse: sm.reverse } } as unknown as NodeEvent]); }
+      else if (ins.kind === "granular") this.graph.params(ins.id, this.granularParams(ins, rt), when);
       else {
         const ep = engineParams(ins, sky, c);
         this.graph.params(ins.id, ep, when);

@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-15T02:53:10.329Z",
+  "model": true,
+  "results": [
+    {
+      "name": "stems: the Master's Compose view offers splitting and importing stems",
+      "ok": true,
+      "detail": "{\"focus\":\"master\",\"has\":true}"
+    },
+    {
+      "name": "manual stems: files become tracks named from their file names, on the imported bus",
+      "ok": true,
+      "detail": "[{\"id\":\"insmxo3v58w11230\",\"part\":\"vocals\",\"mute\":false,\"by\":\"imported\",\"ref\":false},{\"id\":\"insmxo3v58w124gi\",\"part\":\"drums\",\"mute\":false,\"by\":\"imported\",\"ref\":false}]"
+    },
+    {
+      "name": "manual stems: each stem has a workspace tile",
+      "ok": true,
+      "detail": "[\"ambience\",\"insmxo3uugo45ke\",\"insmxo3uugo53vc\",\"insmxo3uugp62dh\",\"insmxo3v58w11230\",\"insmxo3v58w124gi\"]"
+    },
+    {
+      "name": "manual stems: play with the transport, honour mute, stop with it",
+      "ok": true,
+      "detail": "{\"idle\":0,\"v\":0.299996942281723,\"d\":0.09195227175951004,\"muted\":0,\"after\":0,\"voices\":0,\"bus\":true}"
+    },
+    {
+      "name": "manual stems: a focused stem shows its recording controls (export, gain, fades), not an oscillator",
+      "ok": true,
+      "detail": "{\"bar\":\"vocals from Imported stems · imported · plays from bar 1 at its own speed (no time-stretch)\",\"osc\":false,\"exp\":true}"
+    },
+    {
+      "name": "manual stems: the Lab shows a stem's level and source instead of synth sections",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no model: the song waits (no fake stems), with a clear reason and an 'add it unsplit' choice",
+      "ok": true,
+      "detail": "{\"toast\":\"test-song.wav is ready to split. Load the Spleeter 4stems model file first (it stays in this browser).\",\"waiting\":true,\"n\":2}"
+    },
+    {
+      "name": "tab recording: records live in memory, shows time and level, and Stop hands it straight on (here: waiting for the model)",
+      "ok": true,
+      "detail": "● recording MediaStreamAudioDestinationNode: 0:02 · peak -0.0 dBFS | MediaStreamAudioDestinationNode (recorded) (4 s) is waiting to be split."
+    },
+    {
+      "name": "model: the official 4stems.tar.gz loads from disk and is validated",
+      "ok": true,
+      "detail": "12.4 s to read, unpack and validate 146 MB"
+    },
+    {
+      "name": "tab recording → split: Stop's recording became 4 stems and a muted original",
+      "ok": true,
+      "detail": "[\"vocals\",\"drums\",\"bass\",\"other\",\"original\"]"
+    },
+    {
+      "name": "separation: a 14 s song splits into vocals, drums, bass, other in the browser's workers",
+      "ok": true,
+      "detail": "13.0 s wall time for 14.0 s of audio (1.08× real time), 4 cores"
+    },
+    {
+      "name": "separation: the stems sum back to the mix (ratio masks, high band to Other)",
+      "ok": true,
+      "detail": "relative residual 4.06e-8; energy shares 0.074 / 0.032 / 0.822 / 0.005"
+    },
+    {
+      "name": "separation: energy goes to more than one stem (the bass stem holds the most of this bass-heavy test)",
+      "ok": true,
+      "detail": "[0.074,0.032,0.822,0.005]"
+    },
+    {
+      "name": "separation: Cancel stops it and adds nothing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "model: cached in this browser (ready after a reload), or the app says it could not be kept",
+      "ok": true,
+      "detail": "Model cached in this browser: it will be ready next time · storage 6 MB used of 10743 MB · after reload: ready in 5.3 s"
+    },
+    {
+      "name": "privacy: no request left this page's own server during the whole run",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

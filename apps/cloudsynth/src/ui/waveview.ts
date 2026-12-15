@@ -53,7 +53,8 @@ export class WaveView {
   }
 
   get P() { return this.app.project; }
-  get ov() { return this.P.view.overlay; }
+  /** a stem has no oscillator: its views are the recording and the scope */
+  get ov() { const o = this.P.view.overlay, ins = this.app.ins(); return ins?.stem && o.view === "osc" ? { ...o, view: "sample" as const } : o; }
   /** the editor is the workspace's large panel while an instrument is focused (every mode but Cinema) */
   visible() { const P = this.P, f = P.view.focus; return this.app.mode !== "cinema" && !document.body.classList.contains("clean") && P.view.overlay.show && !this.app.workspace?.rollShown && f !== "master" && f !== "ambience" && !!this.app.ins(); }
   /** editing happens in Compose; elsewhere the large panel is analysis and the sky keeps the pointer */
@@ -202,7 +203,23 @@ export class WaveView {
     const range = (label: string, val: number, min: number, max: number, on: (v: number) => void, step = 0.01, title?: string) => h("label", { class: "wv-range", title }, label, h("input", { type: "range", min, max, step, value: val, "aria-label": label.replace(/ [−+×\d.].*$/, ""), onchange: (e: Event) => on(+(e.target as HTMLInputElement).value) }));
     this.bar.replaceChildren(); this.labBar.replaceChildren();
     if (!ins) return;
-    if (compose) {
+    if (compose && ins.stem) {
+      const smp = ins.synth.sample, id = ins.id;
+      const upd = (label: string, fn: (s: Project["instruments"][number]["synth"]["sample"]) => void) => this.app.store.update(label, p => fn(p.instruments.find(i => i.id === id)!.synth.sample));
+      this.bar.append(h("div", { class: "wv-group" },
+          b("Stem", () => setView("sample"), ov.view === "sample", "The recording: trim, fades, gain, reverse", "view-sample"),
+          b("Scope", () => setView("out"), ov.view === "out", "Live output of this stem", "view-out")),
+        h("span", { class: "wv-note" }, `${ins.stem.part === "original" ? "Original mix" : ins.stem.part} from ${ins.stem.source} · ${ins.stem.by} · plays from bar 1 at its own speed (no time-stretch)`));
+      if (ov.view === "sample" && smp.assetId) this.bar.append(
+        h("div", { class: "wv-group" }, b("Export WAV", () => this.exportSample(), undefined, "This stem (with its trim, fades, gain) as a WAV", "export-sample"), b("Reverse", () => upd("Reverse stem", x => { x.reverse = !x.reverse; }), smp.reverse, undefined, "reverse")),
+        h("div", { class: "wv-group" },
+          range(`Gain ${smp.gain > 0 ? "+" : ""}${smp.gain.toFixed(0)} dB`, smp.gain, -24, 12, v => upd("Stem gain", x => { x.gain = Math.round(v); }), 1),
+          range(`Fade in ${Math.round(smp.fadeIn * 1000)} ms`, Math.sqrt(smp.fadeIn), 0, 2.2, v => upd("Stem fade in", x => { x.fadeIn = +(v * v).toFixed(3); }), 0.01),
+          range(`Fade out ${Math.round(smp.fadeOut * 1000)} ms`, Math.sqrt(smp.fadeOut), 0, 2.2, v => upd("Stem fade out", x => { x.fadeOut = +(v * v).toFixed(3); }), 0.01)),
+        h("div", { class: "wv-group" }, b("Undo", () => this.app.store.undo(), undefined, "Every edit is undoable; the recording never changes"), b("Redo", () => this.app.store.redo())));
+      if (ov.view === "out") this.bar.append(h("div", { class: "wv-group" }, b("Freeze", () => { this.frozen = this.frozen ? null : this.td.slice(); }, !!this.frozen, "Hold the trace", "scope-freeze")));
+      this.bar.append(h("div", { class: "wv-group wv-view" }, b("Hide", () => { this.app.store.update("Collapse workspace", p => { p.view.overlay.show = false; }, false); this.app.emit("overlay"); }, undefined, "Collapse the workspace", "hide")));
+    } else if (compose) {
       const synth = ins.kind !== "granular";
       this.bar.append(h("div", { class: "wv-group" },
         synth ? b("Wave", () => setView("osc"), ov.view === "osc", "The oscillator cycle", "view-osc") : null,
@@ -252,6 +269,7 @@ export class WaveView {
     } else {
       const L: [LabLayer, string][] = [["raw", "Raw"], ["processed", "Processed"], ["spectrum", "Spectrum"], ["filter", "Filter response"], ["envelope", "Envelopes"], ["modulation", "Modulation"],
         ...(ins.kind === "granular" ? [["grains", "Grain positions"]] as [LabLayer, string][] : [["fm", "FM sidebands"]] as [LabLayer, string][]), ["delay", "Delay taps"], ["reverb", "Reverb decay"]];
+      if (ins.stem) L.splice(0, L.length, ["processed", "Processed"], ["spectrum", "Spectrum"]);
       this.labBar.append(h("div", { class: "wv-group" }, ...L.map(([k, l]) => b(l, () => { if (labLayers.has(k)) labLayers.delete(k); else labLayers.add(k); }, labLayers.has(k), undefined, `lab-${k}`))),
         h("div", { class: "wv-group wv-view" },
           b("Hide", () => { this.app.store.update("Collapse workspace", p => { p.view.overlay.show = false; }, false); this.app.emit("overlay"); }, undefined, undefined, "hide")));

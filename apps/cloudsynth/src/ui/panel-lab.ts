@@ -23,6 +23,16 @@ export function labPanel(ctx: PanelCtx) {
   out.push(focusTabs(ctx));
   const f = P.view.focus;
   if (f === "master" || f === "ambience") { out.push(...busSection(ctx, f), ...modMatrix(ctx), ...physicsSection(ctx), ...engineSection(ctx)); return out; }
+  if (ins.stem) {
+    // a recording, not a synth: its level and place in the mix; trim, fades and gain are in the workspace
+    const st = ins.stem;
+    out.push(section(ins.name, `${st.part === "original" ? "the original mix" : `${st.part} stem`} · ${st.by}`));
+    out.push(note(`From ${st.source}. It plays from bar 1 in sync with the transport at its own speed (no time-stretch), through the Imported bus, with no sends and no weather.${st.reference ? " This is the reference: unmute it to compare with the stems." : ""}`));
+    out.push(slider("Level", ins.mix.gain, 0, 1.5, 0.01, v => app.store.update("Stem level", p => { I(p).mix.gain = v; }), pct));
+    out.push(toggle("Muted", ins.mix.mute, v => { app.store.update(v ? "Mute stem" : "Unmute stem", p => { I(p).mix.mute = v; }); ctx.rerender(); }));
+    out.push(dbMeter(ctx, "Stem level", () => app.trackLevel(id)));
+    return out;
+  }
   out.push(h("div", { class: "btnrow" }, btn(P.view.overlay.show ? "Hide signal views" : "Show signal views", () => { app.store.update("Waveform overlay", p => { p.view.overlay.show = !p.view.overlay.show; }, false); app.emit("overlay"); ctx.rerender(); }, "", "Raw and processed signal, spectrum, filter response, envelopes and modulation over the sky")));
 
   // ---------- locks: each freezes only its own domain ----------

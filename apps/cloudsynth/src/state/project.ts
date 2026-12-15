@@ -157,6 +157,29 @@ export interface Instrument {
   locks: TrackLocks;
   /** the pattern a notes lock replays (beats from its start) */
   lockedNotes: { len: number; notes: { off: number; pitch: number; dur: number; vel: number }[] } | null;
+  /** a recording that plays in sync with the transport (a separated stem, an imported part or the
+   *  original mix kept as a reference) instead of synth voices; its audio is synth.sample.assetId */
+  stem?: StemInfo;
+}
+export interface StemInfo {
+  /** vocals, drums, bass, other, original, or a part named by its file */
+  part: string;
+  /** the file or recording it came from */
+  source: string;
+  /** how it was made: the separator's name, or "imported" for stems brought in by hand */
+  by: string;
+  /** the original mix, kept muted for A/B against the stems */
+  reference?: boolean;
+}
+const STEM_COLORS: Record<string, string> = { vocals: "#f2b880", drums: "#e07a7a", bass: "#9a8cf0", other: "#7ec8b0", original: "#a8b3c7" };
+/** An instrument that plays a recording in sync with the transport (routed to the imported bus). */
+export function stemInstrument(skyId: string, name: string, info: StemInfo, assetId: string, index = 0): Instrument {
+  const ins = defaultInstrument(skyId, "texture", name, index);
+  ins.source = "arrangement"; ins.envInfluence = 0; ins.stem = info;
+  ins.mix = { gain: 1, pan: 0, reverb: 0, delay: 0, chorus: 0, mute: !!info.reference, solo: false };
+  ins.color = STEM_COLORS[info.part] ?? ins.color;
+  const sm = ins.synth.sample; sm.assetId = assetId; sm.start = 0; sm.end = 1; sm.gain = 0; sm.fadeIn = 0; sm.fadeOut = 0; sm.reverse = false; sm.mix = 1;
+  return ins;
 }
 export interface TrackLocks { notes: boolean; waveform: boolean; effects: boolean; environment: boolean }
 export const defaultLocks = (): TrackLocks => ({ notes: false, waveform: false, effects: false, environment: false });

@@ -10,7 +10,8 @@
     "test": "node --test \"tests/unit/*.test.ts\"",
     "test:e2e": "node tests/e2e.mjs",
     "test:e2e:slime": "node tests/e2e-slime.mjs",
-    "test:e2e:cloudsynth": "node tests/e2e-cloudsynth.mjs"
+    "test:e2e:cloudsynth": "node tests/e2e-cloudsynth.mjs",
+    "test:e2e:cloudsynth:stems": "node tests/e2e-cloudsynth-stems.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -8,6 +8,7 @@ import workletUrl from "./worklets/processors.ts?worker&url";
 import type { Project, Instrument } from "../state/project.ts";
 import type { SynthEvent, EngineParams } from "./dsp/synth.ts";
 import type { WeatherEvent } from "./dsp/weather.ts";
+import { resample } from "./sep/spleeter.ts";
 import type { GranularEvent, GranularEngineParams } from "./dsp/granular.ts";
 
 export type NodeEvent = SynthEvent | WeatherEvent | GranularEvent;
@@ -17,7 +18,7 @@ export interface SampleData { chs: Float32Array[]; rate: number }
 
 export interface Channel {
   /** node -> gain (the track's fader) -> pan -> gate (audition: solo, mute, sky only) -> bus and sends */
-  id: string; kind: Instrument["kind"]; node: AudioWorkletNode; gain: GainNode; pan: StereoPannerNode; gate: GainNode;
+  id: string; kind: Instrument["kind"] | "stem"; node: AudioWorkletNode; gain: GainNode; pan: StereoPannerNode; gate: GainNode;
   rev: GainNode; del: GainNode; cho: GainNode; peak: number; voices: number; grains: { pos: number; size: number; pan: number }[];
   /** the last grains played (kept for the Lab view; `grains` is drained by the sky) */
   recent: { pos: number; size: number; pan: number; t: number }[];
@@ -57,8 +58,10 @@ export class Graph {
   log: LoggedEvent[] | null = null;
   irKey = "";
 
+  /** offline renders resample stems synchronously (a live context does it asynchronously, off the audio path) */
+  private resampleStems = false;
   constructor(ctx: BaseAudioContext, project: Project, opts: { events?: Map<string, NodeEvent[]>; samples?: Map<string, SampleData>; tables?: Map<string, { name: string; custom?: number[] }>; ceiling?: number } = {}) {
-    this.ctx = ctx;
+    this.ctx = ctx; this.resampleStems = !(ctx instanceof AudioContext);
     const mk = <T extends AudioNode>(n: T) => n;
     this.mix = mk(ctx.createGain());
     this.master = new AudioWorkletNode(ctx, "cs-master", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit", processorOptions: { ceiling: opts.ceiling ?? -0.8 } });
@@ -119,6 +122,7 @@ export class Graph {
 
   addChannel(ins: Instrument, events: NodeEvent[] = [], samples?: Map<string, SampleData>, table?: { name: string; custom?: number[] }) {
     const ctx = this.ctx;
+    if (ins.stem) return this.addStem(ins, events, samples);
     const assetId = ins.kind === "granular" ? ins.granular.assetId : ins.synth.sample.assetId;
     const smp = assetId ? samples?.get(assetId) : ins.kind === "granular" ? samples?.get("__default_granular") : undefined;
     const tbl = table ?? { name: ins.synth.wavetable.table, custom: ins.synth.wavetable.custom };
@@ -136,6 +140,28 @@ export class Graph {
     node.port.onmessage = m => { if ("peak" in m.data) { ch.peak = m.data.peak; ch.voices = m.data.voices; } if (m.data.grains) { ch.grains.push(...m.data.grains); for (const g of m.data.grains) ch.recent.push({ ...g, t: ctx.currentTime }); if (ch.recent.length > 96) ch.recent.splice(0, ch.recent.length - 96); } };
     this.channels.set(ins.id, ch);
     return ch;
+  }
+
+  /** A recording that follows the transport (stems, imported parts, the reference mix): the same
+   *  fader, pan, audition gate and taps as an instrument, into the imported bus with no sends. Its audio
+   *  arrives later, resampled to this context's rate (setStemAudio). */
+  private addStem(ins: Instrument, events: NodeEvent[], samples?: Map<string, SampleData>) {
+    const ctx = this.ctx, assetId = ins.synth.sample.assetId, smp = assetId ? samples?.get(assetId) : undefined;
+    // offline renders (takes) resample here; live contexts get the audio from App.loadStemAudio
+    const chs = smp ? (smp.rate === ctx.sampleRate ? smp.chs : this.resampleStems ? smp.chs.map(c => resample(c, smp.rate, ctx.sampleRate)) : null) : null;
+    const node = new AudioWorkletNode(ctx, "cs-stem", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 1], processorOptions: { stem: chs, events } });
+    const gain = ctx.createGain(), pan = ctx.createStereoPanner(), gate = ctx.createGain(), rev = ctx.createGain(), del = ctx.createGain(), cho = ctx.createGain();
+    node.connect(gain, 0).connect(pan).connect(gate); gate.connect(this.buses.imported);
+    gain.gain.value = ins.mix.gain; gate.gain.value = ins.mix.mute ? 0 : 1; rev.gain.value = del.gain.value = cho.gain.value = 0;
+    const ch: Channel = { id: ins.id, kind: "stem", node, gain, pan, gate, rev, del, cho, peak: 0, voices: 0, grains: [], recent: [], table: "", tableSig: "", sampleId: chs ? assetId : null };
+    node.onprocessorerror = () => { console.error(`CloudSynth: the stem player for "${ins.name}" stopped with an error`); this.onError?.(ins.name); };
+    node.port.onmessage = m => { if ("peak" in m.data) { ch.peak = m.data.peak; ch.voices = m.data.voices; } };
+    this.channels.set(ins.id, ch);
+    return ch;
+  }
+  setStemAudio(id: string, assetId: string | null, chs: Float32Array[] | null) {
+    const c = this.channels.get(id); if (!c || c.kind !== "stem") return;
+    c.node.port.postMessage({ stem: chs }); c.sampleId = assetId;
   }
 
   /** Analysers on a channel: its raw oscillator (synths) and its processed output. Made once, on demand. */

@@ -210,6 +210,157 @@ Modified modules: `audio/dsp/weather.ts`, `audio/dsp/synth.ts`, `audio/dsp/core.
 `audio/dsp/views.ts`, `audio/skyfx.ts`, `audio/ir.ts`, `music/snap.ts`, `world/lightning.ts`,
 `ui/waveview.ts`, `tests/unit/cloudsynth-workflow.test.ts`.
 
+## Harmonic atmosphere and waveform workspace (final brief)
+
+A patch on the same engine, renderer, palettes, weather and project format (still v3: new fields are
+optional and old projects migrate on load). **Cinema mode is unchanged**: the workspace is not drawn
+there, and its camera, overlays, controls, capture and render are compared against a recorded baseline
+(`tests/e2e-cinema-fingerprint.mjs`, `docs/baseline/cinema-baseline.json`) after every gate.
+
+**Gain staging (gate 1).** Four buses: ambience, instruments, imported, master. Each has real peak/RMS
+meters with clip latching. The master scope reads the post-limiter output; component scopes read before the
+audition gate. Level matching while soloing is bounded (−6…+9 dB toward −20 dBFS) and never saved. New
+per-track inserts: tape, wow, phaser, flanger. New palettes: Psychedelic Analog, Expansive Psych Rock,
+Dream Pop, with 14 original presets (Solar Lead, Celestial Chords, Gravity Bass, Atmospheric Pad, Weather
+Texture, a glass pluck, electric keys and more).
+
+**Workspace and one selection (gate 2).** Outside Cinema, a workspace sits at x 25–75 %, y 13–79 % by
+default. It holds a large upper panel and a 3×2 grid of tiles with paging; columns adapt on narrow
+screens. You can drag, resize, collapse and reset it, and its placement is saved. It lets the pointer reach
+the sky elsewhere, and editor gestures never paint weather. The Master is selected at start and shows the
+real composite output. Each tile shows a track's real signal (Live) or its shape. Selecting a tile promotes
+its editor, and the Master takes the tile's slot. An instrument plays Solo + sky unless Full mix is set;
+the Master plays the full mix unless Sky only is set. There is one shared selected id and no instrument
+dropdown.
+
+**Waveform, sampling, piano roll (gate 3).**
+- Waveform tools: freehand, points, harmonic level and phase, smooth, normalize, undo/redo, presets,
+  wavetable import, sample upload.
+- Scopes have a trigger and Freeze.
+- Sampler modes: one-shot, pitched, loop, sliced, granular. Controls: trim, fades, loop points, reverse,
+  root, transpose, gain, rate, polyphony, slices. All edits are non-destructive and undoable.
+- Rate changes pitch and length together; the UI says there is no time-stretch.
+- Extras: one-cycle extraction and WAV export of the edited region.
+- The piano roll opens in the workspace's upper panel; Back returns.
+
+**Lab, weather, locks, Loop/Song (gate 4).**
+- Lab curves: filter, ADSR, spectrum, FM sidebands (Bessel), delay taps, reverb energy decay
+  (Schroeder), grain positions. Each is labelled theory or measured.
+- Chord progressions, e.g. the brief's `Dm9 Bbmaj7 Gm9 A7sus4/A7`. The borrowed C♯ is kept: snap applies
+  only to your own notes.
+- Loop and Song forms: intro, verses, choruses, bridge, outro.
+- Three independent weather reaches: timbre, harmony, arrangement. Structure changes only at bar and
+  section boundaries.
+- A harmony lock, per-track locks (notes, waveform, effects, environment), and kept generated music: a new
+  seed or new chords save the old music first.
+
+### Stems: split a song, a tab or your own files (gate 5)
+
+Master → Compose → **Stems**.
+
+* **Spleeter 4 stems, in this browser.** The separator is Deezer's Spleeter 4-stem U-Net (vocals, drums,
+  bass, other), reimplemented in TypeScript with a small WebAssembly SIMD matrix kernel
+  (`src/audio/sep/`). Everything runs in workers, with no ML runtime and no server.
+  * The model is **not in this repository**: you download `4stems.tar.gz` (146 MB) from the Spleeter
+    GitHub releases (v1.4.0) and choose it.
+  * CloudSynth reads the TensorFlow checkpoint directly: gzip, tar, the LevelDB index and the raw tensors.
+  * The architecture is checked, then the model is cached in IndexedDB (as Blobs) for the next visit. If
+    the browser refuses the storage, the app says so.
+  * **Licence:** the Spleeter code is MIT. The authors' JOSS paper describes the pretrained models as
+    MIT-licensed, but the repository has open questions about the model licence. That is why the weights
+    are not redistributed here.
+* **Faithful to the release.** `tests/sep-reference/` runs the released TensorFlow graph and compares:
+  * each U-Net output: relative RMS error 1e-5 to 4e-8 (float32 rounding);
+  * the whole pipeline: STFT 4096/1024 with periodic Hann, ratio masks s²/Σs², inverse STFT.
+    Error energy is 1e-13 to 6e-18 of the mix.
+* **High band.** The model leaves every bin above 1024 (about 11 kHz) empty. By default that band goes to
+  Other, so the four stems sum back to the mix (measured residual 4e-8). This can be turned off.
+* **Tab recording.** Record a tab captures a shared tab (getDisplayMedia, Chrome/Edge: tick Share tab
+  audio) as PCM in memory, up to 15 minutes, with time and level shown. Stop and split hands the recording
+  to the separator directly; nothing is saved to a file or uploaded. Ending the share in the browser does
+  the same.
+* **Honest fallback.** Without the model, or without WebAssembly SIMD, a file or recording waits ("Split
+  it now" once the model is loaded, or "Add it unsplit"). No fake stems are produced. **Import stems you
+  have** always works: any number of files, with vocals/drums/bass/other recognised from file names.
+* **What a stem is.**
+  * A track that plays its recording from bar 1, sample-accurately, in sync with the transport. It is
+    loop-aware and resyncs after relocation or tempo changes, with a short crossfade when it jumps.
+  * It goes to the Imported bus with no sends and no weather.
+  * It has a tile, solo/mute, a meter and scopes.
+  * Its workspace view offers trim handles, gain, fades, reverse, WAV export and undo. There is no
+    oscillator, and no time-stretch.
+  * The original (as separated, at 44.1 kHz) is added muted as a reference for A/B.
+  * Stems are kept in IndexedDB like samples and render offline into takes.
+* **Cancel** stops between chunks and adds nothing. The separator sits behind a small interface
+  (`Separator` in `src/audio/sep/separator.ts`), so another method can replace it.
+
+**Measured** (this container: 4 cores, Chromium headless with SwiftShader, no GPU):
+
+| What | Result |
+| --- | --- |
+| One U-Net, 512 frames (11.9 s of audio), one thread, Node | 1.0–1.15 s per stem (was 15 s before the SIMD kernel) |
+| Separate 14 s of audio in the app (4 workers) | 11.8–13.0 s wall time (1.1–1.2× real time) |
+| Load the 146 MB model from disk (unpack, parse, validate) | 10.4–12.4 s |
+| Restore the cached model after a reload | 5.3 s |
+| Network requests to anything but the page's own server during the stems run | 0 |
+
+### Files changed and added
+
+New:
+- `audio/levels.ts`
+- `audio/dsp/{inserts,sampler,sampletools,stem}.ts`
+- `audio/sep/{ckpt,unet,spleeter,separator,worker}.ts`, `audio/sep/gemm.wat` (source of
+  `gemm-wasm.ts`)
+- `mod/locks.ts`
+- `music/chords.ts`
+- `io/stems.ts`
+- `ui/workspace.ts`, `ui/panel-stems.ts`
+
+Changed:
+- `app.ts`, `audio/engine.ts`, `audio/worklets/processors.ts`, `audio/dsp/{synth,views}.ts`
+- `state/project.ts`, `mod/matrix.ts`
+- `music/{conductor,sequencer,sounds}.ts`
+- `io/{actions,export}.ts`
+- `ui/{panels,panel-compose,panel-lab,waveview,tour,shell}.ts`
+- `main.ts`, `style.css`
+
+### Commands and results
+
+```
+npm test                                                  # unit: 109/109
+npx tsc --noEmit -p .                                     # clean
+npm run build
+node tests/e2e-cloudsynth.mjs                             # 62/62
+SPLEETER_MODEL=/path/4stems.tar.gz node tests/e2e-cloudsynth-stems.mjs   # 17/17 (10/10 without the model)
+node tests/e2e-cinema-fingerprint.mjs out.json docs/baseline/cinema-baseline.json   # "Cinema identical to baseline"
+python tests/sep-reference/tf_reference.py <model dir> <out>; node tests/sep-reference/compare.ts <4stems.tar.gz> <out>
+```
+
+New unit files:
+- `tests/unit/cloudsynth-atmosphere.test.ts`: gates 1–4.
+- `tests/unit/cloudsynth-separator.test.ts`: checkpoint reader, snappy, untar, the SIMD U-Net against a
+  direct convolution reference, the FFT, stems summing to the mix, cancel, resampling, the stem player,
+  stem tracks.
+
+Acceptance results:
+- `docs/cloudsynth-e2e-results.json`
+- `docs/cloudsynth-stems-e2e.json`
+
+### Unresolved (honest)
+
+* Separation quality was measured only on synthetic test signals: energy shares, stems summing to the
+  mix, and agreement with TensorFlow. No real songs are in this repository, so there are no listening
+  tests and no SDR on a benchmark.
+* Speed was measured in this 4-core container only; phones and slow machines will be slower. Separation
+  holds the song and its stems in memory (about 250 MB for 3 minutes).
+* Tab capture was tested with a substitute stream, since headless browsers cannot share a tab. Real tab
+  capture depends on the browser, as above.
+* The model licence for the pretrained weights is stated as MIT in the authors' paper, but this has not
+  been confirmed in the repository itself.
+* Stems start at bar 1. There is no offset or tempo detection for them yet, and changing the project tempo
+  changes where bars fall, not the stems' speed.
+* Frame rates were measured with software rendering only.
+
 ## Modes
 
 Sculpt (paint, wind, heat, moisture brushes per layer; the eraser wipes cloud and deletes any star, cloud

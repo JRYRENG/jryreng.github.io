@@ -5,6 +5,7 @@ import { WeatherCore, type WeatherEvent } from "../dsp/weather.ts";
 import { GranularCore, type GranularEvent } from "../dsp/granular.ts";
 import { Limiter } from "../dsp/limiter.ts";
 import { OnsetEnvelope } from "../dsp/tempo.ts";
+import { StemCore, type StemEvent } from "../dsp/stem.ts";
 
 declare const sampleRate: number;
 declare const currentTime: number;
@@ -35,6 +36,42 @@ class InstrumentProcessor extends AudioWorkletProcessor {
     const raw = out[1]?.[0] ?? null; this.core.raw = raw;
     this.core.process(L, R, L.length, currentTime);
     if (++this.n % 24 === 0) { this.port.postMessage({ peak: this.core.peak, voices: this.core.activeCount }); this.core.peak = 0; }
+    return true;
+  }
+}
+
+/** A separated stem (or any recording) that follows the transport. */
+class StemProcessor extends AudioWorkletProcessor {
+  core: StemCore; n = 0;
+  constructor(o: Opts) {
+    super();
+    const p = o.processorOptions ?? {};
+    this.core = new StemCore(sampleRate);
+    if (p.stem) this.core.setBuffer(p.stem as Float32Array[]);
+    for (const e of (p.events as StemEvent[]) ?? []) if (e.t === "seek" || e.t === "allOff" || e.t === "stem") this.core.push(e);
+    this.port.onmessage = (m: MessageEvent) => {
+      const d = m.data;
+      if (d.events) for (const e of d.events as StemEvent[]) if (e.t === "seek" || e.t === "allOff" || e.t === "stem") this.core.push(e);
+      if ("stem" in d) this.core.setBuffer(d.stem);
+    };
+  }
+  process(_i: Float32Array[][], out: Float32Array[][]) {
+    const L = out[0][0], R = out[0][1] ?? out[0][0];
+    this.core.process(L, R, out[1]?.[0] ?? null, L.length, currentTime);
+    if (++this.n % 24 === 0) { this.port.postMessage({ peak: this.core.peak, voices: this.core.playing ? 1 : 0 }); this.core.peak = 0; }
+    return true;
+  }
+}
+
+/** Records its input (a shared tab, for stem separation) as PCM blocks posted to the page; outputs nothing. */
+class RecordProcessor extends AudioWorkletProcessor {
+  size = 8192; L = new Float32Array(this.size); R = new Float32Array(this.size); n = 0; on = true;
+  constructor() { super(); this.port.onmessage = (m: MessageEvent) => { if (m.data.flush) { this.post(); this.on = false; this.port.postMessage({ done: true }); } }; }
+  post() { if (!this.n) return; const l = this.L.slice(0, this.n), r = this.R.slice(0, this.n); this.port.postMessage({ l, r }, [l.buffer, r.buffer]); this.n = 0; }
+  process(inp: Float32Array[][]) {
+    const ch = inp[0]; if (!this.on) return false; if (!ch || !ch.length) return true;
+    const a = ch[0], b = ch[1] ?? ch[0];
+    for (let i = 0; i < a.length; i++) { this.L[this.n] = a[i]; this.R[this.n] = b[i]; if (++this.n === this.size) this.post(); }
     return true;
   }
 }
@@ -125,3 +162,5 @@ registerProcessor("cs-weather", WeatherProcessor);
 registerProcessor("cs-granular", GranularProcessor);
 registerProcessor("cs-master", MasterProcessor);
 registerProcessor("cs-onset", OnsetProcessor);
+registerProcessor("cs-stem", StemProcessor);
+registerProcessor("cs-record", RecordProcessor);

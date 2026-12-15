@@ -13,6 +13,7 @@ import { parseProgression, progressionText } from "../music/chords.ts";
 import { Timeline } from "./timeline.ts";
 import { TARGETS } from "../mod/matrix.ts";
 import { importMidiFile } from "../io/actions.ts";
+import { stemsSection } from "./panel-stems.ts";
 
 let currentClip: string | null = null;
 let rollTool: RollTool = "draw";
@@ -101,6 +102,9 @@ export function composePanel(ctx: PanelCtx) {
 
   // ---------- Notes: the one place an instrument is chosen ----------
   const sel = app.ins() ?? P.instruments[0];
+  // the Master owns the song-level audio: splitting a song into stems (or bringing stems in)
+  if (P.view.focus === "master") out.push(...stemsSection(ctx));
+
   out.push(section("Notes", "instruments and sound layers"));
   const notes = h("div", { class: "note-editor" });
   notes.append(h("div", { class: "ins-tabs", role: "tablist", "aria-label": "Selected instrument" }, ...P.instruments.map(i => {
