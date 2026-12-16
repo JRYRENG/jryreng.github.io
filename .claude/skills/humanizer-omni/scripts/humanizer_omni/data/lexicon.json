@@ -1,0 +1,2850 @@
+{
+  "version": "1.1.1",
+  "note": "Lexicon for Humanizer Omni. Read by the Python engine and the web app. Edit freely: remove a word you use on purpose, add a tell you keep seeing. Regexes compile in both Python and JavaScript; flags are separate.",
+  "english": {
+    "tier1": [
+      "beacon",
+      "bolster",
+      "bolstered",
+      "bolstering",
+      "bolsters",
+      "bustling",
+      "cutting-edge",
+      "daunting",
+      "delve",
+      "delved",
+      "delves",
+      "delving",
+      "elevate",
+      "elevated",
+      "elevates",
+      "elevating",
+      "embark",
+      "embarked",
+      "embarking",
+      "embarks",
+      "empower",
+      "empowered",
+      "empowering",
+      "empowerment",
+      "empowers",
+      "enduring",
+      "ever-evolving",
+      "foster",
+      "fostered",
+      "fostering",
+      "fosters",
+      "game-changer",
+      "game-changing",
+      "garner",
+      "garnered",
+      "garnering",
+      "garners",
+      "groundbreaking",
+      "harness",
+      "harnessed",
+      "harnesses",
+      "harnessing",
+      "interplay",
+      "intricacies",
+      "intricate",
+      "leverage",
+      "leveraged",
+      "leverages",
+      "leveraging",
+      "meticulous",
+      "meticulously",
+      "multifaceted",
+      "nestled",
+      "paradigm",
+      "pivotal",
+      "realm",
+      "reimagine",
+      "reimagined",
+      "reimagines",
+      "reimagining",
+      "renowned",
+      "revolutionize",
+      "revolutionizes",
+      "revolutionizing",
+      "seamless",
+      "seamlessly",
+      "showcase",
+      "showcased",
+      "showcases",
+      "showcasing",
+      "synergies",
+      "synergistic",
+      "synergy",
+      "tapestries",
+      "tapestry",
+      "testament",
+      "transformative",
+      "underscore",
+      "underscored",
+      "underscores",
+      "underscoring",
+      "unleash",
+      "unleashed",
+      "unleashes",
+      "unleashing",
+      "unparalleled",
+      "vibrant"
+    ],
+    "tier2": [
+      "actionable",
+      "additionally",
+      "arguably",
+      "catalyst",
+      "catalyze",
+      "commendable",
+      "comprehensive",
+      "consequently",
+      "cornerstone",
+      "crucial",
+      "encompass",
+      "encompasses",
+      "encompassing",
+      "endeavor",
+      "endeavour",
+      "enhance",
+      "enhanced",
+      "enhancement",
+      "enhances",
+      "enhancing",
+      "fundamentally",
+      "furthermore",
+      "henceforth",
+      "holistic",
+      "holistically",
+      "impactful",
+      "inherently",
+      "insightful",
+      "intricately",
+      "invaluable",
+      "landscape",
+      "moreover",
+      "myriad",
+      "navigate",
+      "navigating",
+      "nonetheless",
+      "notably",
+      "noteworthy",
+      "nuanced",
+      "paramount",
+      "plethora",
+      "profoundly",
+      "resonate",
+      "resonates",
+      "resonating",
+      "robust",
+      "spearhead",
+      "spearheaded",
+      "spearheading",
+      "streamline",
+      "streamlined",
+      "streamlines",
+      "streamlining",
+      "subsequently",
+      "ultimately",
+      "unwavering",
+      "valuable"
+    ],
+    "tier3": [
+      "considerable",
+      "considerably",
+      "critical",
+      "diverse",
+      "effective",
+      "effectively",
+      "efficient",
+      "efficiently",
+      "essential",
+      "essentially",
+      "important",
+      "importantly",
+      "key",
+      "meaningful",
+      "notable",
+      "prominent",
+      "remarkable",
+      "remarkably",
+      "significant",
+      "significantly",
+      "substantial",
+      "substantially",
+      "unique",
+      "vital"
+    ],
+    "phrases": [
+      {
+        "find": "it is worth noting that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "it's worth noting that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "it is important to note that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "it's important to note that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "it should be noted that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "it should be emphasized that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "it is worth mentioning that",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "in order to",
+        "id": 17,
+        "replace": "to"
+      },
+      {
+        "find": "due to the fact that",
+        "id": 17,
+        "replace": "because"
+      },
+      {
+        "find": "at the end of the day",
+        "id": 17,
+        "replace": ""
+      },
+      {
+        "find": "when it comes to",
+        "id": 17
+      },
+      {
+        "find": "a wide range of",
+        "id": 17,
+        "replace": "many"
+      },
+      {
+        "find": "a wide variety of",
+        "id": 17,
+        "replace": "many"
+      },
+      {
+        "find": "a diverse array of",
+        "id": 12,
+        "replace": "many"
+      },
+      {
+        "find": "a plethora of",
+        "id": 10,
+        "replace": "many"
+      },
+      {
+        "find": "in today's fast-paced world",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "in today's digital age",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "in today's rapidly evolving",
+        "id": 9
+      },
+      {
+        "find": "in the ever-evolving landscape of",
+        "id": 9,
+        "replace": "in"
+      },
+      {
+        "find": "in the ever-changing world of",
+        "id": 9,
+        "replace": "in"
+      },
+      {
+        "find": "in the realm of",
+        "id": 10,
+        "replace": "in"
+      },
+      {
+        "find": "the future looks bright",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "exciting times lie ahead",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "only time will tell",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "a step in the right direction",
+        "id": 9
+      },
+      {
+        "find": "since the dawn of time",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "plays a crucial role",
+        "id": 11
+      },
+      {
+        "find": "plays a pivotal role",
+        "id": 11
+      },
+      {
+        "find": "plays a key role",
+        "id": 11
+      },
+      {
+        "find": "plays a vital role",
+        "id": 11
+      },
+      {
+        "find": "a testament to",
+        "id": 11
+      },
+      {
+        "find": "stands as a testament",
+        "id": 11
+      },
+      {
+        "find": "paves the way",
+        "id": 11
+      },
+      {
+        "find": "paving the way",
+        "id": 11
+      },
+      {
+        "find": "sheds light on",
+        "id": 11
+      },
+      {
+        "find": "opens new avenues",
+        "id": 11
+      },
+      {
+        "find": "marking a pivotal moment",
+        "id": 11,
+        "replace": ""
+      },
+      {
+        "find": "a pivotal moment",
+        "id": 11
+      },
+      {
+        "find": "indelible mark",
+        "id": 11
+      },
+      {
+        "find": "rich cultural heritage",
+        "id": 12
+      },
+      {
+        "find": "in the heart of",
+        "id": 12
+      },
+      {
+        "find": "must-visit",
+        "id": 12
+      },
+      {
+        "find": "state-of-the-art",
+        "id": 12
+      },
+      {
+        "find": "best-in-class",
+        "id": 12
+      },
+      {
+        "find": "world-class",
+        "id": 12
+      },
+      {
+        "find": "unlock the potential",
+        "id": 12
+      },
+      {
+        "find": "unlock the power",
+        "id": 12
+      },
+      {
+        "find": "harness the power of",
+        "id": 10,
+        "replace": "use"
+      },
+      {
+        "find": "push the boundaries",
+        "id": 10
+      },
+      {
+        "find": "deep dive",
+        "id": 10
+      },
+      {
+        "find": "dive deep",
+        "id": 10
+      },
+      {
+        "find": "let's dive in",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "let's dive into",
+        "id": 7
+      },
+      {
+        "find": "let's break it down",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "let's break this down",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "here's the thing",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "here's what you need to know",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "without further ado",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "buckle up",
+        "id": 7,
+        "replace": ""
+      },
+      {
+        "find": "great question",
+        "id": 1
+      },
+      {
+        "find": "i hope this helps",
+        "id": 1,
+        "replace": ""
+      },
+      {
+        "find": "hope this helps",
+        "id": 1,
+        "replace": ""
+      },
+      {
+        "find": "feel free to reach out",
+        "id": 1
+      },
+      {
+        "find": "don't hesitate to reach out",
+        "id": 1
+      },
+      {
+        "find": "let me know if you'd like",
+        "id": 1
+      },
+      {
+        "find": "let me know if you have any questions",
+        "id": 1
+      },
+      {
+        "find": "as an ai",
+        "id": 1
+      },
+      {
+        "find": "as a language model",
+        "id": 1
+      },
+      {
+        "find": "as a large language model",
+        "id": 1
+      },
+      {
+        "find": "as of my last update",
+        "id": 2
+      },
+      {
+        "find": "as of my last training",
+        "id": 2
+      },
+      {
+        "find": "based on available information",
+        "id": 2
+      },
+      {
+        "find": "not widely documented",
+        "id": 2
+      },
+      {
+        "find": "maintains a low profile",
+        "id": 2
+      },
+      {
+        "find": "in this article, we will",
+        "id": 3
+      },
+      {
+        "find": "in this article we will",
+        "id": 3
+      },
+      {
+        "find": "in this blog post",
+        "id": 3
+      },
+      {
+        "find": "in this guide, we",
+        "id": 3
+      },
+      {
+        "find": "let's take a closer look",
+        "id": 3
+      },
+      {
+        "find": "move the needle",
+        "id": 10
+      },
+      {
+        "find": "thought leadership",
+        "id": 10
+      },
+      {
+        "find": "best practices",
+        "id": 10
+      },
+      {
+        "find": "value-add",
+        "id": 10
+      },
+      {
+        "find": "game changer",
+        "id": 10
+      },
+      {
+        "find": "north star",
+        "id": 33
+      },
+      {
+        "find": "double-edged sword",
+        "id": 33
+      },
+      {
+        "find": "tip of the iceberg",
+        "id": 33
+      },
+      {
+        "find": "i'm thrilled to announce",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "i am thrilled to announce",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "i'm excited to share",
+        "id": 9,
+        "replace": ""
+      },
+      {
+        "find": "i'm humbled to",
+        "id": 9
+      },
+      {
+        "find": "excited to announce",
+        "id": 9
+      },
+      {
+        "find": "stop scrolling",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "don't scroll past this",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "in today's video",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "watch till the end",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "you won't believe",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "nobody is talking about this",
+        "id": 39
+      },
+      {
+        "find": "this changed everything",
+        "id": 39
+      },
+      {
+        "find": "this is your sign to",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "little did i know",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "fast forward to today",
+        "id": 39,
+        "replace": "now"
+      },
+      {
+        "find": "and just like that",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "the rest is history",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "follow for more",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "tag someone who needs this",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "double tap if",
+        "id": 39
+      },
+      {
+        "find": "save this for later",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "drop a comment below",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "let me know in the comments",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "share this with someone who needs it",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "unpopular opinion:",
+        "id": 39
+      },
+      {
+        "find": "the harsh truth is",
+        "id": 39,
+        "replace": ""
+      },
+      {
+        "find": "i hope this email finds you well",
+        "id": 1,
+        "replace": ""
+      },
+      {
+        "find": "i hope this message finds you well",
+        "id": 1,
+        "replace": ""
+      },
+      {
+        "find": "i wanted to reach out",
+        "id": 1
+      },
+      {
+        "find": "just circling back",
+        "id": 1
+      },
+      {
+        "find": "please don't hesitate to",
+        "id": 1
+      },
+      {
+        "find": "results-driven",
+        "id": 12
+      },
+      {
+        "find": "detail-oriented",
+        "id": 12
+      },
+      {
+        "find": "proven track record",
+        "id": 12
+      },
+      {
+        "find": "highly motivated",
+        "id": 12
+      }
+    ],
+    "swaps": [
+      {
+        "find": "utilize",
+        "replace": "use"
+      },
+      {
+        "find": "utilizes",
+        "replace": "uses"
+      },
+      {
+        "find": "utilized",
+        "replace": "used"
+      },
+      {
+        "find": "utilizing",
+        "replace": "using"
+      },
+      {
+        "find": "utilization",
+        "replace": "use"
+      },
+      {
+        "find": "delve into",
+        "replace": "look at"
+      },
+      {
+        "find": "delves into",
+        "replace": "looks at"
+      },
+      {
+        "find": "delve",
+        "replace": "look"
+      },
+      {
+        "find": "leverage",
+        "replace": "use"
+      },
+      {
+        "find": "leverages",
+        "replace": "uses"
+      },
+      {
+        "find": "leveraging",
+        "replace": "using"
+      },
+      {
+        "find": "leveraged",
+        "replace": "used"
+      },
+      {
+        "find": "showcase",
+        "replace": "show"
+      },
+      {
+        "find": "showcases",
+        "replace": "shows"
+      },
+      {
+        "find": "showcasing",
+        "replace": "showing"
+      },
+      {
+        "find": "underscore",
+        "replace": "show"
+      },
+      {
+        "find": "underscores",
+        "replace": "shows"
+      },
+      {
+        "find": "underscoring",
+        "replace": "showing"
+      },
+      {
+        "find": "facilitate",
+        "replace": "help"
+      },
+      {
+        "find": "facilitates",
+        "replace": "helps"
+      },
+      {
+        "find": "commence",
+        "replace": "start"
+      },
+      {
+        "find": "commences",
+        "replace": "starts"
+      },
+      {
+        "find": "endeavor",
+        "replace": "try"
+      },
+      {
+        "find": "embark on",
+        "replace": "start"
+      },
+      {
+        "find": "embarks on",
+        "replace": "starts"
+      },
+      {
+        "find": "seamlessly",
+        "replace": "smoothly"
+      },
+      {
+        "find": "myriad",
+        "replace": "many"
+      },
+      {
+        "find": "plethora",
+        "replace": "lot"
+      },
+      {
+        "find": "bolster",
+        "replace": "strengthen"
+      },
+      {
+        "find": "garner",
+        "replace": "get"
+      },
+      {
+        "find": "garnered",
+        "replace": "got"
+      },
+      {
+        "find": "moreover",
+        "replace": "also"
+      },
+      {
+        "find": "furthermore",
+        "replace": "also"
+      },
+      {
+        "find": "additionally",
+        "replace": "also"
+      },
+      {
+        "find": "in addition",
+        "replace": "also"
+      },
+      {
+        "find": "henceforth",
+        "replace": "from now on"
+      },
+      {
+        "find": "subsequently",
+        "replace": "later"
+      },
+      {
+        "find": "prior to",
+        "replace": "before"
+      },
+      {
+        "find": "in the event that",
+        "replace": "if"
+      }
+    ],
+    "connectives": [
+      "moreover",
+      "furthermore",
+      "additionally",
+      "in addition",
+      "however",
+      "consequently",
+      "notably",
+      "ultimately",
+      "importantly",
+      "thus",
+      "hence",
+      "therefore",
+      "nevertheless",
+      "nonetheless",
+      "subsequently",
+      "indeed",
+      "overall",
+      "similarly",
+      "likewise",
+      "also"
+    ]
+  },
+  "patterns": [
+    {
+      "id": 1,
+      "strength": "strong",
+      "flags": "im",
+      "regex": "(^|[.!?]\\s+)(great question|certainly!|of course!|absolutely!|happy to help)",
+      "fix": "Delete the chatbot wrapper and keep the content."
+    },
+    {
+      "id": 1,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\byou['’]re absolutely right\\b|\\bi hope (this|that|it) helps\\b|\\blet me know if you(['’]d| would) like\\b|\\bwould you like me to\\b|\\bfeel free to (reach out|ask|let me know)\\b|\\bas an ai\\b|\\bas a (large )?language model\\b",
+      "fix": "Delete the chatbot wrapper and keep the content."
+    },
+    {
+      "id": 2,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bas of my (last|latest) (update|training|knowledge)\\b|\\bbased on (the )?(available|limited) information\\b|\\bwhile specific details (are|remain) (limited|scarce|unclear)\\b|\\bnot (widely|publicly|extensively|well) (documented|available|disclosed|known)\\b|\\bmaintains? a low profile\\b|\\bit is (believed|thought) that\\b",
+      "fix": "Say what the sources don't show, or cut. Never turn a guess into a fact."
+    },
+    {
+      "id": 3,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bin this (article|post|blog post|guide|essay|piece|section)[, ]+(we|i)(['’]ll| will)? (explore|discuss|look at|dive|delve|cover|examine|walk)\\b|\\bthis (article|guide|post|essay) (will )?(covers?|explores?|examines?|discusses?)\\b|\\bthe (table|chart|list|diagram) below (compares|shows|outlines|summarizes)\\b|\\blet['’]s take a (closer )?look at\\b",
+      "fix": "Talk about the subject, not the document."
+    },
+    {
+      "id": 4,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(it|this|that)(['’]s| is| was) not (just|only|merely|simply|about|a) [^.!?\\n]{2,80}?[,;:—–-]+\\s*(it|this|that)(['’]s| is| was)\\b",
+      "fix": "State the positive half directly."
+    },
+    {
+      "id": 4,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bnot (only|just|merely|simply) [^.!?\\n]{2,80}?,? but( also| rather)?\\b",
+      "fix": "State the point without the negative setup."
+    },
+    {
+      "id": 4,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(is|are|was|were)(n['’]t| not) (just|only|merely|simply) [^.!?\\n]{2,60}?[;:,\\u2014\\u2013-]+\\s*(it|this|that|they)(['’]s| is| are| was)? ?(represents?|means|becomes|is|are|was)\\b",
+      "fix": "State the positive half directly."
+    },
+    {
+      "id": 4,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(is ?n['’]t|is not|was ?n['’]t|are ?n['’]t) (just |only |merely )?about [^.!?\\n]{2,70}?[.,;:—-]+\\s*(it|this|that)(['’]s| is| was) about\\b",
+      "fix": "State what it is about."
+    },
+    {
+      "id": 4,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(this|that|it) (does ?n['’]t|does not) mean [^.!?\\n]{2,70}?[.!]\\s+(it|this|that) means\\b",
+      "fix": "Say what it means, once."
+    },
+    {
+      "id": 5,
+      "strength": "strong",
+      "flags": "im",
+      "regex": "^\\s*(let that sink in|read that again|that['’]s the (real )?(win|point|lesson|difference)|that matters|this changes everything|and that['’]s the point)[.!]?\\s*$",
+      "fix": "Cut the closer, or replace it with a new fact."
+    },
+    {
+      "id": 5,
+      "strength": "strong",
+      "flags": "im",
+      "regex": "(^|[.!?]\\s+)(let that sink in|read that again|and that['’]s the point|that['’]s the (real )?(win|point|lesson|difference))[.!]",
+      "fix": "Cut the closer, or replace it with a new fact."
+    },
+    {
+      "id": 5,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(this|which) (shows|highlights|demonstrates|underscores|proves) (the importance|how important|why it matters)\\b|\\bthe (lesson|message|takeaway) (is|was) (clear|simple)\\b",
+      "fix": "Leave the example uninterpreted, or state a new consequence."
+    },
+    {
+      "id": 5,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bevery\\. single\\. \\w+\\.",
+      "fix": "Write the emphasis as a normal sentence."
+    },
+    {
+      "id": 6,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(at its core|the real question is|what (really|truly) matters is|the heart of the matter|in a world where)\\b|\\bthe (language|currency|architecture|anatomy|dna) of (trust|leadership|success|growth|change|innovation|love)\\b",
+      "fix": "Replace the saying with the plain claim underneath."
+    },
+    {
+      "id": 7,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\blet['’]s (dive|delve) (in|into|deeper)\\b|\\blet['’]s break (it|this|that) down\\b|\\bhere['’]s (the thing|the kicker|the catch|what you need to know|the deal)\\b|\\bbuckle up\\b|\\bspoiler alert\\b|\\bwithout further ado\\b",
+      "fix": "Remove the run-up and make the point."
+    },
+    {
+      "id": 7,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\bthe thing is,|\\breal talk\\b|\\bhonestly\\?",
+      "fix": "Remove the run-up if it only stages the point."
+    },
+    {
+      "id": 7,
+      "strength": "strong",
+      "flags": "im",
+      "regex": "(^|[.!]\\s+)((and|but|so) )?(honestly|the result|the best part|the catch|the kicker|the twist|the answer|the secret|the truth|the problem|the outcome|the verdict|why)\\?(\\s|$)",
+      "fix": "Replace the setup question with the statement."
+    },
+    {
+      "id": 8,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bi['’]m not saying\\b|\\bto be clear,|\\bdon['’]t get me wrong\\b|\\bthis (is ?n['’]t|is not) to say\\b|\\bsome (might|may|would|will) argue\\b|\\byou might (think|be thinking)\\b|\\ba tempting (approach|option|solution) (would be|is)\\b|\\bone might be tempted\\b|\\bit would be easy to (just )?",
+      "fix": "Delete the defense against an objection nobody made."
+    },
+    {
+      "id": 9,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bin today['’]s (fast-paced|rapidly (evolving|changing)|digital|ever-changing|modern|interconnected|competitive) (world|landscape|age|era|environment|market)\\b|\\bin the ever-(evolving|changing) (landscape|world|realm) of\\b|\\bwith the rapid (development|advancement|growth|evolution) of\\b|\\bsince the dawn of\\b|\\bthe future (looks|is) (bright|promising)\\b|\\bexciting times (lie )?ahead\\b|\\bonly time will tell\\b|\\ba step in the right direction\\b",
+      "fix": "Start and end on real facts."
+    },
+    {
+      "id": 9,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bin recent years,? [^.!?\\n]{0,60}(attracted|gained|garnered|received) (increasing|growing|significant|considerable|much) attention\\b",
+      "fix": "Open with the problem or the gap."
+    },
+    {
+      "id": 9,
+      "strength": "strong",
+      "flags": "im",
+      "regex": "^\\s*(in conclusion|to sum up|all in all|in summary|to summarize|to conclude|overall),",
+      "fix": "End on the last real fact."
+    },
+    {
+      "id": 11,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(marks?|marking|marked) a (pivotal|significant|major|key|crucial|defining) (moment|milestone|shift|turning point|chapter)\\b|\\bplay(s|ed|ing)? a (crucial|pivotal|key|vital|significant|central|critical|instrumental) role\\b|\\b(stands?|stood) as a testament\\b|\\ba testament to\\b|\\breflects? a broader\\b|\\bshaping the future of\\b|\\bset(s|ting)? the stage for\\b|\\bindelible mark\\b|\\blasting legacy\\b|\\bpav(es|ed|ing) the way\\b|\\bopen(s|ed|ing)? (up )?new avenues\\b|\\bshed(s|ding)? (new )?light on\\b|\\bwatershed moment\\b|\\bdespite (these|its|the|such) challenges\\b",
+      "fix": "Keep the fact and drop the claim about its significance."
+    },
+    {
+      "id": 12,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\bnestled\\b|\\bin the heart of\\b|\\bbreathtaking\\b|\\bstunning\\b|\\bmust-(visit|see|have|read)\\b|\\brenowned\\b|\\bworld-class\\b|\\brich (cultural )?heritage\\b|\\bdiverse array\\b|\\bunparalleled\\b|\\bstate-of-the-art\\b|\\bbest-in-class\\b|\\bunlock (the|your|new|its)\\b|\\belevate your\\b|\\bnext-level\\b|\\beffortless(ly)?\\b",
+      "fix": "Say what the thing is and has."
+    },
+    {
+      "id": 13,
+      "strength": "strong",
+      "flags": "i",
+      "regex": "\\b(experts|scientists|researchers|analysts|observers|critics|historians|economists) (say|believe|argue|agree|note|suggest|warn)\\b|\\bstudies (show|suggest|have shown|indicate)\\b|\\bresearch (shows|suggests|indicates|has shown)\\b|\\bindustry reports\\b|\\bmany (believe|experts)\\b|\\bit is widely (believed|accepted|recognized|acknowledged)\\b",
+      "fix": "Name the source and what it said, or drop the borrowed authority."
+    },
+    {
+      "id": 14,
+      "strength": "medium",
+      "flags": "i",
+      "regex": ",\\s+(highlighting|underscoring|showcasing|reflecting|emphasizing|symbolizing|fostering|ensuring|cementing|solidifying|demonstrating|illustrating|signaling|contributing to)\\b",
+      "fix": "Keep the fact; cut the -ing tail or make it its own supported sentence."
+    },
+    {
+      "id": 15,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\b(is|was|are|were|has been|have been) (closely |deeply |strongly )?(associated|linked|tied|connected) (with|to)\\b|\\bin (close )?(connection|association) with\\b",
+      "fix": "Name the actual relationship, if known."
+    },
+    {
+      "id": 16,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\b(serves?|served|serving) as\\b|\\b(stands?|stood) as (a|an|the)\\b|\\bfunctions? as (a|an|the)\\b|\\bboasts?\\b|\\brepresents? a (significant|major|key|new)\\b",
+      "fix": "Use is, are or has."
+    },
+    {
+      "id": 17,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\bit(['’]s| is) (worth noting|important to (note|remember|understand)|worth mentioning|crucial to (note|remember|understand)|essential to (note|remember))\\b|\\bit should be (noted|emphasized|mentioned)\\b|\\bin order to\\b|\\bdue to the fact that\\b|\\bat the end of the day\\b|\\bwhen it comes to\\b|\\ba wide (range|array|variety) of\\b|\\b(extensive|comprehensive|thorough) (experiments|evaluation|overview|analysis|guide)\\b",
+      "fix": "Delete the filler; use the real number or name if the text has it."
+    },
+    {
+      "id": 17,
+      "strength": "medium",
+      "flags": "im",
+      "regex": "^\\s*(notably|importantly|interestingly|essentially|crucially|significantly),",
+      "fix": "Delete the emphasis word."
+    },
+    {
+      "id": 18,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\b(prove[sn]?|proving) (that )?(our|the|this|it)\\b|\\bguarantee[sd]?\\b|\\bundeniabl[ey]\\b|\\bwithout (a|any) doubt\\b|\\bunquestionabl[ey]\\b|\\brevolutioniz(e|es|ed|ing)\\b|\\bsignificantly (outperform|improv|better|reduc|increas)\\w*",
+      "fix": "Lower the verb to what the evidence supports."
+    },
+    {
+      "id": 19,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\b\\w+(tion|ity|ness|ment|ence|ance|ship|ism)s?, \\w+(tion|ity|ness|ment|ence|ance|ship|ism)s?,? and \\w+(tion|ity|ness|ment|ence|ance|ship|ism)s?\\b",
+      "fix": "Check that each of the three items adds a distinct idea."
+    },
+    {
+      "id": 26,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\beverything from \\w+|\\bfrom (beginners?|novices?|startups?|small businesses|students|hobbyists) to (experts?|professionals?|enterprises?|large (corporations|enterprises)|fortune 500)\\b|\\bfrom the big bang to\\b",
+      "fix": "Name what is actually covered."
+    },
+    {
+      "id": 27,
+      "strength": "weak",
+      "flags": "i",
+      "regex": "\\b(could|might|may) (potentially|possibly|arguably|perhaps|conceivably)\\b|\\bit could be argued that\\b|\\bto (some|a certain) (extent|degree)\\b|\\bin some cases,? it may\\b",
+      "fix": "Keep one hedge per real doubt."
+    },
+    {
+      "id": 28,
+      "strength": "weak",
+      "flags": "i",
+      "regex": "\\b(is|are|was|were|be|been) (high-quality|well-documented|long-term|short-term|well-known|real-time|cutting-edge|user-friendly|data-driven|well-designed|well-established|full-featured)\\b",
+      "fix": "No hyphen after the noun."
+    },
+    {
+      "id": 29,
+      "strength": "weak",
+      "flags": "im",
+      "regex": "\\bmistakes were made\\b|^\\s*no (\\w+ )?(configuration|setup|installation|code|signup|account) (needed|required)\\b",
+      "fix": "Name the actor if known."
+    },
+    {
+      "id": 30,
+      "strength": "weak",
+      "flags": "i",
+      "regex": "\\b(a|an|the|our|this|their) \\w+(ful|ive|ous|ic|al|ent|ant|able|ible|less), \\w+(ful|ive|ous|ic|al|ent|ant|able|ible|less),? (and )?\\w+(ful|ive|ous|ic|al|ent|ant|able|ible|less) \\w+",
+      "fix": "Keep the one adjective the reader needs."
+    },
+    {
+      "id": 33,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\b(journey|tapestry|symphony|ecosystem|north star|roadmap to success|beacon|compass|double-edged sword|tip of the iceberg|uncharted waters|perfect storm|delicate dance|dance between)\\b",
+      "fix": "Keep at most one image that earns its place."
+    },
+    {
+      "id": 35,
+      "strength": "medium",
+      "flags": "i",
+      "regex": "\\ba knot (formed |tightened )?in (my|his|her|their) (stomach|throat|chest)\\b|\\b(my|his|her|their) heart (pounded|raced|hammered|skipped)\\b|\\ba chill (ran|went|crept) (down|up)\\b|\\bbreath (i|he|she|they|we) didn['’]t know\\b|\\beyes glisten(ed|ing)\\b|\\bthe room (fell|went) (silent|quiet)\\b|\\bthe air (was )?thick with\\b",
+      "fix": "Say the feeling plainly, or keep one image."
+    },
+    {
+      "id": 37,
+      "strength": "medium",
+      "flags": "m",
+      "regex": "^\\s*([-*+]|\\d+\\.)\\s+\\*\\*[^*\\n]{1,48}(:\\*\\*|\\*\\*:)",
+      "fix": "Remove bold labels that repeat the sentence; turn into prose."
+    },
+    {
+      "id": 38,
+      "strength": "medium",
+      "flags": "mu",
+      "regex": "^#{1,6}\\s+.*[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{2B50}\\u{2705}\\u{2728}]",
+      "fix": "Remove emoji from headings."
+    },
+    {
+      "id": 39,
+      "strength": "strong",
+      "flags": "mu",
+      "regex": "^\\s*[\\u{1F680}\\u{1F4A1}\\u{2705}\\u{2728}\\u{1F525}\\u{1F3AF}\\u{1F4CC}\\u{1F449}\\u{27A1}\\u{26A1}\\u{1F31F}\\u{1F4AA}\\u{1F9E0}\\u{1F4C8}\\u{1F48E}\\u{1F511}\\u{2714}\\u{1F4DD}\\u{1F50D}\\u{1F4CA}]️?\\s*\\S",
+      "fix": "Remove decorative emoji from line starts."
+    },
+    {
+      "id": 39,
+      "strength": "strong",
+      "flags": "u",
+      "regex": "(#[\\p{L}\\p{N}_]+[ \\t]*){5,}",
+      "fix": "Trim the hashtag wall to a few relevant tags at the end."
+    },
+    {
+      "id": 39,
+      "strength": "strong",
+      "flags": "im",
+      "regex": "\\b(follow for more|tag someone who|double tap if|save this for later|drop a comment|let me know in the comments|share this with someone)\\b|(^|\\s)(agree|thoughts|who else)\\?\\s*$",
+      "fix": "Cut reflex bait; make a real call to action specific."
+    }
+  ],
+  "languages": {
+    "zh": [
+      {
+        "find": "好问题",
+        "id": 1
+      },
+      {
+        "find": "希望对您有帮助",
+        "id": 1
+      },
+      {
+        "find": "希望对你有帮助",
+        "id": 1
+      },
+      {
+        "find": "作为一个AI",
+        "id": 1
+      },
+      {
+        "find": "作为一个人工智能",
+        "id": 1
+      },
+      {
+        "find": "如有任何疑问",
+        "id": 1
+      },
+      {
+        "find": "这不仅是",
+        "id": 4
+      },
+      {
+        "find": "不仅仅是",
+        "id": 4
+      },
+      {
+        "find": "更是一种",
+        "id": 4
+      },
+      {
+        "find": "与其说",
+        "id": 4
+      },
+      {
+        "find": "值得深思",
+        "id": 5
+      },
+      {
+        "find": "这就是",
+        "id": 5
+      },
+      {
+        "find": "本质上",
+        "id": 6
+      },
+      {
+        "find": "归根结底",
+        "id": 6
+      },
+      {
+        "find": "底层逻辑",
+        "id": 6
+      },
+      {
+        "find": "让我们深入",
+        "id": 7
+      },
+      {
+        "find": "话不多说",
+        "id": 7
+      },
+      {
+        "find": "划重点",
+        "id": 7
+      },
+      {
+        "find": "敲黑板",
+        "id": 7
+      },
+      {
+        "find": "飞速发展的今天",
+        "id": 9
+      },
+      {
+        "find": "随着科技的",
+        "id": 9
+      },
+      {
+        "find": "随着技术的",
+        "id": 9
+      },
+      {
+        "find": "不断发展",
+        "id": 9
+      },
+      {
+        "find": "时代背景下",
+        "id": 9
+      },
+      {
+        "find": "总而言之",
+        "id": 9
+      },
+      {
+        "find": "综上所述",
+        "id": 9
+      },
+      {
+        "find": "让我们拭目以待",
+        "id": 9
+      },
+      {
+        "find": "未来可期",
+        "id": 9
+      },
+      {
+        "find": "赋能",
+        "id": 10
+      },
+      {
+        "find": "抓手",
+        "id": 10
+      },
+      {
+        "find": "闭环",
+        "id": 10
+      },
+      {
+        "find": "颗粒度",
+        "id": 10
+      },
+      {
+        "find": "全方位",
+        "id": 10
+      },
+      {
+        "find": "多维度",
+        "id": 10
+      },
+      {
+        "find": "深度融合",
+        "id": 10
+      },
+      {
+        "find": "助力",
+        "id": 10
+      },
+      {
+        "find": "打造",
+        "id": 10
+      },
+      {
+        "find": "重塑",
+        "id": 10
+      },
+      {
+        "find": "至关重要",
+        "id": 10
+      },
+      {
+        "find": "不可或缺",
+        "id": 10
+      },
+      {
+        "find": "举足轻重",
+        "id": 10
+      },
+      {
+        "find": "深入探讨",
+        "id": 10
+      },
+      {
+        "find": "无缝",
+        "id": 10
+      },
+      {
+        "find": "一站式",
+        "id": 10
+      },
+      {
+        "find": "里程碑",
+        "id": 11
+      },
+      {
+        "find": "新篇章",
+        "id": 11
+      },
+      {
+        "find": "奠定了坚实基础",
+        "id": 11
+      },
+      {
+        "find": "标志着",
+        "id": 11
+      },
+      {
+        "find": "彰显了",
+        "id": 14
+      },
+      {
+        "find": "体现了",
+        "id": 14
+      },
+      {
+        "find": "充分展示了",
+        "id": 14
+      },
+      {
+        "find": "值得注意的是",
+        "id": 17
+      },
+      {
+        "find": "需要指出的是",
+        "id": 17
+      },
+      {
+        "find": "众所周知",
+        "id": 17
+      },
+      {
+        "find": "不难发现",
+        "id": 17
+      },
+      {
+        "find": "毋庸置疑",
+        "id": 17
+      }
+    ],
+    "fa": [
+      {
+        "find": "سؤال بسیار خوبی",
+        "id": 1
+      },
+      {
+        "find": "سوال بسیار خوبی",
+        "id": 1
+      },
+      {
+        "find": "امیدوارم این مطلب",
+        "id": 1
+      },
+      {
+        "find": "به‌عنوان یک هوش مصنوعی",
+        "id": 1
+      },
+      {
+        "find": "به عنوان یک هوش مصنوعی",
+        "id": 1
+      },
+      {
+        "find": "نه تنها",
+        "id": 4
+      },
+      {
+        "find": "بلکه",
+        "id": 4
+      },
+      {
+        "find": "در دنیای پرشتاب امروز",
+        "id": 9
+      },
+      {
+        "find": "در عصر دیجیتال",
+        "id": 9
+      },
+      {
+        "find": "در دنیای امروز",
+        "id": 9
+      },
+      {
+        "find": "با پیشرفت روزافزون",
+        "id": 9
+      },
+      {
+        "find": "در پایان",
+        "id": 9
+      },
+      {
+        "find": "در مجموع",
+        "id": 9
+      },
+      {
+        "find": "به طور خلاصه",
+        "id": 9
+      },
+      {
+        "find": "آینده‌ای روشن",
+        "id": 9
+      },
+      {
+        "find": "قدرتمند",
+        "id": 10
+      },
+      {
+        "find": "بی‌نظیر",
+        "id": 12
+      },
+      {
+        "find": "انقلابی",
+        "id": 12
+      },
+      {
+        "find": "تحول‌آفرین",
+        "id": 10
+      },
+      {
+        "find": "نوآورانه",
+        "id": 10
+      },
+      {
+        "find": "نقطهٔ عطف",
+        "id": 11
+      },
+      {
+        "find": "نقطه عطف",
+        "id": 11
+      },
+      {
+        "find": "نقش کلیدی",
+        "id": 11
+      },
+      {
+        "find": "نقش حیاتی",
+        "id": 11
+      },
+      {
+        "find": "ایفا می‌کند",
+        "id": 16
+      },
+      {
+        "find": "گامی مهم",
+        "id": 11
+      },
+      {
+        "find": "کارشناسان معتقدند",
+        "id": 13
+      },
+      {
+        "find": "لازم به ذکر است",
+        "id": 17
+      },
+      {
+        "find": "شایان ذکر است",
+        "id": 17
+      },
+      {
+        "find": "قابل توجه است",
+        "id": 17
+      },
+      {
+        "find": "همان‌طور که می‌دانیم",
+        "id": 17
+      },
+      {
+        "find": "بدون شک",
+        "id": 17
+      },
+      {
+        "find": "حائز اهمیت",
+        "id": 17
+      },
+      {
+        "find": "علاوه بر این",
+        "id": 21
+      },
+      {
+        "find": "در راستای",
+        "id": 16
+      },
+      {
+        "find": "به منظور",
+        "id": 17
+      },
+      {
+        "find": "مورد بررسی قرار",
+        "id": 16
+      },
+      {
+        "find": "صورت گرفت",
+        "id": 16
+      },
+      {
+        "find": "می‌باشد",
+        "id": 16
+      },
+      {
+        "find": "میباشد",
+        "id": 16
+      },
+      {
+        "find": "می باشد",
+        "id": 16
+      }
+    ],
+    "ar": [
+      {
+        "find": "سؤال رائع",
+        "id": 1
+      },
+      {
+        "find": "أتمنى أن يكون هذا مفيد",
+        "id": 1
+      },
+      {
+        "find": "لا تتردد في",
+        "id": 1
+      },
+      {
+        "find": "بصفتي نموذج",
+        "id": 1
+      },
+      {
+        "find": "ليس فقط",
+        "id": 4
+      },
+      {
+        "find": "لا يقتصر",
+        "id": 4
+      },
+      {
+        "find": "ليس مجرد",
+        "id": 4
+      },
+      {
+        "find": "في عالمنا المتسارع",
+        "id": 9
+      },
+      {
+        "find": "في ظل التطورات",
+        "id": 9
+      },
+      {
+        "find": "في العصر الرقمي",
+        "id": 9
+      },
+      {
+        "find": "في الختام",
+        "id": 9
+      },
+      {
+        "find": "خلاصة القول",
+        "id": 9
+      },
+      {
+        "find": "دوراً محورياً",
+        "id": 11
+      },
+      {
+        "find": "دورا محوريا",
+        "id": 11
+      },
+      {
+        "find": "دوراً حاسماً",
+        "id": 11
+      },
+      {
+        "find": "نقلة نوعية",
+        "id": 11
+      },
+      {
+        "find": "حجر الزاوية",
+        "id": 10
+      },
+      {
+        "find": "آفاق جديدة",
+        "id": 11
+      },
+      {
+        "find": "يرى الخبراء",
+        "id": 13
+      },
+      {
+        "find": "تجدر الإشارة",
+        "id": 17
+      },
+      {
+        "find": "من الجدير بالذكر",
+        "id": 17
+      },
+      {
+        "find": "مما لا شك فيه",
+        "id": 17
+      },
+      {
+        "find": "علاوة على ذلك",
+        "id": 21
+      },
+      {
+        "find": "فضلاً عن ذلك",
+        "id": 21
+      }
+    ],
+    "es": [
+      {
+        "find": "excelente pregunta",
+        "id": 1
+      },
+      {
+        "find": "espero que esto te sea útil",
+        "id": 1
+      },
+      {
+        "find": "no dudes en",
+        "id": 1
+      },
+      {
+        "find": "como modelo de lenguaje",
+        "id": 1
+      },
+      {
+        "find": "no solo",
+        "id": 4
+      },
+      {
+        "find": "sino también",
+        "id": 4
+      },
+      {
+        "find": "en el panorama actual",
+        "id": 9
+      },
+      {
+        "find": "en la era digital",
+        "id": 9
+      },
+      {
+        "find": "en un mundo cada vez más",
+        "id": 9
+      },
+      {
+        "find": "en conclusión",
+        "id": 9
+      },
+      {
+        "find": "en definitiva",
+        "id": 9
+      },
+      {
+        "find": "juega un papel crucial",
+        "id": 11
+      },
+      {
+        "find": "juega un papel fundamental",
+        "id": 11
+      },
+      {
+        "find": "marca un hito",
+        "id": 11
+      },
+      {
+        "find": "sienta las bases",
+        "id": 11
+      },
+      {
+        "find": "cabe destacar",
+        "id": 17
+      },
+      {
+        "find": "es importante señalar",
+        "id": 17
+      },
+      {
+        "find": "vale la pena mencionar",
+        "id": 17
+      },
+      {
+        "find": "sin lugar a dudas",
+        "id": 17
+      },
+      {
+        "find": "un sinfín de",
+        "id": 10
+      },
+      {
+        "find": "potenciar",
+        "id": 10
+      },
+      {
+        "find": "sumergirse",
+        "id": 10
+      },
+      {
+        "find": "desbloquear",
+        "id": 10
+      },
+      {
+        "find": "transformador",
+        "id": 10
+      },
+      {
+        "find": "asimismo",
+        "id": 21
+      }
+    ],
+    "fr": [
+      {
+        "find": "excellente question",
+        "id": 1
+      },
+      {
+        "find": "j'espère que cela",
+        "id": 1
+      },
+      {
+        "find": "n'hésitez pas à",
+        "id": 1
+      },
+      {
+        "find": "en tant qu'ia",
+        "id": 1
+      },
+      {
+        "find": "non seulement",
+        "id": 4
+      },
+      {
+        "find": "mais aussi",
+        "id": 4
+      },
+      {
+        "find": "dans un monde en constante évolution",
+        "id": 9
+      },
+      {
+        "find": "à l'ère du numérique",
+        "id": 9
+      },
+      {
+        "find": "en conclusion",
+        "id": 9
+      },
+      {
+        "find": "en somme",
+        "id": 9
+      },
+      {
+        "find": "joue un rôle clé",
+        "id": 11
+      },
+      {
+        "find": "joue un rôle crucial",
+        "id": 11
+      },
+      {
+        "find": "marque un tournant",
+        "id": 11
+      },
+      {
+        "find": "ouvre la voie",
+        "id": 11
+      },
+      {
+        "find": "il est important de noter",
+        "id": 17
+      },
+      {
+        "find": "il convient de souligner",
+        "id": 17
+      },
+      {
+        "find": "force est de constater",
+        "id": 17
+      },
+      {
+        "find": "incontournable",
+        "id": 10
+      },
+      {
+        "find": "plonger dans",
+        "id": 10
+      },
+      {
+        "find": "un éventail de",
+        "id": 10
+      },
+      {
+        "find": "en outre",
+        "id": 21
+      },
+      {
+        "find": "par ailleurs",
+        "id": 21
+      }
+    ],
+    "de": [
+      {
+        "find": "gute frage",
+        "id": 1
+      },
+      {
+        "find": "ich hoffe, das hilft",
+        "id": 1
+      },
+      {
+        "find": "als ki-sprachmodell",
+        "id": 1
+      },
+      {
+        "find": "nicht nur",
+        "id": 4
+      },
+      {
+        "find": "sondern auch",
+        "id": 4
+      },
+      {
+        "find": "in der heutigen schnelllebigen welt",
+        "id": 9
+      },
+      {
+        "find": "im digitalen zeitalter",
+        "id": 9
+      },
+      {
+        "find": "zusammenfassend lässt sich sagen",
+        "id": 9
+      },
+      {
+        "find": "spielt eine entscheidende rolle",
+        "id": 11
+      },
+      {
+        "find": "spielt eine zentrale rolle",
+        "id": 11
+      },
+      {
+        "find": "ebnet den weg",
+        "id": 11
+      },
+      {
+        "find": "meilenstein",
+        "id": 11
+      },
+      {
+        "find": "es ist wichtig zu beachten",
+        "id": 17
+      },
+      {
+        "find": "es sei darauf hingewiesen",
+        "id": 17
+      },
+      {
+        "find": "nahtlos",
+        "id": 10
+      },
+      {
+        "find": "ganzheitlich",
+        "id": 10
+      },
+      {
+        "find": "eintauchen",
+        "id": 10
+      },
+      {
+        "find": "darüber hinaus",
+        "id": 21
+      },
+      {
+        "find": "des weiteren",
+        "id": 21
+      },
+      {
+        "find": "nichtsdestotrotz",
+        "id": 21
+      }
+    ],
+    "pt": [
+      {
+        "find": "ótima pergunta",
+        "id": 1
+      },
+      {
+        "find": "espero que isso ajude",
+        "id": 1
+      },
+      {
+        "find": "fique à vontade para",
+        "id": 1
+      },
+      {
+        "find": "como modelo de linguagem",
+        "id": 1
+      },
+      {
+        "find": "não apenas",
+        "id": 4
+      },
+      {
+        "find": "mas também",
+        "id": 4
+      },
+      {
+        "find": "no cenário atual",
+        "id": 9
+      },
+      {
+        "find": "na era digital",
+        "id": 9
+      },
+      {
+        "find": "em suma",
+        "id": 9
+      },
+      {
+        "find": "em conclusão",
+        "id": 9
+      },
+      {
+        "find": "desempenha um papel crucial",
+        "id": 11
+      },
+      {
+        "find": "desempenha um papel fundamental",
+        "id": 11
+      },
+      {
+        "find": "divisor de águas",
+        "id": 11
+      },
+      {
+        "find": "é importante ressaltar",
+        "id": 17
+      },
+      {
+        "find": "vale destacar",
+        "id": 17
+      },
+      {
+        "find": "cabe mencionar",
+        "id": 17
+      },
+      {
+        "find": "alavancar",
+        "id": 10
+      },
+      {
+        "find": "potencializar",
+        "id": 10
+      },
+      {
+        "find": "mergulhar",
+        "id": 10
+      },
+      {
+        "find": "além disso",
+        "id": 21
+      },
+      {
+        "find": "ademais",
+        "id": 21
+      }
+    ],
+    "ru": [
+      {
+        "find": "отличный вопрос",
+        "id": 1
+      },
+      {
+        "find": "надеюсь, это поможет",
+        "id": 1
+      },
+      {
+        "find": "как языковая модель",
+        "id": 1
+      },
+      {
+        "find": "не просто",
+        "id": 4
+      },
+      {
+        "find": "не только",
+        "id": 4
+      },
+      {
+        "find": "в современном мире",
+        "id": 9
+      },
+      {
+        "find": "в эпоху цифровизации",
+        "id": 9
+      },
+      {
+        "find": "стремительно меняющегося мира",
+        "id": 9
+      },
+      {
+        "find": "в заключение",
+        "id": 9
+      },
+      {
+        "find": "подводя итог",
+        "id": 9
+      },
+      {
+        "find": "играет ключевую роль",
+        "id": 11
+      },
+      {
+        "find": "открывает новые горизонты",
+        "id": 11
+      },
+      {
+        "find": "знаменует собой",
+        "id": 11
+      },
+      {
+        "find": "важно отметить",
+        "id": 17
+      },
+      {
+        "find": "стоит подчеркнуть",
+        "id": 17
+      },
+      {
+        "find": "следует отметить",
+        "id": 17
+      },
+      {
+        "find": "нельзя не отметить",
+        "id": 17
+      },
+      {
+        "find": "представляет собой",
+        "id": 16
+      },
+      {
+        "find": "является",
+        "id": 16
+      },
+      {
+        "find": "кроме того",
+        "id": 21
+      },
+      {
+        "find": "более того",
+        "id": 21
+      },
+      {
+        "find": "помимо этого",
+        "id": 21
+      }
+    ],
+    "tr": [
+      {
+        "find": "harika bir soru",
+        "id": 1
+      },
+      {
+        "find": "umarım bu yardımcı olur",
+        "id": 1
+      },
+      {
+        "find": "bir yapay zeka olarak",
+        "id": 1
+      },
+      {
+        "find": "sadece",
+        "id": 4
+      },
+      {
+        "find": "aynı zamanda",
+        "id": 4
+      },
+      {
+        "find": "günümüzün hızla değişen dünyasında",
+        "id": 9
+      },
+      {
+        "find": "dijital çağda",
+        "id": 9
+      },
+      {
+        "find": "sonuç olarak",
+        "id": 9
+      },
+      {
+        "find": "kritik bir rol oynamaktadır",
+        "id": 11
+      },
+      {
+        "find": "dönüm noktası",
+        "id": 11
+      },
+      {
+        "find": "yeni ufuklar",
+        "id": 11
+      },
+      {
+        "find": "önemle belirtmek gerekir",
+        "id": 17
+      },
+      {
+        "find": "belirtmekte fayda var",
+        "id": 17
+      },
+      {
+        "find": "bunun yanı sıra",
+        "id": 21
+      }
+    ],
+    "ja": [
+      {
+        "find": "素晴らしい質問",
+        "id": 1
+      },
+      {
+        "find": "お役に立てれば幸い",
+        "id": 1
+      },
+      {
+        "find": "お気軽にどうぞ",
+        "id": 1
+      },
+      {
+        "find": "だけでなく",
+        "id": 4
+      },
+      {
+        "find": "単なる",
+        "id": 4
+      },
+      {
+        "find": "いかがでしたか",
+        "id": 5
+      },
+      {
+        "find": "と言っても過言ではありません",
+        "id": 6
+      },
+      {
+        "find": "まとめると",
+        "id": 9
+      },
+      {
+        "find": "今後の展開に期待",
+        "id": 9
+      },
+      {
+        "find": "重要な役割を果たす",
+        "id": 11
+      },
+      {
+        "find": "多岐にわたる",
+        "id": 10
+      },
+      {
+        "find": "革新的な",
+        "id": 10
+      },
+      {
+        "find": "包括的な",
+        "id": 10
+      },
+      {
+        "find": "シームレス",
+        "id": 10
+      },
+      {
+        "find": "深掘り",
+        "id": 10
+      },
+      {
+        "find": "することが重要です",
+        "id": 17
+      },
+      {
+        "find": "と言えるでしょう",
+        "id": 17
+      },
+      {
+        "find": "ではないでしょうか",
+        "id": 17
+      },
+      {
+        "find": "ぜひ",
+        "id": 39
+      }
+    ],
+    "ko": [
+      {
+        "find": "좋은 질문입니다",
+        "id": 1
+      },
+      {
+        "find": "도움이 되셨기를",
+        "id": 1
+      },
+      {
+        "find": "언제든지 물어보세요",
+        "id": 1
+      },
+      {
+        "find": "뿐만 아니라",
+        "id": 4
+      },
+      {
+        "find": "단순히",
+        "id": 4
+      },
+      {
+        "find": "오늘날 빠르게 변화하는",
+        "id": 9
+      },
+      {
+        "find": "디지털 시대에",
+        "id": 9
+      },
+      {
+        "find": "결론적으로",
+        "id": 9
+      },
+      {
+        "find": "요약하자면",
+        "id": 9
+      },
+      {
+        "find": "중요한 역할을",
+        "id": 11
+      },
+      {
+        "find": "새로운 지평",
+        "id": 11
+      },
+      {
+        "find": "혁신적인",
+        "id": 10
+      },
+      {
+        "find": "핵심적인",
+        "id": 10
+      },
+      {
+        "find": "시너지",
+        "id": 10
+      },
+      {
+        "find": "패러다임",
+        "id": 10
+      },
+      {
+        "find": "하는 것이 중요합니다",
+        "id": 17
+      },
+      {
+        "find": "라고 할 수 있습니다",
+        "id": 17
+      },
+      {
+        "find": "게다가",
+        "id": 21
+      }
+    ],
+    "it": [
+      {
+        "find": "ottima domanda",
+        "id": 1
+      },
+      {
+        "find": "spero che questo ti sia utile",
+        "id": 1
+      },
+      {
+        "find": "non esitare a",
+        "id": 1
+      },
+      {
+        "find": "come modello linguistico",
+        "id": 1
+      },
+      {
+        "find": "non solo",
+        "id": 4
+      },
+      {
+        "find": "ma anche",
+        "id": 4
+      },
+      {
+        "find": "nel panorama attuale",
+        "id": 9
+      },
+      {
+        "find": "nell'era digitale",
+        "id": 9
+      },
+      {
+        "find": "in conclusione",
+        "id": 9
+      },
+      {
+        "find": "in sintesi",
+        "id": 9
+      },
+      {
+        "find": "svolge un ruolo cruciale",
+        "id": 11
+      },
+      {
+        "find": "svolge un ruolo fondamentale",
+        "id": 11
+      },
+      {
+        "find": "segna una svolta",
+        "id": 11
+      },
+      {
+        "find": "è importante sottolineare",
+        "id": 17
+      },
+      {
+        "find": "vale la pena notare",
+        "id": 17
+      },
+      {
+        "find": "a 360 gradi",
+        "id": 10
+      },
+      {
+        "find": "sinergia",
+        "id": 10
+      },
+      {
+        "find": "inoltre",
+        "id": 21
+      }
+    ]
+  },
+  "invisible": [
+    {
+      "cp": "U+200B",
+      "name": "ZERO WIDTH SPACE",
+      "action": "delete"
+    },
+    {
+      "cp": "U+200C",
+      "name": "ZERO WIDTH NON-JOINER",
+      "action": "delete",
+      "keep_scripts": [
+        "Arabic",
+        "Persian",
+        "Devanagari",
+        "Bengali",
+        "Gurmukhi",
+        "Gujarati",
+        "Oriya",
+        "Tamil",
+        "Telugu",
+        "Kannada",
+        "Malayalam",
+        "Sinhala",
+        "Syriac",
+        "Hebrew"
+      ],
+      "note": "Required letter-shaping character in Persian, Urdu, Kurdish and Indic scripts."
+    },
+    {
+      "cp": "U+200D",
+      "name": "ZERO WIDTH JOINER",
+      "action": "delete",
+      "keep_scripts": [
+        "Arabic",
+        "Persian",
+        "Devanagari",
+        "Bengali",
+        "Gurmukhi",
+        "Gujarati",
+        "Oriya",
+        "Tamil",
+        "Telugu",
+        "Kannada",
+        "Malayalam",
+        "Sinhala"
+      ],
+      "keep_in_emoji": true,
+      "note": "Builds emoji sequences and Indic conjuncts."
+    },
+    {
+      "cp": "U+2060",
+      "name": "WORD JOINER",
+      "action": "delete"
+    },
+    {
+      "cp": "U+FEFF",
+      "name": "BYTE ORDER MARK / ZERO WIDTH NO-BREAK SPACE",
+      "action": "delete"
+    },
+    {
+      "cp": "U+00AD",
+      "name": "SOFT HYPHEN",
+      "action": "delete"
+    },
+    {
+      "cp": "U+180E",
+      "name": "MONGOLIAN VOWEL SEPARATOR",
+      "action": "delete"
+    },
+    {
+      "cp": "U+2061-U+2064",
+      "name": "INVISIBLE MATH OPERATORS",
+      "action": "delete"
+    },
+    {
+      "cp": "U+206A-U+206F",
+      "name": "DEPRECATED FORMAT CHARACTERS",
+      "action": "delete"
+    },
+    {
+      "cp": "U+202A-U+202E",
+      "name": "BIDI EMBEDDING AND OVERRIDE",
+      "action": "delete",
+      "keep_scripts": [
+        "Arabic",
+        "Persian",
+        "Hebrew",
+        "Syriac"
+      ],
+      "note": "Sometimes used on purpose in right-to-left text."
+    },
+    {
+      "cp": "U+2066-U+2069",
+      "name": "BIDI ISOLATES",
+      "action": "delete",
+      "keep_scripts": [
+        "Arabic",
+        "Persian",
+        "Hebrew",
+        "Syriac"
+      ]
+    },
+    {
+      "cp": "U+E0000-U+E007F",
+      "name": "UNICODE TAG CHARACTERS",
+      "action": "delete",
+      "keep_in_emoji": true,
+      "note": "Can hide text; also used in subdivision flag emoji such as the flag of Scotland."
+    },
+    {
+      "cp": "U+00A0",
+      "name": "NO-BREAK SPACE",
+      "action": "space",
+      "keep_langs": [
+        "fr"
+      ]
+    },
+    {
+      "cp": "U+202F",
+      "name": "NARROW NO-BREAK SPACE",
+      "action": "space",
+      "keep_langs": [
+        "fr"
+      ]
+    },
+    {
+      "cp": "U+2007",
+      "name": "FIGURE SPACE",
+      "action": "space"
+    },
+    {
+      "cp": "U+2009",
+      "name": "THIN SPACE",
+      "action": "space",
+      "keep_langs": [
+        "fr"
+      ]
+    },
+    {
+      "cp": "U+200A",
+      "name": "HAIR SPACE",
+      "action": "space"
+    },
+    {
+      "cp": "U+3164",
+      "name": "HANGUL FILLER",
+      "action": "delete",
+      "keep_scripts": [
+        "Hangul"
+      ]
+    },
+    {
+      "cp": "U+FFA0",
+      "name": "HALFWIDTH HANGUL FILLER",
+      "action": "delete",
+      "keep_scripts": [
+        "Hangul"
+      ]
+    }
+  ],
+  "contexts": [
+    {
+      "mode": "academic",
+      "weight": 3.0,
+      "cap": 4,
+      "flags": "",
+      "regex": "\\\\cite[a-zA-Z]*\\{"
+    },
+    {
+      "mode": "academic",
+      "weight": 2.0,
+      "cap": 4,
+      "flags": "",
+      "regex": "\\bet al\\.?"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.5,
+      "cap": 4,
+      "flags": "",
+      "regex": "\\([A-Z][A-Za-z'\\-]+(?: et al\\.)?(?:,| and| &)?[^()\\n]{0,30}\\d{4}[a-z]?\\)"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.0,
+      "cap": 4,
+      "flags": "",
+      "regex": "\\[\\d+(?:\\s*[,\\u2013-]\\s*\\d+)*\\]"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.0,
+      "cap": 6,
+      "flags": "i",
+      "regex": "\\b(abstract|methodology|literature review|hypothes[ie]s|empirical|dataset|baselines?|ablation|statistically significant|in this (paper|study|thesis|work)|participants|findings)\\b"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.2,
+      "cap": 4,
+      "flags": "i",
+      "regex": "\\bp\\s*[<=]\\s*0?\\.\\d+"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.0,
+      "cap": 4,
+      "flags": "i",
+      "regex": "\\b(we (propose|present|show|find|demonstrate|introduce|evaluate|hypothesi[sz]e)|our (results|findings|method|approach|experiments|analysis))\\b"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.0,
+      "cap": 4,
+      "flags": "",
+      "regex": "\\b(Table|Figure|Fig\\.|Eq\\.|Section) \\d"
+    },
+    {
+      "mode": "academic",
+      "weight": 1.2,
+      "cap": 4,
+      "flags": "",
+      "regex": "(本文|研究表明|实验结果|文献综述|论文|پژوهش|مقاله|روش‌شناسی|فرضیه|یافته‌ها|en este (artículo|estudio)|metodología|dans cet article|méthodologie|in dieser (Arbeit|Studie)|Methodik|в данной (статье|работе)|исследовани)"
+    },
+    {
+      "mode": "grant",
+      "weight": 3.0,
+      "cap": 5,
+      "flags": "i",
+      "regex": "\\b(specific aims?|aim [123]\\b|intellectual merit|broader impacts?|central hypothesis|long-term goal|project (summary|description)|preliminary (data|results)|the objective of this (application|proposal)|principal investigator|work packages?|significance and innovation)\\b"
+    },
+    {
+      "mode": "legal",
+      "weight": 1.2,
+      "cap": 8,
+      "flags": "i",
+      "regex": "\\b(shall|hereby|herein|hereinafter|hereto|thereof|whereas|pursuant to|notwithstanding|indemnif\\w+|governing law|terms and conditions|liabilit(y|ies)|warrant(y|ies)|the parties|this agreement|licensee|licensor|jurisdiction|breach)\\b"
+    },
+    {
+      "mode": "legal",
+      "weight": 2.0,
+      "cap": 4,
+      "flags": "m",
+      "regex": "^\\s*(Section|Article|Clause)\\s+\\d"
+    },
+    {
+      "mode": "medical",
+      "weight": 1.0,
+      "cap": 8,
+      "flags": "i",
+      "regex": "\\b(\\d+\\s?(mg|mcg|ml|IU)\\b|dosage|doses?|patients?|clinical|diagnos\\w+|symptoms?|therap(y|ies)|side effects?|contraindicat\\w+|physicians?|healthcare provider|prescri\\w+|chronic|syndrome|medication)\\b"
+    },
+    {
+      "mode": "technical",
+      "weight": 3.0,
+      "cap": 4,
+      "flags": "m",
+      "regex": "^\\s*(```|~~~)"
+    },
+    {
+      "mode": "technical",
+      "weight": 0.6,
+      "cap": 8,
+      "flags": "",
+      "regex": "`[^`\\n]+`"
+    },
+    {
+      "mode": "technical",
+      "weight": 0.6,
+      "cap": 8,
+      "flags": "i",
+      "regex": "\\b(install|npm|pip|yarn|docker|kubectl|git|API|endpoints?|CLI|SDK|config(uration)?|repository|deploy(ment)?|runtime|parameters?|environment variables?|localhost|JSON|YAML|HTTP|README|debug|stack trace|command line|terminal|build)\\b"
+    },
+    {
+      "mode": "technical",
+      "weight": 2.0,
+      "cap": 4,
+      "flags": "m",
+      "regex": "^\\s*\\$ \\w"
+    },
+    {
+      "mode": "technical",
+      "weight": 0.8,
+      "cap": 6,
+      "flags": "",
+      "regex": "\\b[\\w-]+\\.(py|js|ts|tsx|json|ya?ml|toml|sh|go|rs|java|rb|php|cpp|md)\\b"
+    },
+    {
+      "mode": "social",
+      "weight": 1.2,
+      "cap": 8,
+      "flags": "u",
+      "regex": "(^|\\s)#[\\p{L}\\p{N}_]{2,}"
+    },
+    {
+      "mode": "social",
+      "weight": 1.0,
+      "cap": 5,
+      "flags": "",
+      "regex": "(^|\\s)@[A-Za-z0-9_.]{2,}"
+    },
+    {
+      "mode": "social",
+      "weight": 1.2,
+      "cap": 6,
+      "flags": "i",
+      "regex": "\\b(link in bio|follow (me|us|for)|like and subscribe|repost|reels?|DM (me|us)|tag (a friend|someone)|swipe|giveaway|subscribers|followers|comment below|new post)\\b"
+    },
+    {
+      "mode": "email",
+      "weight": 3.0,
+      "cap": 1,
+      "flags": "i",
+      "regex": "^\\s*(hi|hello|hey|dear|good (morning|afternoon|evening))\\b[^\\n]{0,40}[,!]?\\s*(\\n|$)"
+    },
+    {
+      "mode": "email",
+      "weight": 3.0,
+      "cap": 1,
+      "flags": "im",
+      "regex": "^\\s*(best|thanks|thank you|regards|best regards|kind regards|cheers|sincerely|warmly|all the best)[,!.]?\\s*$"
+    },
+    {
+      "mode": "email",
+      "weight": 3.0,
+      "cap": 1,
+      "flags": "im",
+      "regex": "^subject:"
+    },
+    {
+      "mode": "email",
+      "weight": 1.0,
+      "cap": 4,
+      "flags": "i",
+      "regex": "\\b(attached|following up|circling back|per our (call|conversation)|as discussed|let me know if|looking forward to)\\b"
+    },
+    {
+      "mode": "resume",
+      "weight": 3.0,
+      "cap": 4,
+      "flags": "im",
+      "regex": "^\\s*#*\\s*(work experience|experience|education|skills|certifications|professional summary|summary|projects|languages)\\s*:?\\s*$"
+    },
+    {
+      "mode": "resume",
+      "weight": 2.0,
+      "cap": 4,
+      "flags": "i",
+      "regex": "\\b(responsible for|years of experience|proven track record|results-driven|cover letter|I am writing to (apply|express)|hiring manager|the position of|curriculum vitae)\\b"
+    },
+    {
+      "mode": "resume",
+      "weight": 1.5,
+      "cap": 6,
+      "flags": "m",
+      "regex": "^\\s*[-*\\u2022]\\s+(Led|Managed|Built|Developed|Designed|Spearheaded|Increased|Reduced|Launched|Created|Implemented|Drove|Owned|Coordinated|Delivered)\\b"
+    },
+    {
+      "mode": "business",
+      "weight": 0.8,
+      "cap": 10,
+      "flags": "i",
+      "regex": "\\b(Q[1-4]|quarter(ly)?|revenue|KPIs?|OKRs?|stakeholders?|roadmap|go-to-market|ROI|budget|forecast|sales pipeline|customers?|clients?|market share|strateg(y|ic)|margins?|headcount|leadership team|deliverables?|partnership|announce\\w*)\\b"
+    },
+    {
+      "mode": "creative",
+      "weight": 3.0,
+      "cap": 4,
+      "flags": "i",
+      "regex": "[\"“][^\"”\\n]{2,140}[,.!?][\"”]\\s*(she|he|they|I|[A-Z][a-z]+) (said|asked|whispered|shouted|muttered|replied|said softly)"
+    },
+    {
+      "mode": "creative",
+      "weight": 1.0,
+      "cap": 8,
+      "flags": "i",
+      "regex": "\\b(she|he) (said|whispered|smiled|frowned|walked|turned|felt|remembered|stared|laughed)\\b"
+    },
+    {
+      "mode": "creative",
+      "weight": 3.0,
+      "cap": 2,
+      "flags": "im",
+      "regex": "^\\s*(chapter \\w+|prologue|epilogue)\\b"
+    },
+    {
+      "mode": "ux",
+      "weight": 2.0,
+      "cap": 6,
+      "flags": "",
+      "regex": "\\{\\{?[a-zA-Z_][\\w.]*\\}?\\}|%[sd@]"
+    },
+    {
+      "mode": "ux",
+      "weight": 2.0,
+      "cap": 8,
+      "flags": "m",
+      "regex": "^\\s*(Save|Cancel|Try again|Sign in|Sign up|Log in|Continue|Next|Back|Submit|Retry|Delete|Undo|Got it|Learn more)\\s*$"
+    },
+    {
+      "mode": "informal",
+      "weight": 1.5,
+      "cap": 6,
+      "flags": "i",
+      "regex": "\\b(lol|lmao|omg|tbh|ngl|idk|imo|imho|btw|brb|gonna|wanna|kinda|sorta|y'all|dude|bruh|lowkey|fr)\\b"
+    },
+    {
+      "mode": "informal",
+      "weight": 1.0,
+      "cap": 4,
+      "flags": "",
+      "regex": "[!?]{2,}"
+    }
+  ],
+  "sources": "See CREDITS.md."
+}
