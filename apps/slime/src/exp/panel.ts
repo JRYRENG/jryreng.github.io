@@ -145,7 +145,7 @@ export class ExpPanel {
         h("p", { class: "note" }, "Amounts (families blend):"),
         ...([["percussion", "Branching (percussion)"], ["bloom", "Bloom"], ["pulse", "Pulse"], ["fracture", "Fracture"], ["atmosphere", "Atmosphere"], ["chop", "Sample chop"]] as [Family, string][])
           .map(([f, l]) => slider(l, am[f], 0, 1, 0.01, v => { am[f] = v; change(); }, pct)),
-        toggle("Fast response (simulation ≥ 4× while on)", s.fast, v => { s.fast = v; change(); }));
+        toggle("Fast response (simulation ≥ 20× while on)", s.fast, v => { s.fast = v; change(); }));
       sub("Advanced");
       const num = (label: string, k: "fusionR" | "persistence" | "reinforce" | "budget" | "shootSpeed" | "branch" | "angular" | "bloomRate" | "curl" | "extent" | "drift" | "sigSpeed" | "sigAtten" | "chopContract" | "flow" | "segments" | "ripple" | "rippleR" | "cohesion" | "tipDisperse" | "conversion", min: number, max: number, step: number, fmt: (v: number) => string, tip = "") => { const r = slider(label, m[k], min, max, step, v => { m[k] = v; change(); }, fmt); r.title = tip; return r; };
       cur.append(h("p", { class: "note" }, "Nodal signals (waves start at the food the organism holds and travel through it)"),

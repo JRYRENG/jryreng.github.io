@@ -105,8 +105,10 @@ export function loadMap(m: MapData, seed = S.seed, fit = true) {
 /** Living Canvas runs get a new seed each time, so the same spores grow a different network; the seed is shown so a run can be repeated (Advanced). Competition keeps its fixed seed. */
 const freshSeed = () => 1 + Math.floor(Math.random() * 999998);
 export const storyRate = () => (STORY_TICKS / (S.duration * 60)) * S.speed;
-/** While experiments run in Living Canvas, "fast response" keeps the simulation at ≥ 32 ticks/s so it can answer the music. */
-const runRate = () => (S.mode === "control" && exp.active && exp.s.fast ? Math.max(S.rate, 32) : S.rate);
+/** While experiments run in Living Canvas, "fast response" keeps the simulation at ≥ FAST_TICKS ticks/s so its growth keeps pace with a song
+ *  (160 = 20× the 10-minute Living Canvas story rate of 8 ticks/s; was 32). */
+export const FAST_TICKS = 160;
+const runRate = () => (S.mode === "control" && exp.active && exp.s.fast ? Math.max(S.rate, FAST_TICKS) : S.rate);
 let sentRate = 0;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function setRunning(r: boolean) {
