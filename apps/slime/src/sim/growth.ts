@@ -388,10 +388,19 @@ export class Growth {
       }
     }
   }
-  /** Wipes a path's trail and vein (and the soft halo the splats laid around it). */
+  /** Takes a path's trail and vein (and the soft halo the splats laid around it) back down to the level of the slime
+   *  around it, sampled on a ring 3-4 cells out, so a vanished line leaves no darker groove and never cuts a tube it crossed. */
   private erase(e: Engine, p: Path) {
-    for (const k of p.cells) { const x = k % e.w, y = (k / e.w) | 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= e.w || Y >= e.h) continue; const i = Y * e.w + X; e.C[i] *= 0.1; e.vein[i] *= 0.3; if (e.E) e.E[i] *= 0.3; } }
+    const on = new Set<number>();
+    for (const k of p.cells) { const x = k % e.w, y = (k / e.w) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < e.w && Y < e.h) on.add(Y * e.w + X); } }
+    const amb = (x: number, y: number) => {   // median-free ambient: mean of the ring cells that are not on the path
+      let c = 0, v = 0, en = 0, n = 0;
+      for (let j = 0; j < 16; j++) { const a = (j / 16) * Math.PI * 2, R = j % 2 ? 4 : 3, X = Math.round(x + R * Math.cos(a)), Y = Math.round(y + R * Math.sin(a));
+        if (X < 0 || Y < 0 || X >= e.w || Y >= e.h) continue; const i = Y * e.w + X; if (on.has(i)) continue; c += e.C[i]; v += e.vein[i]; if (e.E) en += e.E[i]; n++; }
+      return n ? [c / n, v / n, en / n] : [0, 0, 0];
+    };
+    for (const i of on) { const [c, v, en] = amb(i % e.w, (i / e.w) | 0);
+      if (e.C[i] > c) e.C[i] = c; if (e.vein[i] > v) e.vein[i] = v; if (e.E && e.E[i] > en) e.E[i] = en; }
   }
   /** A junction: a living cell where at least three separate tubes meet (a ring around it, radius 4, 7 or 10 for thicker
    *  tubes, crosses ≥ 3 living arcs). */
