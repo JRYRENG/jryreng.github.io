@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Screen Recorder</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="recorder">
+  <header>
+    <h1><span class="dot"></span> Screen Recorder</h1>
+    <div id="status" class="status">Ready</div>
+  </header>
+
+  <!-- Step 1: choose a source -->
+  <section id="stepPick" class="step">
+    <div class="card">
+      <h2>Choose what to share</h2>
+      <p>Pick an entire screen, a window, or a Chrome tab. To record system audio, tick
+        <b>"Also share system audio"</b> (entire screen, Windows/ChromeOS) or <b>"Also share tab audio"</b> (tabs) in Chrome's picker.</p>
+      <div class="inline-settings">
+        <label class="toggle"><input type="checkbox" id="optRegion"><span class="switch"></span> Select a region after choosing</label>
+        <label class="toggle"><input type="checkbox" id="optSystemAudio"><span class="switch"></span> System / tab audio</label>
+        <label class="toggle"><input type="checkbox" id="optMic"><span class="switch"></span> Microphone</label>
+      </div>
+      <div class="save-settings">
+        <div class="label">Save recordings to</div>
+        <div class="row wrap">
+          <select id="optSaveTarget">
+            <option value="folder">A folder I choose</option>
+            <option value="ask">Ask every time</option>
+            <option value="downloads">Downloads folder</option>
+          </select>
+          <button id="btnChooseFolder">Choose folder…</button>
+          <span id="folderName" class="muted"></span>
+        </div>
+        <label class="toggle"><input type="checkbox" id="optAutoSave"><span class="switch"></span> Save automatically when stopped</label>
+        <p class="hint">Tip: to save to your D: drive, click "Choose folder…" and pick a folder such as <code>D:\Recordings</code>.
+          When Chrome asks, choose <b>"Allow on every visit"</b> so it doesn't ask again.</p>
+      </div>
+      <button id="btnPick" class="primary big">Choose screen…</button>
+      <p id="pickError" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- Step 2: select a region on a live preview -->
+  <section id="stepRegion" class="step" hidden>
+    <p class="instructions">Drag on the preview to select the area to record. Drag inside the box to move it, or the corners to resize.</p>
+    <div id="stage" class="stage">
+      <video id="preview" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="toolbar">
+      <span id="selInfo" class="sel-info">No selection: whole screen</span>
+      <span class="spacer"></span>
+      <button id="btnClearSel">Clear selection</button>
+      <button id="btnCancel">Cancel</button>
+      <button id="btnRecord" class="primary"><span class="dot small"></span> Start recording</button>
+    </div>
+  </section>
+
+  <!-- Step 3: recording -->
+  <section id="stepRecording" class="step" hidden>
+    <div class="card center">
+      <div class="rec-indicator"><span class="dot pulse"></span> <span id="recLabel">Recording</span></div>
+      <div id="timer" class="timer">00:00</div>
+      <div id="recInfo" class="muted"></div>
+      <div class="toolbar center">
+        <button id="btnMuteSys" class="toggle-btn" hidden>System audio: on</button>
+        <button id="btnMuteMic" class="toggle-btn" hidden>Mic: on</button>
+      </div>
+      <div class="toolbar center">
+        <button id="btnPause">Pause</button>
+        <button id="btnStop" class="danger big">Stop</button>
+      </div>
+      <p class="muted">You can switch to another tab or app. Recording keeps going until you press Stop
+        here or "Stop sharing" in Chrome's bar.</p>
+    </div>
+  </section>
+
+  <!-- Step 4: result -->
+  <section id="stepDone" class="step" hidden>
+    <div class="card">
+      <h2>Recording finished</h2>
+      <video id="result" controls playsinline></video>
+      <p id="saveStatus" class="save-status" hidden></p>
+      <div class="toolbar">
+        <span id="resultInfo" class="muted"></span>
+        <span class="spacer"></span>
+        <button id="btnNew">New recording</button>
+        <button id="btnSaveAs">Save as…</button>
+        <button id="btnDownload" class="primary">Save</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="shared.js"></script>
+  <script src="folder-store.js"></script>
+  <script src="recorder.js"></script>
+</body>
+</html>

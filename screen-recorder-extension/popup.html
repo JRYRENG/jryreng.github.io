@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="popup">
+  <h1><span class="dot"></span> Screen Recorder</h1>
+
+  <div class="field">
+    <div class="label">What to record</div>
+    <div class="segmented">
+      <label><input type="radio" name="mode" value="full"><span>Full screen / window</span></label>
+      <label><input type="radio" name="mode" value="region"><span>Select a region</span></label>
+    </div>
+  </div>
+
+  <div class="field">
+    <div class="label">Audio</div>
+    <label class="toggle"><input type="checkbox" id="systemAudio"><span class="switch"></span> System / tab audio</label>
+    <label class="toggle"><input type="checkbox" id="mic"><span class="switch"></span> Microphone</label>
+  </div>
+
+  <div class="row">
+    <div class="field half">
+      <div class="label">Format</div>
+      <select id="format">
+        <option value="webm">WebM</option>
+        <option value="mp4">MP4</option>
+      </select>
+    </div>
+    <div class="field half">
+      <div class="label">Quality</div>
+      <select id="quality">
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="max">Max</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <div class="label">Save to</div>
+    <select id="saveTarget">
+      <option value="folder">A folder I choose (e.g. D:\Recordings)</option>
+      <option value="ask">Ask every time</option>
+      <option value="downloads">Downloads folder</option>
+    </select>
+    <div id="folderNote" class="hint"></div>
+    <label class="toggle"><input type="checkbox" id="autoSave"><span class="switch"></span> Save automatically when stopped</label>
+  </div>
+
+  <button id="start" class="primary big">Start</button>
+  <p class="hint">Shortcut: Alt+Shift+R opens this menu.</p>
+
+  <script src="shared.js"></script>
+  <script src="folder-store.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
