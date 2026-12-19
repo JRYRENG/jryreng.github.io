@@ -7,7 +7,7 @@ A recurring series of animated science shorts (1080×1920, 30 fps, 25–45 s). T
 | Step | Tool | Ideas borrowed from |
 |---|---|---|
 | Script, captions, sources | `episodes/<id>/episode.json` (hand-written, plain language, checked with unslop) | claude-shorts-skills, unslop |
-| Narration | `tools/tts.py`: Kokoro (kokoro-onnx, local), one clip per line, so it gives exact line timings | MoneyPrinterTurbo (Kokoro backend, TTS → subtitles flow) |
+| Narration | `tools/tts.py`: Kokoro (kokoro-onnx, local) with misaki British G2P, one clip per line (exact line + word timings), no saturation | MoneyPrinterTurbo (Kokoro backend, TTS → subtitles flow) |
 | Animation | Remotion 4 + three.js, rendered at 360×640 and upscaled ×3 with pixelated filtering; ink outlines, bloom, paper grain, ordered dither (`src/engine`) | claude-shorts / cartoon-3d-short (camera grammar, safe zones) |
 | In-scene captions | `src/engine/captions.ts`: pixel-font text planes placed in the 3D scene, dither-in and crumble-out | MoneyPrinterTurbo subtitles |
 | Music + SFX | `tools/audio.py`: procedural score and sound design in numpy, cued to word timings, voice ducking | cartoon-3d-short (cue list, the music resolves on the last frame) |
@@ -39,7 +39,7 @@ tools/render.sh Ep01Voice out/ep01-cochlea/video_voice.mp4
 tools/finish.sh out/ep01-cochlea/video_voice.mp4 out/ep01-cochlea/audio/mix_voice.wav "out/final/<Title> (Narrated).mp4"
 ```
 
-Each episode has two compositions: `EpNNVoice` (narration, no captions) and `EpNNCaptions` (captions in the scene, music and SFX, no voice). For a new episode:
+The final cut is `EpNNCaptions` (captions in the scene) muxed with `mix_voice.wav` (narration + music + SFX). Captions are exact splits of each spoken line; tts.py writes per-word times (misaki phoneme counts, snapped to the real comma pauses) so each chunk lands on its first word. For a new episode:
 
 1. Copy `episodes/ep01-cochlea` and `src/episodes/ep01`.
 2. Write the shots as `Shot` objects, which are a three.js scene plus `update(localTime)`.

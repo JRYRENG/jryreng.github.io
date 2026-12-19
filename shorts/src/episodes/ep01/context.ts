@@ -5,42 +5,51 @@ import { freqColor } from "../../engine/util";
 
 export const FPS = 30;
 export const LOOP = 0.8;  // seconds of dissolve from the last shot back into the first frame
-export const OUTRO = 4.6;   // seconds of wordless finale (full-ear cutaway) after the last line
+export const OUTRO = 0.5;   // seconds held after the last line before/into the loop
 export const DURATION = Math.round((timing.duration + OUTRO) * FPS) / FPS;
 
-type Line = { id: string; text: string; caption: string[]; start: number; end: number; gapAfter: number };
+type Line = { id: string; text: string; caption: string[]; start: number; end: number; gapAfter: number; words?: number[] };
 export const LINES: Record<string, Line> = {};
 for (const l of episode.lines) {
   const tm = timing.lines.find((x) => x.id === l.id)!;
-  LINES[l.id] = { ...l, start: tm.start, end: tm.end } as Line;
+  LINES[l.id] = { ...l, start: tm.start, end: tm.end, words: (tm as { words?: number[] }).words } as Line;
 }
 
-/** Approximate start time of word i of a line (proportional to characters spoken). */
+/** Start time of word i of a line (from tts.py's pause-snapped word timings, else by characters). */
 export function wordT(id: string, i: number) {
   const L = LINES[id]; const words = L.text.split(/\s+/);
+  if (L.words && L.words.length === words.length) return L.words[Math.min(i, words.length - 1)];
   const total = L.text.length; let c = 0;
   for (let k = 0; k < Math.min(i, words.length); k++) c += words[k].length + 1;
   return L.start + (L.end - L.start) * (c / total);
 }
 
+/** Start time of the first word of a line that starts with `w` (case/punctuation ignored). */
+export function wordOf(id: string, w: string, nth = 0) {
+  const words = LINES[id].text.split(/\s+/).map((x) => x.toLowerCase().replace(/[^a-z']/g, ""));
+  let n = -1;
+  const i = words.findIndex((x) => x === w.toLowerCase() && ++n === nth);
+  if (i < 0) throw new Error(`word ${w} not in line ${id}`);
+  return wordT(id, i);
+}
+
 const ACCENT: Record<string, string> = {
-  hook: "#ffd27a", canal: "#ff9db0", bones: "#f3dca6", unroll: "#7fd8ff", treble: "#b58cff",
+  hook: "#ffd27a", map: "#ff9db0", bones: "#f3dca6", unroll: "#7fd8ff", treble: "#b58cff",
   bass: "#ff7a5c", place: "#9dffb8", hair: "#ffe14d", reveal: "#ffd27a",
 };
 export { freqColor };
 
-/** Caption cues: each line's caption chunks spread over the line, weighted by length. */
+/** Caption cues: each chunk is an exact run of the line's words, shown from its first spoken word
+ *  until the next chunk starts (the last one lingers a little into the gap). */
 export function captionCues(): CaptionCue[] {
   const cues: CaptionCue[] = [];
   for (const l of Object.values(LINES)) {
-    const span = l.end - l.start + Math.min(0.5, l.gapAfter * 0.8);
-    const total = l.caption.reduce((a, c) => a + c.length + 6, 0);
-    let t = l.start - 0.05;
-    for (const c of l.caption) {
-      const d = span * ((c.length + 6) / total);
-      cues.push({ text: c, start: t, end: t + d - 0.08, accent: ACCENT[l.id] });
-      t += d;
-    }
+    let wi = 0;
+    const starts = l.caption.map((c) => { const s = wordT(l.id, wi) - 0.06; wi += c.split(/\s+/).length; return s; });
+    l.caption.forEach((c, k) => {
+      const end = k + 1 < starts.length ? starts[k + 1] - 0.02 : l.end + Math.min(0.45, l.gapAfter * 0.8);
+      cues.push({ text: c, start: starts[k], end, accent: ACCENT[l.id] });
+    });
   }
   return cues;
 }

@@ -1,136 +1,150 @@
 {
-  "id": "ep01-cochlea",
-  "title": "Your Ear Sorts Music Before Your Brain Hears It",
-  "voice": {
-    "engine": "kokoro",
-    "voice": "bm_daniel",
-    "lang": "en-gb",
-    "speed": 1.0
+ "id": "ep01-cochlea",
+ "title": "Your Ear Sorts Music Before Your Brain Hears It",
+ "voice": {
+  "engine": "kokoro",
+  "voice": "bm_daniel",
+  "lang": "en-gb",
+  "speed": 0.92
+ },
+ "lines": [
+  {
+   "id": "hook",
+   "text": "Your body separates music into frequencies before it reaches your brain.",
+   "caption": [
+    "Your body separates",
+    "music into frequencies",
+    "before it reaches",
+    "your brain"
+   ],
+   "gapAfter": 0.45
   },
-  "lines": [
-    {
-      "id": "hook",
-      "text": "Your body separates music into frequencies before it ever reaches your brain.",
-      "caption": [
-        "Your body sorts",
-        "music into",
-        "frequencies",
-        "before your brain",
-        "hears it"
-      ],
-      "gapAfter": 0.35
-    },
-    {
-      "id": "canal",
-      "text": "Sound rushes into your ear and drums on a thin membrane.",
-      "caption": [
-        "Sound drums on",
-        "a thin membrane"
-      ],
-      "gapAfter": 0.2
-    },
-    {
-      "id": "bones",
-      "text": "Three tiny bones pass the shake inward, to a spiral full of fluid called the cochlea.",
-      "caption": [
-        "Three tiny bones",
-        "pass the shake in",
-        "to the cochlea"
-      ],
-      "gapAfter": 0.45
-    },
-    {
-      "id": "unroll",
-      "text": "Unroll it, and there's a ribbon running its whole length.",
-      "caption": [
-        "Unroll it",
-        "one long ribbon"
-      ],
-      "gapAfter": 0.3
-    },
-    {
-      "id": "treble",
-      "text": "At the start, it's narrow and stiff, so it trembles for high notes.",
-      "caption": [
-        "Narrow and stiff",
-        "shakes for",
-        "high notes"
-      ],
-      "gapAfter": 0.2
-    },
-    {
-      "id": "bass",
-      "text": "At the far end, it's wide and loose, so it sways for bass.",
-      "caption": [
-        "Wide and loose",
-        "sways for bass"
-      ],
-      "gapAfter": 0.3
-    },
-    {
-      "id": "place",
-      "text": "Every note lands in its own spot.",
-      "caption": [
-        "Every note",
-        "lands in its spot"
-      ],
-      "gapAfter": 0.3
-    },
-    {
-      "id": "hair",
-      "text": "There, rows of hair cells tip their tiny hairs, little gates pop open, and the shaking becomes an electrical signal.",
-      "caption": [
-        "Hair cells bend",
-        "tiny gates open",
-        "shaking becomes",
-        "a signal"
-      ],
-      "gapAfter": 0.4
-    },
-    {
-      "id": "reveal",
-      "text": "So before your brain hears a single note, a spiral the size of a pea has already sorted the song.",
-      "caption": [
-        "A spiral the",
-        "size of a pea",
-        "already sorted",
-        "the song"
-      ],
-      "gapAfter": 0.0
-    }
+  {
+   "id": "map",
+   "text": "Sound travels down the ear canal, past the eardrum and three tiny bones, into a spiral called the cochlea, then up a nerve to your brain.",
+   "caption": [
+    "Sound travels down",
+    "the ear canal",
+    "past the eardrum",
+    "and three tiny bones",
+    "into a spiral",
+    "called the cochlea",
+    "then up a nerve",
+    "to your brain"
+   ],
+   "gapAfter": 0.95
+  },
+  {
+   "id": "bones",
+   "text": "The eardrum shakes, and the bones pass that shake into the cochlea.",
+   "caption": [
+    "The eardrum shakes",
+    "and the bones pass",
+    "that shake",
+    "into the cochlea"
+   ],
+   "gapAfter": 0.5
+  },
+  {
+   "id": "unroll",
+   "text": "Unroll it, and there's a ribbon running its whole length.",
+   "caption": [
+    "Unroll it",
+    "and there's a ribbon",
+    "running its",
+    "whole length"
+   ],
+   "gapAfter": 0.35
+  },
+  {
+   "id": "treble",
+   "text": "At the start, it's narrow and stiff, so it trembles for high notes.",
+   "caption": [
+    "At the start",
+    "it's narrow and stiff",
+    "so it trembles",
+    "for high notes"
+   ],
+   "gapAfter": 0.25
+  },
+  {
+   "id": "bass",
+   "text": "At the far end, it's wide and loose, so it sways for bass.",
+   "caption": [
+    "At the far end",
+    "it's wide and loose",
+    "so it sways",
+    "for bass"
+   ],
+   "gapAfter": 0.35
+  },
+  {
+   "id": "place",
+   "text": "Every note lands in its own spot.",
+   "caption": [
+    "Every note lands",
+    "in its own spot"
+   ],
+   "gapAfter": 0.4
+  },
+  {
+   "id": "hair",
+   "text": "There, hair cells bend, tiny gates pop open, and the shaking becomes an electrical signal.",
+   "caption": [
+    "There hair cells bend",
+    "tiny gates pop open",
+    "and the shaking",
+    "becomes an",
+    "electrical signal"
+   ],
+   "gapAfter": 0.5
+  },
+  {
+   "id": "reveal",
+   "text": "So before your brain hears a single note, a spiral the size of a pea has already sorted the song.",
+   "caption": [
+    "So before your brain",
+    "hears a single note",
+    "a spiral the",
+    "size of a pea",
+    "has already sorted",
+    "the song"
+   ],
+   "gapAfter": 0
+  }
+ ],
+ "sources": [
+  [
+   "Basilar membrane: narrow/stiff base = high frequencies, wide/flexible apex = low",
+   "https://en.wikipedia.org/wiki/Basilar_membrane"
   ],
-  "sources": [
-    [
-      "Basilar membrane: narrow/stiff base = high frequencies, wide/flexible apex = low",
-      "https://en.wikipedia.org/wiki/Basilar_membrane"
-    ],
-    [
-      "Tonotopy along the cochlea",
-      "https://en.wikipedia.org/wiki/Tonotopy"
-    ],
-    [
-      "Cochlear mechanics, base vs apex tuning (Altoè & Shera)",
-      "https://pmc.ncbi.nlm.nih.gov/articles/PMC7689495"
-    ],
-    [
-      "Hair cells, tip links, K+ influx through mechanotransduction channels",
-      "https://pubmed.ncbi.nlm.nih.gov/28915323/"
-    ],
-    [
-      "Hair cell numbers (~3,500 inner / ~11-12,000 outer)",
-      "https://bionumbers.hms.harvard.edu/bionumber.aspx?id=117129"
-    ],
-    [
-      "Cochlea ~35 mm uncoiled, 2.5-2.75 turns",
-      "https://www.batod.org.uk/resource/1-4-the-inner-ear/"
-    ],
-    [
-      "Cochlea about the size of a pea",
-      "https://openbooks.lib.msu.edu/introneuroscience1/chapter/auditory-system/"
-    ],
-    [
-      "Greenwood place-frequency function (used for the wave simulation)",
-      "https://en.wikipedia.org/wiki/Greenwood_function"
-    ]
+  [
+   "Tonotopy along the cochlea",
+   "https://en.wikipedia.org/wiki/Tonotopy"
+  ],
+  [
+   "Cochlear mechanics, base vs apex tuning (Altoè & Shera)",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC7689495"
+  ],
+  [
+   "Hair cells, tip links, K+ influx through mechanotransduction channels",
+   "https://pubmed.ncbi.nlm.nih.gov/28915323/"
+  ],
+  [
+   "Hair cell numbers (~3,500 inner / ~11-12,000 outer)",
+   "https://bionumbers.hms.harvard.edu/bionumber.aspx?id=117129"
+  ],
+  [
+   "Cochlea ~35 mm uncoiled, 2.5-2.75 turns",
+   "https://www.batod.org.uk/resource/1-4-the-inner-ear/"
+  ],
+  [
+   "Cochlea about the size of a pea",
+   "https://openbooks.lib.msu.edu/introneuroscience1/chapter/auditory-system/"
+  ],
+  [
+   "Greenwood place-frequency function (used for the wave simulation)",
+   "https://en.wikipedia.org/wiki/Greenwood_function"
   ]
+ ]
 }

@@ -2,7 +2,7 @@
 mixes: 'voice' (narration + ducked music + SFX) and 'captions' (music + SFX, no voice).
 Everything is synthesised locally with numpy (no samples, no API).
 Usage: python tools/audio.py episodes/ep01-cochlea out/ep01-cochlea/voice.wav out/ep01-cochlea/audio"""
-import json, sys, os
+import json, sys, os, re
 import numpy as np, soundfile as sf
 from scipy.signal import butter, sosfilt, fftconvolve
 
@@ -10,16 +10,18 @@ SR = 48000
 epdir, voice_path, outdir = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(outdir, exist_ok=True)
 ep = json.load(open(f"{epdir}/episode.json")); tm = json.load(open(f"{epdir}/timing.json"))
-OUTRO = 4.6  # wordless full-ear finale after the last line (matches context.ts)
+OUTRO = 0.5  # held after the last line into the loop (matches context.ts)
 DUR = round((tm["duration"] + OUTRO) * 30) / 30
 N = int(DUR * SR)
 L = {l["id"]: {**l, **next(x for x in tm["lines"] if x["id"] == l["id"])} for l in ep["lines"]}
 def wordT(i, k):
     l = L[i]; w = l["text"].split(); c = sum(len(x) + 1 for x in w[:k]); return l["start"] + (l["end"] - l["start"]) * c / len(l["text"])
-tCanal, tMid = L["canal"]["start"] - 0.25, L["bones"]["start"] - 0.1
+def wordOf(i, w):
+    ws = [re.sub(r"[^a-z']", "", x.lower()) for x in L[i]["text"].split()]; return wordT(i, ws.index(w))
+tMap = L["map"]["start"] - 0.3
+tCanal, tMid = L["bones"]["start"] - 0.25, wordOf("bones", "bones") - 0.25
 tUnroll, tMem = L["unroll"]["start"] - 0.2, L["treble"]["start"] - 0.15
 tHair, tReveal = L["hair"]["start"] - 0.15, L["reveal"]["start"] - 0.2
-tAnat = L["reveal"]["end"] + 0.15
 rng = np.random.default_rng(7)
 t_all = np.arange(N) / SR
 
@@ -68,7 +70,7 @@ for b in range(nbars):
         n = tone(mtof(m), 1.2, "bell") * np.exp(-np.arange(int(1.2 * SR)) / SR * 4.5)
         place(music, n * 0.028 * (0.85 + 0.3 * rng.random()), at + k * BAR / 8, pan=np.sin(k) * 0.5)
 # dynamics: thin during narration-dense middle, swell at the reveal, resolve on the last frame
-dyn = np.interp(t_all, [0, 3, tMem, tHair, tReveal, tAnat, tAnat + 1.5, DUR - 1.2, DUR], [0.9, 0.75, 0.7, 0.65, 0.9, 0.95, 1.1, 1.0, 0.9])
+dyn = np.interp(t_all, [0, 3, tMap + 1, tCanal, tMem, tHair, tReveal, DUR - 1.2, DUR], [0.9, 0.8, 0.85, 0.8, 0.7, 0.65, 0.9, 1.0, 0.9])
 music *= dyn[:, None]
 # final resolve chord lands on the last frame (and rings into the loop)
 res = sum(tone(mtof(m), 2.0, "warm") for m in [50, 57, 62, 66, 69]) * env_adsr(int(2.0 * SR), 0.02, 0.4, 0.5, 1.5)
@@ -93,13 +95,13 @@ place(sfx, whoosh(tMid - tCanal + 0.4, 200, 900) * 0.32, tCanal - 0.2)
 for k in range(int((tMid - tCanal) / 0.45)):
     th = tone(70, 0.35, "sine") * np.exp(-np.arange(int(0.35 * SR)) / SR * 14)
     place(sfx, th * 0.18, tCanal + 0.6 + k * 0.45)
-place(sfx, tone(52, 1.2) * np.exp(-np.arange(int(1.2 * SR)) / SR * 3.5) * 0.35, L["canal"]["end"] - 0.6)  # eardrum boom
+place(sfx, tone(52, 1.2) * np.exp(-np.arange(int(1.2 * SR)) / SR * 3.5) * 0.35, wordOf("bones", "shakes") - 0.05)  # eardrum boom
 # middle ear: little bone clicks in time with the rocking (2.4 Hz)
 for k in range(int((tUnroll - tMid) * 2.4)):
     x = bp(noise(0.05), 800, 2600) * np.exp(-np.arange(int(0.05 * SR)) / SR * 90)
     x += tone(1150, 0.05) * np.exp(-np.arange(int(0.05 * SR)) / SR * 70) * 0.5
     place(sfx, x * 0.2, tMid + 0.1 + k / 2.4, pan=-0.3 + 0.6 * (k % 3) / 2)
-cw = wordT("bones", 15)
+cw = wordOf("bones", "cochlea")
 for i, f in enumerate([1568, 2093, 2637, 3136]):  # watery glass shimmer when the cochlea lights up
     x = tone(f, 1.6, "bell") * np.exp(-np.arange(int(1.6 * SR)) / SR * 3) * (1 + 0.3 * np.sin(np.arange(int(1.6 * SR)) / SR * 30))
     place(sfx, x * 0.05, cw + i * 0.09, pan=-0.5 + i * 0.33)
@@ -126,21 +128,22 @@ for k in range(int((he - hs) * 1.25)):
     for j in range(5): place(sfx, tick * 0.12, at + j * 0.025, pan=-0.6 + j * 0.3)
     fz = hp(noise(0.35), 5000) * np.sin(np.linspace(0, np.pi, int(0.35 * SR))) ** 2
     place(sfx, fz * 0.04, at + 0.05)
-    if at > wordT("hair", 15) - 0.6:
+    if at > wordOf("hair", "electrical") - 0.6:
         n = int(0.16 * SR); tt = np.arange(n) / SR
         zap = np.sin(2 * np.pi * (1800 * tt - 4000 * tt * tt) + 3 * np.sin(2 * np.pi * 90 * tt)) * np.exp(-tt * 22)
         place(sfx, zap * 0.08, at + 0.25, pan=0.15)
 # reveal: pea pop, then a descending sparkle from base (treble) to apex (bass): the song sorted
-pea = wordT("reveal", 14)
+pea = wordOf("reveal", "pea")
 n = int(0.25 * SR); tt = np.arange(n) / SR
 place(sfx, np.sin(2 * np.pi * (900 * tt - 1500 * tt * tt)) * np.exp(-tt * 18) * 0.16, pea + 0.05)
-srt = wordT("reveal", 17)
+srt = wordOf("reveal", "sorted")
 for i, m in enumerate([93, 88, 86, 81, 76, 74, 69, 64, 62, 57]):
     x = tone(mtof(m), 1.0, "bell") * np.exp(-np.arange(SR) / SR * 4)
     place(sfx, x * 0.045, srt - 0.1 + i * 0.12, pan=0.7 - i * 0.14)
-# finale (full ear): the sound's journey, one cue per part as it lights up and its tag pops in
-A = {"pinna": 0.6, "canal": 0.9, "drum": 1.3, "bones": 1.6, "coch": 2.0, "nerve": 2.5, "brain": 3.0}
-place(sfx, whoosh(1.6, 200, 3000) * 0.16, tAnat - 0.1)                              # pull-back
+# the map (full ear, right after the hook): the sound's journey, one cue per part as it lights up and its tag pops in
+A = {"pinna": 0.35, **{k: wordOf("map", w) - tMap for k, w in [("canal", "ear"), ("drum", "eardrum"), ("bones", "three"), ("coch", "spiral"), ("nerve", "nerve"), ("brain", "brain")]}}
+tAnat = tMap
+place(sfx, whoosh(1.6, 200, 3000) * 0.16, tAnat - 0.3)                              # settle onto the map
 place(sfx, whoosh(0.7, 400, 1800) * 0.12, tAnat + A["pinna"], pan=-0.6)             # air into the outer ear
 n = int(0.4 * SR); tt = np.arange(n) / SR
 place(sfx, lp(noise(0.4), 140) * np.exp(-tt * 9) * 0.5 + np.sin(2 * np.pi * 70 * tt) * np.exp(-tt * 10) * 0.2, tAnat + A["drum"], pan=-0.3)
@@ -156,9 +159,10 @@ for k in range(6):
     place(sfx, zap * 0.05, tAnat + A["nerve"] + k * 0.11, pan=0.3 + 0.05 * k)
 x = sum(tone(mtof(m), 2.2, "warm") for m in [62, 66, 69, 74]) * env_adsr(int(2.2 * SR), 0.3, 0.5, 0.6, 1.2)
 place(sfx, x * 0.05, tAnat + A["brain"], pan=0.4)
-for i, tg in enumerate([0.6, 1.0, 1.35, 1.7, 2.05, 2.2, 2.6, 3.0]):                 # paper tag pops
+for i, tg in enumerate([A["pinna"], A["canal"], A["drum"], A["bones"], A["coch"], A["coch"] + 0.35, A["nerve"], A["brain"]]):                 # paper tag pops
     n = int(0.03 * SR); x = bp(noise(0.03), 2000, 6000) * np.exp(-np.arange(n) / SR * 150)
     place(sfx, x * 0.12, tAnat + tg, pan=-0.6 + i * 0.17)
+place(sfx, whoosh(1.0, 300, 2400) * 0.2, tCanal - 0.8)  # dive into the canal
 # loop: a soft rush back into the opening shot
 place(sfx, whoosh(1.2, 600, 2500) * 0.2, DUR - 1.0)
 sfx = reverb(sfx, 1.8, 0.22)
