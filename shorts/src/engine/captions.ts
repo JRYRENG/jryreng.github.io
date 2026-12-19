@@ -87,11 +87,11 @@ export class CaptionTrack {
   update(t: number) {
     for (const it of this.items) {
       const { start, end } = it.cue;
-      const vis = t > start - 0.05 && t < end + 0.12;
+      const vis = t > start - 0.02 && t < end + 0.05;
       it.mesh.visible = vis;
       if (!vis) continue;
-      it.mat.uniforms.inP.value = clamp((t - start) / 0.35);
-      it.mat.uniforms.outP.value = clamp((t - end + 0.12) / 0.24);
+      it.mat.uniforms.inP.value = clamp((t - start) / 0.18);
+      it.mat.uniforms.outP.value = clamp((t - end + 0.1) / 0.15);
       // tiny float, like a paper cut-out hanging on a thread
       // mostly ride with the camera (stays readable in frame), partly pinned in the world (parallax)
       const p = this.camAt(t - this.t0);
@@ -103,7 +103,7 @@ export class CaptionTrack {
       const follow = p.pos.clone().add(fwd.multiplyScalar(this.dist)).add(up.multiplyScalar(halfH * 2 * it.yOff));
       it.mesh.position.copy(it.base).lerp(follow, this.follow);
       it.mesh.quaternion.copy(it.baseQ).slerp(cam.quaternion, this.follow);
-      const bob = Math.sin((t - start) * 2.2) * 0.004 * this.dist + (1 - clamp((t - start) / 0.35)) * -0.012 * this.dist;
+      const bob = Math.sin((t - start) * 2.2) * 0.004 * this.dist + (1 - clamp((t - start) / 0.18)) * -0.012 * this.dist;
       it.mesh.position.add(up.normalize().multiplyScalar(bob));
     }
   }

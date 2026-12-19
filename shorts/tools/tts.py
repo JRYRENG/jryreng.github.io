@@ -61,7 +61,10 @@ def main():
     a = ap.parse_args()
     ep = json.load(open(a.episode))
     v = ep["voice"]; voice = a.voice or v["voice"]; speed = a.speed or v["speed"]
-    k = Kokoro(f"{MODELS}/kokoro-v1.0.onnx", f"{MODELS}/voices-v1.0.bin")
+    # kokoro-v1.0.timed.onnx = the stock model with its duration-predictor output exposed
+    # (tools/expose_durations.py), so every phoneme, and therefore every word, has its real start time
+    timed = os.path.exists(f"{MODELS}/kokoro-v1.0.timed.onnx")
+    k = Kokoro(f"{MODELS}/kokoro-v1.0{'.timed' if timed else ''}.onnx", f"{MODELS}/voices-v1.0.bin")
     g2p = misaki_en.G2P(trf=False, british=v.get("lang", "en-gb") == "en-gb", fallback=None)
     vs = style(k, voice)
     os.makedirs(a.outdir, exist_ok=True)
@@ -70,14 +73,21 @@ def main():
     out = [np.zeros(int(lead * SR))]; t = lead; timing = []
     for line in ep["lines"]:
         ph = g2p(line.get("say", line["text"]))[0]
-        audio, sr = k.create(ph, voice=vs, speed=speed, is_phonemes=True)
+        audio, sr, ptimes = k.create_timed(ph, voice=vs, speed=speed, is_phonemes=True)
         audio = resample_poly(audio, SR, sr)
+        words_ph = ph.split(" "); text_words = line.get("say", line["text"]).split()
+        real = None
+        if ptimes and len(ptimes) == len(ph) and len(words_ph) == len(text_words):
+            real, c = [], 0
+            for w in words_ph: real.append(ptimes[c].start); c += len(w) + 1
         # trim silence the model leaves at the ends
         thr = 0.01 * np.max(np.abs(audio))
         idx = np.where(np.abs(audio) > thr)[0]
-        audio = audio[max(0, idx[0] - 480): idx[-1] + 2400]
+        cut = max(0, idx[0] - 480)
+        audio = audio[cut: idx[-1] + 2400]
         audio = clean(audio, SR) * 0.8
-        wt = word_times(line.get("say", line["text"]), ph, audio, SR)
+        wt = [max(0.0, x - cut / SR) for x in real] if real else word_times(line.get("say", line["text"]), ph, audio, SR)
+        print(line["id"], "word timings:", "model" if real else "estimated")
         timing.append({"id": line["id"], "start": round(t, 3), "end": round(t + len(audio) / SR, 3), "words": [round(t + x, 3) for x in wt]})
         out.append(audio); t += len(audio) / SR
         gap = np.zeros(int(line.get("gapAfter", 0.3) * SR)); out.append(gap); t += len(gap) / SR

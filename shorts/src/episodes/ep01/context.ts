@@ -45,9 +45,10 @@ export function captionCues(): CaptionCue[] {
   const cues: CaptionCue[] = [];
   for (const l of Object.values(LINES)) {
     let wi = 0;
-    const starts = l.caption.map((c) => { const s = wordT(l.id, wi) - 0.06; wi += c.split(/\s+/).length; return s; });
+    // lead the voice slightly: the chunk is fully built by the time its first word is heard
+    const starts = l.caption.map((c) => { const s = wordT(l.id, wi) - 0.18; wi += c.split(/\s+/).length; return s; });
     l.caption.forEach((c, k) => {
-      const end = k + 1 < starts.length ? starts[k + 1] - 0.02 : l.end + Math.min(0.45, l.gapAfter * 0.8);
+      const end = k + 1 < starts.length ? starts[k + 1] : l.end + Math.min(0.45, l.gapAfter * 0.8);
       cues.push({ text: c, start: starts[k], end, accent: ACCENT[l.id] });
     });
   }
