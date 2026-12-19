@@ -1,0 +1,52 @@
+{
+ "voice": "bm_daniel",
+ "speed": 1.0,
+ "duration": 39.823,
+ "lines": [
+  {
+   "id": "hook",
+   "start": 0.15,
+   "end": 4.541
+  },
+  {
+   "id": "canal",
+   "start": 4.891,
+   "end": 8.362
+  },
+  {
+   "id": "bones",
+   "start": 8.562,
+   "end": 13.375
+  },
+  {
+   "id": "unroll",
+   "start": 13.825,
+   "end": 16.628
+  },
+  {
+   "id": "treble",
+   "start": 16.928,
+   "end": 20.556
+  },
+  {
+   "id": "bass",
+   "start": 20.756,
+   "end": 23.983
+  },
+  {
+   "id": "place",
+   "start": 24.283,
+   "end": 26.414
+  },
+  {
+   "id": "hair",
+   "start": 26.714,
+   "end": 33.339
+  },
+  {
+   "id": "reveal",
+   "start": 33.739,
+   "end": 39.223
+  }
+ ]
+}

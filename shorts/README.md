@@ -1,0 +1,53 @@
+# JRYRENG science shorts
+
+A recurring series of animated science shorts (1080×1920, 30 fps, 25–45 s). The look is pixel 3D with papercraft touches. Every frame, sound and voice line is made locally, with no stock footage and no paid APIs.
+
+## Pipeline
+
+| Step | Tool | Ideas borrowed from |
+|---|---|---|
+| Script, captions, sources | `episodes/<id>/episode.json` (hand-written, plain language, checked with unslop) | claude-shorts-skills, unslop |
+| Narration | `tools/tts.py`: Kokoro (kokoro-onnx, local), one clip per line, so it gives exact line timings | MoneyPrinterTurbo (Kokoro backend, TTS → subtitles flow) |
+| Animation | Remotion 4 + three.js, rendered at 360×640 and upscaled ×3 with pixelated filtering; ink outlines, bloom, paper grain, ordered dither (`src/engine`) | claude-shorts / cartoon-3d-short (camera grammar, safe zones) |
+| In-scene captions | `src/engine/captions.ts`: pixel-font text planes placed in the 3D scene, dither-in and crumble-out | MoneyPrinterTurbo subtitles |
+| Music + SFX | `tools/audio.py`: procedural score and sound design in numpy, cued to word timings, voice ducking | cartoon-3d-short (cue list, the music resolves on the last frame) |
+| Mux + loudness | `tools/finish.sh`: ffmpeg, loudnorm −14 LUFS, AAC, faststart | MoneyPrinterTurbo BGM mix |
+
+## Making an episode
+
+```bash
+npm install
+python3 -m venv ~/.venv-shorts && ~/.venv-shorts/bin/pip install kokoro-onnx soundfile scipy numpy
+# model files from github.com/thewh1teagle/kokoro-onnx releases -> ~/models
+```
+
+```bash
+~/.venv-shorts/bin/python tools/tts.py episodes/ep01-cochlea/episode.json out/ep01-cochlea --voice bm_daniel
+cp out/ep01-cochlea/timing.json episodes/ep01-cochlea/
+```
+
+```bash
+~/.venv-shorts/bin/python tools/audio.py episodes/ep01-cochlea out/ep01-cochlea/voice.wav out/ep01-cochlea/audio
+```
+
+```bash
+tools/still.sh Ep01Voice 300 out/stills/f300.png
+```
+
+```bash
+tools/render.sh Ep01Voice out/ep01-cochlea/video_voice.mp4
+tools/finish.sh out/ep01-cochlea/video_voice.mp4 out/ep01-cochlea/audio/mix_voice.wav "out/final/<Title> (Narrated).mp4"
+```
+
+Each episode has two compositions: `EpNNVoice` (narration, no captions) and `EpNNCaptions` (captions in the scene, music and SFX, no voice). For a new episode:
+
+1. Copy `episodes/ep01-cochlea` and `src/episodes/ep01`.
+2. Write the shots as `Shot` objects, which are a three.js scene plus `update(localTime)`.
+3. Key them to `wordT(line, wordIndex)`.
+4. Register the episode in `src/Root.tsx`.
+
+The video ends with a dissolve into the first frame, so it loops. The JRYRENG tag sits small in the final scene.
+
+## Episodes
+
+- **ep01-cochlea**: "Your Ear Sorts Music Before Your Brain Hears It". The sources are listed in `episode.json`.
