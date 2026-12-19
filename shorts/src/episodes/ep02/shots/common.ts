@@ -26,7 +26,8 @@ export function gelMat(opacity = 0.62) {
 export const PULSE_HZ = 1.0;
 export function twitch(t: number, phase = 0) {
   const u = ((t * PULSE_HZ - phase) % 1 + 1) % 1;
-  return u < 0.12 ? Math.sin((u / 0.12) * Math.PI / 2) : Math.exp(-(u - 0.12) * 7);
+  const ss = (x: number) => { x = clamp(x); return x * x * (3 - 2 * x); };
+  return u < 0.3 ? ss(u / 0.3) : 1 - ss((u - 0.3) / 0.6);
 }
 export const pulseIndex = (t: number, phase = 0) => Math.floor(t * PULSE_HZ - phase);
 
@@ -59,6 +60,7 @@ export class BendStrip {
 
 /** Pixel paper tag (canvas text). worldPerPx = world size of one low-res screen pixel at the viewing distance. */
 export function tag(text: string, worldPerPx: number, style: "paper" | "warn" | "dark" = "paper", fontPx = 13) {
+  fontPx = Math.max(16, fontPx);
   const c = document.createElement("canvas"); const g = c.getContext("2d")!;
   g.font = `700 ${fontPx}px PixelifySans`; const w = Math.ceil(g.measureText(text).width) + 10;
   c.width = w; c.height = fontPx + 8;
@@ -72,13 +74,24 @@ export function tag(text: string, worldPerPx: number, style: "paper" | "warn" | 
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(c.width * worldPerPx, c.height * worldPerPx), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.5, fog: false }));
-  m.renderOrder = 5; return m;
+  m.renderOrder = 5; m.userData.px = worldPerPx; return m;
 }
 export const pxAt = (dist: number, fov = 40) => (2 * dist * Math.tan((fov * Math.PI) / 360)) / 640;
 /** pop a tag in at t0 (scale bounce), keep it facing the camera */
 export function popTag(m: THREE.Mesh, cam: THREE.Camera, lt: number, t0: number, t1 = 1e9) {
   const k = clamp((lt - t0) / 0.22) * (1 - clamp((lt - t1) / 0.2));
-  m.visible = k > 0; m.scale.setScalar(Math.max(0.001, k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15 : 1));
+  m.visible = k > 0;
+  if (!m.visible) return;
+  const pc = cam as THREE.PerspectiveCamera;
+  if (!m.userData.base) m.userData.base = m.position.clone();
+  // keep labels out of the caption band (captions sit at ~66% up the frame, see Ep02.tsx)
+  const p = (m.userData.base as THREE.Vector3).clone(); const ndc = p.clone().project(pc);
+  if (ndc.y > 0.45 && ndc.y < 0.84 && ndc.z < 1) { ndc.y = ndc.y < 0.645 ? 0.42 : 0.88; p.copy(ndc.unproject(pc)); }
+  m.position.copy(p);
+  // one texel = one screen pixel at the tag's actual distance, so the pixel font stays crisp
+  const d = pc.position.distanceTo(p); const crisp = pxAt(d, pc.fov) / (m.userData.px || pxAt(d, pc.fov));
+  const pop = k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15 : 1;
+  m.scale.setScalar(Math.max(0.001, crisp * (k < 1 ? Math.round(pop * 4) / 4 : 1)));
   m.quaternion.copy(cam.quaternion);
 }
 
@@ -154,7 +167,7 @@ export function walker(speed = 0.62 /* cm/s, ETH walker 6.2 mm/s */, Rc = 0.5): 
       [L, R].forEach((e, i) => { feet[i].position.copy(e.p).add(v3(0, -0.2, 0)); feet[i].rotation.z = e.th * 0.8; });
       const lift = -Math.min(L.p.y, R.p.y) + 0.41;
       // forward progress along a circle inside the well (ratchets a little on each twitch)
-      const a = (t * speed + 0.05 * c) / Rc;
+      const a = (t * speed + 0.03 * Math.sin(t * Math.PI * 2 * PULSE_HZ)) / Rc;
       g.position.set(Math.cos(a) * Rc, lift, Math.sin(a) * Rc); g.rotation.y = -a - Math.PI / 2 + Math.PI;
       mm.emissiveIntensity = 0.9 * c;
     },
@@ -170,9 +183,9 @@ export function swimmer(R = 0.8): Robot {
   return {
     g: inner, muscle: mm,
     update(t) {
-      const c = twitch(t); const k = (Math.floor(t) % 2 ? 1 : -1) * (0.3 + 1.2 * c);
+      const c = twitch(t); const k = Math.sin(t * Math.PI * PULSE_HZ) * (0.35 + 0.9 * c);
       tail.set(k); band.set(k, 0.05, 0.85);
-      const a = t * 0.45; g.position.set(Math.cos(a) * R, 0.2, Math.sin(a) * R); g.rotation.y = -a - Math.PI / 2;
+      const a = t * 0.35 + 0.04 * Math.sin(t * Math.PI * 2 * PULSE_HZ); g.position.set(Math.cos(a) * R, 0.2, Math.sin(a) * R); g.rotation.y = -a - Math.PI / 2;
       mm.emissiveIntensity = 0.9 * c;
     },
   };
@@ -187,7 +200,7 @@ export function jumper(): Robot {
     update(t) {
       const c = twitch(t); const u = ((t * PULSE_HZ) % 1 + 1) % 1;
       const k = 1.3 - 1.0 * c; bow.set(k); band.set(k, -0.09, 0.85);
-      const hop = u < 0.5 ? Math.sin((u / 0.5) * Math.PI) * 0.5 : 0;  // ~5 mm
+      const hop = Math.sin(clamp((u - 0.18) / 0.55) * Math.PI) * 0.5;  // ~5 mm hop, eased
       const ends = bow.at(0.75, k).p.y; inner.position.y = 0.08 - 0 * ends + hop; inner.rotation.z = hop * 0.25;
       mm.emissiveIntensity = 0.9 * c;
     },
@@ -208,7 +221,7 @@ export function gripper(): Robot & { bead: THREE.Mesh } {
     g, muscle: mm, bead,
     update(t) {
       // hold a grip: contract on pulses, stay partly closed between them
-      const c = Math.max(twitch(t), 0.55 * clamp(t / 1.2));
+      const c = 0.55 * clamp(t / 1.5) + 0.45 * twitch(t);
       fingers.forEach(({ f, b }) => { const k = 0.2 + 2.2 * c; f.set(k); b.set(k, 0.08, 0.85); });
       const lift = clamp((c - 0.6) / 0.4) * 0.25;
       bead.position.set(0, 0.25 + lift, 0); g.position.y = 0.05 + lift; mm.emissiveIntensity = 0.9 * twitch(t);

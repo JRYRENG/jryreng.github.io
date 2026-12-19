@@ -45,10 +45,10 @@ export function designShot(b: DesignBeats): Shot & { cam: (lt: number) => CamPos
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffd27a })); scene.add(line); return line;
   });
   const px = pxAt(8.2);
-  const tOld = tag("earlier design", px); tOld.position.set(0, 2.0, 0.3); scene.add(tOld);
+  const tOld = tag("earlier design", px); tOld.position.set(0, 0.95, 0.3); scene.add(tOld);
   const tNew = tag("co-designed", px); tNew.position.set(-0.3, -1.75, 0.3); scene.add(tNew);
-  const t11 = tag("up to 11x more movement", px, "warn"); t11.position.set(0.2, 0.55, 0.4); scene.add(t11);
-  const tNot = tag("(range of motion, not strength)", pxAt(6.5), "dark", 11); tNot.position.set(0.2, 0.15, 0.4); scene.add(tNot);
+  const t11 = tag("up to 11x more movement", px, "warn"); t11.position.set(0.2, 0.35, 0.4); scene.add(t11);
+  const tNot = tag("(range of motion, not strength)", pxAt(6.5), "dark", 11); tNot.position.set(0.2, -0.05, 0.4); scene.add(tNot);
 
   const K_OLD = 0.1, K_NEW = 1.1;  // curvature at full twitch -> ~11x more tip travel at small angles
   const cam = (lt: number): CamPose => ({ pos: path([[-0.5, v3(0.8, 1.9, 6.4)], [b.achieved - 0.2, v3(0.3, 1.4, 6.2)], [b.achieved + 0.4, v3(0.2, 0.7, 8.2)], [b.dur + 0.5, v3(0.0, 0.5, 8.6)]], lt), look: path([[-0.5, v3(0, 1.3, 0)], [b.achieved - 0.2, v3(0, 1.3, 0)], [b.achieved + 0.4, v3(0, 0.4, 0)], [b.dur + 0.5, v3(0, 0.3, 0)]], lt), fov: 40, roll: 0.02 });
@@ -60,9 +60,11 @@ export function designShot(b: DesignBeats): Shot & { cam: (lt: number) => CamPos
       const evoOn = lt < b.achieved - 0.2; const cmpOn = !evoOn;
       evo.g.visible = evoOn; ghosts.forEach((g) => (g.g.visible = evoOn)); gen.visible = evoOn;
       if (evoOn) {
-        const gi = Math.floor(lt / 0.55); const md = (x: number) => ((x % shapes.length) + shapes.length) % shapes.length; const [th, kk] = shapes[md(gi)];
+        const GEN = 0.9; const gi = Math.floor(lt / GEN); const fr = smooth((lt / GEN - gi) / 0.6);
+        const md = (x: number) => ((x % shapes.length) + shapes.length) % shapes.length;
+        const th = shapes[md(gi)][0] + (shapes[md(gi + 1)][0] - shapes[md(gi)][0]) * fr, kk = shapes[md(gi)][1] + (shapes[md(gi + 1)][1] - shapes[md(gi)][1]) * fr;
         const progress = clamp(lt / (b.achieved - 0.2));
-        const c = twitch(lt * 1.8);
+        const c = twitch(lt);
         const thick = th * (1 - progress) + 0.16 * progress, k = (kk * (1 - progress) + K_NEW * progress) * c;
         evo.scaffold.mesh.scale.y = 1; evo.scaffold.set(k); evo.band.set(k, thick / 2 + 0.05);
         (evo.scaffold.mesh.geometry as THREE.BoxGeometry).parameters; evo.scaffold.mesh.scale.set(1, thick / 0.22, 1);
