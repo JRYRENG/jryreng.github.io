@@ -53,7 +53,7 @@ export class CaptionTrack {
   camAt: (lt: number) => CamPose; t0: number; fov: number; dist: number; follow: number;
 
   /** camAt: the shot's camera pose function (local time). t0: shot start (global). */
-  constructor(scene: THREE.Scene, cues: CaptionCue[], camAt: (lt: number) => CamPose, t0: number, fov: number, opts: { dist?: number; screenY?: number; follow?: number } = {}) {
+  constructor(scene: THREE.Scene, cues: CaptionCue[], camAt: (lt: number) => CamPose, t0: number, fov: number, opts: { dist?: number; screenY?: number; follow?: number; onTop?: boolean } = {}) {
     const dist = opts.dist ?? 3.2, screenY = opts.screenY ?? 0.30; // fraction of frame height above centre
     this.camAt = camAt; this.t0 = t0; this.fov = fov; this.dist = dist; this.follow = opts.follow ?? 0.7;
     cues.forEach((cue, ci) => {
@@ -77,6 +77,7 @@ export class CaptionTrack {
       mesh.position.copy(base);
       mesh.quaternion.copy(cam.quaternion);
       mesh.renderOrder = 10;
+      if (opts.onTop) { mat.depthTest = false; mat.depthWrite = false; }
       mesh.visible = false;
       scene.add(mesh);
       this.items.push({ cue, mesh, mat, base, baseQ: cam.quaternion.clone(), yOff: screenY + (ci % 2 ? -0.035 : 0) });

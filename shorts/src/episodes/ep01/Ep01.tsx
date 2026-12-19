@@ -44,9 +44,9 @@ export function buildEp01(captions: boolean): Timeline {
       const end = i + 1 < entries.length ? entries[i + 1].start : DURATION;
       const mine = cues.filter((c) => { const m = (c.start + c.end) / 2; return m >= e.start && m < end; });
       if (!mine.length) return;
-      const opts: Record<string, { dist: number; screenY: number; follow?: number }> = {
+      const opts: Record<string, { dist: number; screenY: number; follow?: number; onTop?: boolean }> = {
         hook: { dist: 2.6, screenY: 0.27 }, canal: { dist: 1.2, screenY: 0.2 }, middle: { dist: 1.3, screenY: 0.3 },
-        unroll: { dist: 2.8, screenY: 0.3, follow: 0.85 }, membrane: { dist: 2.4, screenY: 0.3, follow: 1.0 }, hair: { dist: 0.3, screenY: 0.33, follow: 0.85 }, reveal: { dist: 1.3, screenY: 0.4 },
+        unroll: { dist: 2.8, screenY: 0.3, follow: 0.85 }, membrane: { dist: 2.4, screenY: 0.3, follow: 1.0 }, hair: { dist: 0.3, screenY: 0.27, follow: 1.0, onTop: true }, reveal: { dist: 1.3, screenY: 0.4 },
       };
       const track = new CaptionTrack(e.shot.scene, mine, e.shot.cam, e.start, e.shot.camera.fov, opts[e.shot.id] ?? {});
       const upd = e.shot.update.bind(e.shot);

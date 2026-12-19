@@ -142,6 +142,11 @@ export function anatomyShot(b: AnatomyBeats): Shot & { cam: (lt: number) => CamP
     return { m, line, t0 };
   });
 
+  // subtle series tag, tucked at the bottom of the paper head
+  const sig = tagTexture("JRYRENG");
+  const sigM = new THREE.Mesh(new THREE.PlaneGeometry(sig.w * worldPerPx, sig.h * worldPerPx), new THREE.MeshBasicMaterial({ map: sig.t, transparent: true, alphaTest: 0.5, opacity: 0.85 }));
+  sigM.position.set(0.55, -1.55, 0.1); scene.add(sigM);
+
   scene.add(new THREE.HemisphereLight(0xffe0d0, 0x301030, 0.9));
   const key = new THREE.DirectionalLight(0xffe8c8, 2.0); key.position.set(-1.5, 2.5, 3); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); scene.add(key);
@@ -173,6 +178,7 @@ export function anatomyShot(b: AnatomyBeats): Shot & { cam: (lt: number) => CamP
       shellMat.emissiveIntensity = 0.25 * ck;
       cochGlow.forEach(({ m, s, col }) => {
         const swept = smooth(clamp((lt - T.coch) / 0.8 - s));
+        m.visible = swept > 0.03;
         (m.material as THREE.MeshBasicMaterial).color.copy(col).multiplyScalar(2.0 * swept * (0.75 + 0.25 * Math.sin(lt * 5 + s * 12)));
       });
       canals.forEach((c, i) => ((c.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2 * smooth(wave(lt, T.coch + 0.2 + i * 0.1))));
@@ -196,6 +202,7 @@ export function anatomyShot(b: AnatomyBeats): Shot & { cam: (lt: number) => CamP
         m.scale.setScalar(Math.max(0.001, k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15 : 1));
         m.quaternion.copy(camera.quaternion);
       });
+      sigM.visible = lt > 3.3; sigM.scale.setScalar(clamp((lt - 3.3) / 0.25) || 0.001);
       motes.update(lt);
     },
   };
