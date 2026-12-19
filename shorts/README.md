@@ -51,3 +51,4 @@ The video ends with a dissolve into the first frame, so it loops. The JRYRENG ta
 ## Episodes
 
 - **ep01-cochlea**: "Your Ear Sorts Music Before Your Brain Hears It". The sources are listed in `episode.json`.
+- **ep02-muscle-robots**: "Robots Made of Living Muscle" (composition `Ep02`, audio `tools/audio_ep02.py`). Sources in `episode.json`; the limb is labelled as a theoretical concept on screen.

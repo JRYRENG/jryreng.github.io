@@ -1,0 +1,174 @@
+{
+ "id": "ep02-muscle-robots",
+ "title": "Robots Made of Living Muscle",
+ "voice": {
+  "engine": "kokoro",
+  "voice": "bm_daniel",
+  "lang": "en-gb",
+  "speed": 1.06
+ },
+ "lines": [
+  {
+   "id": "hook",
+   "text": "Scientists are growing robots using living muscle.",
+   "caption": [
+    "Scientists are growing",
+    "robots using",
+    "living muscle"
+   ],
+   "gapAfter": 0.3
+  },
+  {
+   "id": "cyber",
+   "text": "Could this be the beginning of real-life cyberware?",
+   "caption": [
+    "Could this be",
+    "the beginning of",
+    "real-life cyberware?"
+   ],
+   "gapAfter": 0.5,
+   "say": "Could this be the beginning of real-life [cyberware](/sˈIbəwˌɛː/)?"
+  },
+  {
+   "id": "robots",
+   "text": "In October, researchers at ETH Zurich unveiled robots powered by lab-grown mouse muscle, capable of walking, swimming, jumping and grabbing objects.",
+   "caption": [
+    "In October",
+    "researchers at",
+    "ETH Zurich",
+    "unveiled robots",
+    "powered by",
+    "lab-grown mouse muscle",
+    "capable of",
+    "walking",
+    "swimming",
+    "jumping",
+    "and grabbing objects"
+   ],
+   "gapAfter": 0.45,
+   "say": "In October, researchers at [ETH](/ˌiːtiːˈeɪʧ/) Zurich unveiled robots powered by lab-grown mouse muscle, capable of walking, swimming, jumping and grabbing objects."
+  },
+  {
+   "id": "design",
+   "text": "By designing the muscle and its supporting structure together on a computer, they achieved up to eleven times more movement than previous designs using similar amounts of muscle.",
+   "caption": [
+    "By designing the muscle",
+    "and its supporting",
+    "structure together",
+    "on a computer",
+    "they achieved up to",
+    "eleven times",
+    "more movement",
+    "than previous designs",
+    "using similar amounts",
+    "of muscle"
+   ],
+   "gapAfter": 0.45
+  },
+  {
+   "id": "fibres",
+   "text": "Electrical signals trigger the muscles to contract, while the cells turn nutrients into mechanical energy, just like muscles in your body.",
+   "caption": [
+    "Electrical signals",
+    "trigger the muscles",
+    "to contract",
+    "while the cells",
+    "turn nutrients into",
+    "mechanical energy",
+    "just like muscles",
+    "in your body"
+   ],
+   "gapAfter": 0.45
+  },
+  {
+   "id": "bigger",
+   "text": "But making these robots bigger introduces a biological problem.",
+   "caption": [
+    "But making these",
+    "robots bigger",
+    "introduces a",
+    "biological problem"
+   ],
+   "gapAfter": 0.25
+  },
+  {
+   "id": "diffuse",
+   "text": "Oxygen and nutrients can only travel a fraction of a millimeter through muscle before cells start dying.",
+   "caption": [
+    "Oxygen and nutrients",
+    "can only travel",
+    "a fraction of",
+    "a millimeter",
+    "through muscle",
+    "before cells",
+    "start dying"
+   ],
+   "gapAfter": 0.25,
+   "say": "Oxygen and nutrients can only travel a fraction of a millimetre through muscle before cells start dying."
+  },
+  {
+   "id": "vessels",
+   "text": "Larger robots would need their own circulatory system.",
+   "caption": [
+    "Larger robots",
+    "would need their own",
+    "circulatory system"
+   ],
+   "gapAfter": 0.5
+  },
+  {
+   "id": "arm",
+   "text": "Combine this technology with existing nerve-controlled prosthetics, and we could eventually grow artificial limbs that respond to our thoughts, adapt to exercise, and potentially repair themselves.",
+   "caption": [
+    "Combine this technology",
+    "with existing",
+    "nerve-controlled prosthetics",
+    "and we could eventually",
+    "grow artificial limbs",
+    "that respond",
+    "to our thoughts",
+    "adapt to exercise",
+    "and potentially",
+    "repair themselves"
+   ],
+   "gapAfter": 0.5
+  },
+  {
+   "id": "outro",
+   "text": "The future of robotics might be something we grow, rather than build.",
+   "caption": [
+    "The future of robotics",
+    "might be something",
+    "we grow",
+    "rather than build"
+   ],
+   "gapAfter": 0
+  }
+ ],
+ "sources": [
+  {
+   "claim": "ETH Zurich biohybrid robots (mouse muscle on hydrogel scaffold) that jump, swim, walk and grasp; muscle and scaffold co-designed in simulation; range of motion up to 11x earlier systems with comparable muscle; walking 6.2 mm/s; ~1.5 cm actuators; electrical stimulation; nutrient solution",
+   "urls": [
+    "https://ethz.ch/en/news-and-events/eth-news/news/2026/10/one-small-leap-for-a-muscle-one-giant-step-for-robotics.html",
+    "https://www.nature.com/articles/s41467-026-77655-1",
+    "https://techxplore.com/news/2026-10-lab-grown-mouse-muscles-enable.html",
+    "https://www.eurekalert.org/news-releases/1148858"
+   ]
+  },
+  {
+   "claim": "Oxygen diffusion limit ~100-200 micrometres; thicker engineered tissue develops a necrotic core without vasculature",
+   "urls": [
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC2817665",
+    "https://pmc.ncbi.nlm.nih.gov/articles/pmid/19496677"
+   ]
+  },
+  {
+   "claim": "Nerve-controlled prosthetics exist today (targeted muscle reinnervation, RPNI)",
+   "urls": [
+    "https://www.wikipedia.org/wiki/Targeted_reinnervation",
+    "https://spotlight.engin.umich.edu/mind-control-prosthesis/"
+   ]
+  }
+ ],
+ "notes": "The limb in the arm/cyber shots is a theoretical concept and is labelled as such on screen. The 11x figure is range of motion (movement), not strength."
+}
