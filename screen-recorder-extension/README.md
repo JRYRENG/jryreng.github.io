@@ -21,6 +21,16 @@ with **toggleable system/tab audio and microphone**. Saves straight to a folder 
    Single windows can't share audio.
 3. Stop with **Stop** in the recorder tab or **Stop sharing** in Chrome's bar. You can pause and resume too.
 
+## After recording: preview, save status, cutting
+When you stop, the recorder tab comes back to the front with a preview of the recording.
+- A badge says **✓ Saved** or **Not saved yet**, and a line says where the file went.
+  For Downloads, **Show in folder** opens it in File Explorer.
+- **To cut:** drag the red handles on the timeline (or press `[` / `]` to set the start or end at the playhead),
+  press ▶ to preview the part you keep, then **✂ Cut & save**. The cut is saved as a separate `…_cut` file and
+  the original stays as it was. **Undo cut** brings the original back.
+  Cutting replays the part you keep, so it takes about as long as that part.
+- Keys: `Space` play/pause, `←`/`→` jump 1 s (`Shift` for 5 s).
+
 ## Saving to your D: drive
 Set **Save to → A folder I choose**. On the recorder page, click **Choose folder…** and pick a folder such as
 `D:\Recordings`. When Chrome asks, choose **Allow on every visit**. After that, every recording saves

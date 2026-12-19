@@ -80,13 +80,54 @@
 
   <!-- Step 4: result -->
   <section id="stepDone" class="step" hidden>
-    <div class="card">
-      <h2>Recording finished</h2>
-      <video id="result" controls playsinline></video>
-      <p id="saveStatus" class="save-status" hidden></p>
-      <div class="toolbar">
+    <div class="card wide">
+      <div class="done-head">
+        <h2 id="doneTitle">Recording finished</h2>
+        <span id="saveBadge" class="badge"></span>
+      </div>
+
+      <div id="saveStatus" class="save-status" hidden>
+        <span id="saveStatusText"></span>
+        <button id="btnShowFile" class="small" hidden>Show in folder</button>
+      </div>
+
+      <div class="player">
+        <video id="result" playsinline></video>
+      </div>
+
+      <!-- Simple editor: drag the handles to choose the part to keep -->
+      <div class="editor">
+        <div id="trimBar" class="trim-bar" title="Click to jump. Drag the handles to choose what to keep.">
+          <div id="thumbs" class="thumbs"></div>
+          <div id="shadeL" class="trim-shade"></div>
+          <div id="shadeR" class="trim-shade"></div>
+          <div id="trimSel" class="trim-sel">
+            <div class="handle start" data-handle="start"></div>
+            <div class="handle end" data-handle="end"></div>
+          </div>
+          <div id="playhead" class="playhead"></div>
+        </div>
+        <div class="toolbar">
+          <button id="btnPlay" class="icon-btn" title="Play / pause (Space)">▶</button>
+          <span id="timeNow" class="mono">00:00.0</span>
+                    <span id="trimTimes" class="mono muted"></span>
+          <span class="spacer"></span>
+          <button id="btnSetStart" title="Set start at the current position ( [ )">⇤ Start</button>
+          <button id="btnSetEnd" title="Set end at the current position ( ] )">End ⇥</button>
+          <button id="btnResetTrim">Reset</button>
+          <button id="btnApplyCut" class="accent">✂ Cut &amp; save</button>
+        </div>
+        <div id="exportProgress" class="progress" hidden>
+          <div class="bar"><div id="exportBar"></div></div>
+          <span id="exportText" class="muted"></span>
+          <button id="btnCancelExport" class="small">Cancel</button>
+        </div>
+      </div>
+
+      <div class="toolbar footer">
         <span id="resultInfo" class="muted"></span>
         <span class="spacer"></span>
+        <button id="btnUndoCut" hidden>Undo cut</button>
         <button id="btnNew">New recording</button>
         <button id="btnSaveAs">Save as…</button>
         <button id="btnDownload" class="primary">Save</button>
@@ -96,6 +137,7 @@
 
   <script src="shared.js"></script>
   <script src="folder-store.js"></script>
+  <script src="editor.js"></script>
   <script src="recorder.js"></script>
 </body>
 </html>

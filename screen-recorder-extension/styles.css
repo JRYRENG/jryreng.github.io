@@ -89,3 +89,36 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .save-status { padding: 8px 12px; border-radius: 8px; margin: 10px 0 0; }
 .save-status.ok { background: rgba(67,160,71,.15); color: #a5d6a7; }
 .save-status.warn { background: rgba(249,168,37,.15); color: #ffe082; }
+
+/* ---------- finished recording: preview + editor ---------- */
+.card.wide { max-width: 1040px; }
+#stepDone { padding-top: 16px; }
+.done-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.done-head h2 { margin: 0; }
+.badge { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+.badge.ok { background: var(--green); color: #fff; }
+.badge.warn { background: var(--amber); color: #111; }
+.save-status { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+button.small { padding: 4px 10px; font-size: 12px; }
+button.accent { background: #fff; color: #111; font-weight: 600; border-color: #fff; }
+button.accent:hover { background: #ddd; }
+button:disabled { opacity: .45; cursor: default; }
+.player { margin-top: 12px; background: #000; border-radius: 10px; overflow: hidden; display: flex; justify-content: center; }
+#result { display: block; width: 100%; max-height: 48vh; cursor: pointer; margin: 0; border-radius: 0; }
+.editor { margin-top: 12px; }
+.trim-bar { position: relative; height: 56px; border-radius: 8px; background: var(--panel2); overflow: hidden; cursor: pointer; touch-action: none; user-select: none; }
+.thumbs { position: absolute; inset: 0; display: flex; pointer-events: none; }
+.thumbs canvas { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; }
+.trim-shade { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.65); pointer-events: none; }
+.trim-sel { position: absolute; top: 0; bottom: 0; border: 3px solid var(--red); border-left-width: 0; border-right-width: 0; pointer-events: none; }
+.handle { position: absolute; top: -3px; bottom: -3px; width: 14px; background: var(--red); pointer-events: auto; cursor: ew-resize; }
+.handle::after { content: ""; position: absolute; left: 5px; top: 35%; bottom: 35%; width: 4px; border-left: 2px solid rgba(255,255,255,.85); border-right: 2px solid rgba(255,255,255,.85); }
+.handle.start { left: 0; border-radius: 6px 0 0 6px; }
+.handle.end { right: 0; border-radius: 0 6px 6px 0; }
+.playhead { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px #000; pointer-events: none; }
+.icon-btn { width: 40px; padding: 7px 0; }
+.mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.progress { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.progress .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+.progress .bar div { height: 100%; width: 0; background: var(--red); transition: width .1s; }
+.toolbar.footer { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; }

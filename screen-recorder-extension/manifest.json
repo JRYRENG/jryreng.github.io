@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Region Screen Recorder",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Record your full screen, a window, a tab, or just a selected region of it, with optional system and microphone audio.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "downloads"],
   "action": {
     "default_title": "Region Screen Recorder",
     "default_popup": "popup.html",

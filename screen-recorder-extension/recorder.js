@@ -11,9 +11,9 @@ let sysGain = null, micGain = null;
 let recorder = null;
 let chunks = [];
 let mimeType = "";
-let resultUrl = null;
-let resultBlob = null;
-let resultName = "";
+let current = null;        // { blob, url, name, saved, savedMsg, downloadId, isCut }
+let original = null;       // the uncut recording, kept so a cut can be undone
+let exportOpts = { videoBitsPerSecond: 8e6, hasAudio: true };
 let saveFolder = null;     // FileSystemDirectoryHandle chosen by the user
 let selection = null;       // {x, y, w, h} as fractions (0..1) of the shared surface, or null = everything
 let cropPipeline = null;    // { abort: AbortController }
@@ -107,6 +107,7 @@ function refreshSaveUI() {
   $("btnChooseFolder").textContent = saveFolder ? "Change folder…" : "Choose folder…";
   const label = { folder: saveFolder ? `Save to "${saveFolder.name}"` : "Save to folder…", ask: "Save…", downloads: "Download" };
   $("btnDownload").textContent = label[settings.saveTarget];
+  if (current) renderSaveState();
 }
 
 async function chooseFolder() {
@@ -427,6 +428,7 @@ function startRecording() {
   const videoBitsPerSecond = Math.round(Math.min(40e6, Math.max(1.5e6, outW * outH * fps * factor)));
 
   mimeType = pickMimeType(settings.format);
+  exportOpts = { videoBitsPerSecond, hasAudio: !!audioTrack };
   chunks = [];
   try {
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond, audioBitsPerSecond: 160000 });
@@ -506,8 +508,8 @@ function stopRecording() {
 }
 
 function finishRecording() {
-  const duration = elapsed();
   clearInterval(timer.handle);
+  const duration = elapsed();
   timer.started = 0;
   document.body.classList.remove("is-paused");
   cleanupStreams();
@@ -515,20 +517,40 @@ function finishRecording() {
   const blob = new Blob(chunks, { type: mimeType.split(";")[0] || "video/webm" });
   chunks = [];
   recorder = null;
-  if (resultUrl) URL.revokeObjectURL(resultUrl);
-  resultUrl = URL.createObjectURL(blob);
-  resultBlob = blob;
-  resultName = makeFileName();
-  $("saveStatus").hidden = true;
-  refreshSaveUI();
 
-  $("result").src = resultUrl;
-  $("resultInfo").textContent = `${fmtTime(duration)} · ${fmtBytes(blob.size)} · ${resultMeta}`;
+  if (original && original !== current) URL.revokeObjectURL(original.url);
+  if (current) URL.revokeObjectURL(current.url);
+  original = null;
+  setResult(blob, makeFileName(), duration);
+
   showStep("stepDone");
-  setStatus("Done", "done");
-  document.title = "Recording finished · Screen Recorder";
+  bringTabToFront();
 
   if (settings.autoSave && settings.saveTarget !== "ask") save({ auto: true });
+}
+
+// Show a recording (or a cut of it) in the preview + editor.
+function setResult(blob, name, durationHintMs, { isCut = false } = {}) {
+  current = { blob, url: URL.createObjectURL(blob), name, saved: false, savedMsg: "", downloadId: null, isCut };
+  $("doneTitle").textContent = isCut ? "Cut version" : "Recording finished";
+  $("btnUndoCut").hidden = !original;
+  refreshSaveUI();
+  renderSaveState();
+  Editor.load(current.url, durationHintMs).then((dur) => {
+    $("resultInfo").textContent = `${fmtTime(Math.round(dur) * 1000)} · ${fmtBytes(blob.size)} · ${resultMeta}`;
+  });
+  $("resultInfo").textContent = `${fmtBytes(blob.size)} · ${resultMeta}`;
+  document.title = "Recording finished · Screen Recorder";
+}
+
+function bringTabToFront() {
+  try {
+    chrome.tabs.getCurrent((tab) => {
+      if (!tab) return;
+      chrome.tabs.update(tab.id, { active: true });
+      chrome.windows.update(tab.windowId, { focused: true });
+    });
+  } catch (_) { /* not critical */ }
 }
 
 function makeFileName() {
@@ -539,31 +561,72 @@ function makeFileName() {
   return `screen-recording_${stamp}.${ext}`;
 }
 
-function showSaveStatus(msg, ok) {
-  const el = $("saveStatus");
-  el.textContent = msg;
-  el.className = "save-status " + (ok ? "ok" : "warn");
+// ---------------------------------------------------------------- saving
+
+function markSaved(msg) {
+  current.saved = true;
+  current.savedMsg = msg;
+  renderSaveState();
+}
+
+function showSaveProblem(msg) {
+  current.saved = false;
+  current.savedMsg = msg;
+  renderSaveState();
+}
+
+function renderSaveState() {
+  const badge = $("saveBadge"), el = $("saveStatus");
+  if (!current) return;
+  if (current.saved) {
+    badge.textContent = "✓ Saved";
+    badge.className = "badge ok";
+    setStatus("Saved", "done");
+  } else {
+    badge.textContent = "Not saved yet";
+    badge.className = "badge warn";
+    setStatus("Not saved", "paused");
+  }
+  const msg = current.savedMsg ||
+    (settings.saveTarget === "ask" ? "Click Save to choose where to save this recording." : "Click Save to keep this recording.");
+  $("saveStatusText").textContent = msg;
+  el.className = "save-status " + (current.saved ? "ok" : "warn");
   el.hidden = false;
+  $("btnShowFile").hidden = !(current.saved && current.downloadId != null);
 }
 
 function downloadToDownloads() {
-  const a = document.createElement("a");
-  a.href = resultUrl;
-  a.download = resultName;
-  a.click();
-  showSaveStatus(`Downloaded to your Downloads folder as ${resultName}`, true);
+  const cur = current;
+  const done = (id) => {
+    cur.downloadId = id ?? null;
+    if (cur === current) markSaved(`Saved to your Downloads folder as ${cur.name}`);
+  };
+  if (chrome.downloads) {
+    chrome.downloads.download({ url: cur.url, filename: cur.name, saveAs: false }, (id) => {
+      if (chrome.runtime.lastError || id == null) {
+        showSaveProblem("Download failed: " + (chrome.runtime.lastError?.message || "unknown error"));
+      } else done(id);
+    });
+  } else {
+    const a = document.createElement("a");
+    a.href = cur.url;
+    a.download = cur.name;
+    a.click();
+    done(null);
+  }
 }
 
-async function writeToHandle(fileHandle) {
+async function writeToHandle(fileHandle, blob) {
   const w = await fileHandle.createWritable();
-  await w.write(resultBlob);
+  await w.write(blob);
   await w.close();
 }
 
 async function saveToFolder({ auto }) {
+  const cur = current;
   let folder = saveFolder;
   if (!folder) {
-    if (auto) { showSaveStatus("Not saved yet: choose a folder (e.g. D:\\Recordings) by clicking Save.", false); return; }
+    if (auto) { showSaveProblem("Not saved yet: no folder chosen. Click Save to pick one (e.g. D:\\Recordings)."); return; }
     folder = await chooseFolder();
     if (!folder) return;
   }
@@ -572,39 +635,80 @@ async function saveToFolder({ auto }) {
     try { perm = await folder.requestPermission({ mode: "readwrite" }); } catch (_) { /* needs a click */ }
   }
   if (perm !== "granted") {
-    showSaveStatus(`Not saved yet: Chrome needs your OK to write to "${folder.name}". Click Save to allow it.`, false);
+    showSaveProblem(`Not saved yet: Chrome needs your OK to write to "${folder.name}". Click Save to allow it.`);
     return;
   }
   try {
-    const fh = await folder.getFileHandle(resultName, { create: true });
-    await writeToHandle(fh);
-    showSaveStatus(`Saved to "${folder.name}" as ${resultName}`, true);
+    const fh = await folder.getFileHandle(cur.name, { create: true });
+    await writeToHandle(fh, cur.blob);
+    if (cur === current) markSaved(`Saved to 📁 ${folder.name} as ${cur.name}`);
   } catch (err) {
-    showSaveStatus(`Couldn't save to "${folder.name}": ${err.message}. Try choosing the folder again.`, false);
+    showSaveProblem(`Couldn't save to "${folder.name}": ${err.message}. Try choosing the folder again.`);
   }
 }
 
 async function saveAs() {
   if (!window.showSaveFilePicker) { downloadToDownloads(); return; }
-  const ext = resultName.split(".").pop();
+  const cur = current;
+  const ext = cur.name.split(".").pop();
   try {
     const fh = await showSaveFilePicker({
-      suggestedName: resultName,
+      suggestedName: cur.name,
       startIn: saveFolder || "videos",
-      types: [{ description: "Video", accept: { [resultBlob.type]: ["." + ext] } }]
+      types: [{ description: "Video", accept: { [cur.blob.type]: ["." + ext] } }]
     });
-    await writeToHandle(fh);
-    showSaveStatus(`Saved as ${fh.name}`, true);
+    await writeToHandle(fh, cur.blob);
+    if (cur === current) { cur.downloadId = null; markSaved(`Saved as ${fh.name}`); }
   } catch (err) {
-    if (err.name !== "AbortError") showSaveStatus("Couldn't save: " + err.message, false);
+    if (err.name !== "AbortError") showSaveProblem("Couldn't save: " + err.message);
   }
 }
 
 async function save({ auto = false } = {}) {
-  if (!resultBlob) return;
+  if (!current) return;
   if (settings.saveTarget === "folder") return saveToFolder({ auto });
   if (settings.saveTarget === "ask") return saveAs();
   return downloadToDownloads();
+}
+
+// ---------------------------------------------------------------- cutting
+
+async function applyCut() {
+  const { start, end, duration } = Editor.range();
+  if (end - start < 0.2) { alert("The selected part is too short."); return; }
+  if (start < 0.05 && end > duration - 0.05) { alert("Drag the start or end handle first to choose the part to keep."); return; }
+
+  const base = (original || current);
+  $("btnApplyCut").disabled = true;
+  $("btnNew").disabled = $("btnUndoCut").disabled = true;
+  try {
+    const blob = await Editor.exportRange(start, end, {
+      mimeType, videoBitsPerSecond: exportOpts.videoBitsPerSecond, hasAudio: exportOpts.hasAudio
+    });
+    if (!original) original = current; else URL.revokeObjectURL(current.url);
+    const name = base.name.replace(/(\.\w+)$/, "_cut$1");
+    setResult(blob, name, (end - start) * 1000, { isCut: true });
+    if (settings.autoSave && settings.saveTarget !== "ask") save({ auto: true });
+  } catch (err) {
+    if (err.name !== "AbortError") alert("Cutting failed: " + err.message);
+  } finally {
+    $("btnNew").disabled = $("btnUndoCut").disabled = false;
+  }
+}
+
+function undoCut() {
+  if (!original) return;
+  URL.revokeObjectURL(current.url);
+  const orig = original;
+  original = null;
+  current = orig;
+  $("doneTitle").textContent = "Recording finished";
+  $("btnUndoCut").hidden = true;
+  refreshSaveUI();
+  renderSaveState();
+  Editor.load(current.url).then((dur) => {
+    $("resultInfo").textContent = `${fmtTime(Math.round(dur) * 1000)} · ${fmtBytes(current.blob.size)} · ${resultMeta}`;
+  });
 }
 
 // ---------------------------------------------------------------- wiring
@@ -620,15 +724,21 @@ $("btnMuteMic").addEventListener("click", () => toggleGain(micGain, $("btnMuteMi
 $("btnDownload").addEventListener("click", () => save());
 $("btnSaveAs").addEventListener("click", saveAs);
 $("btnChooseFolder").addEventListener("click", chooseFolder);
+$("btnShowFile").addEventListener("click", () => { if (current?.downloadId != null) chrome.downloads.show(current.downloadId); });
+$("btnApplyCut").addEventListener("click", applyCut);
+$("btnUndoCut").addEventListener("click", undoCut);
 $("btnNew").addEventListener("click", () => {
-  $("result").removeAttribute("src");
+  if (current && !current.saved && !confirm("This recording isn't saved. Start a new one anyway?")) return;
+  Editor.unload();
   showStep("stepPick");
   setStatus("Ready");
   document.title = "Screen Recorder";
 });
 
 window.addEventListener("beforeunload", (e) => {
-  if (recorder && recorder.state !== "inactive") { e.preventDefault(); e.returnValue = ""; }
+  const recording = recorder && recorder.state !== "inactive";
+  const unsaved = current && !current.saved && !$("stepDone").hidden;
+  if (recording || unsaved) { e.preventDefault(); e.returnValue = ""; }
 });
 
 (async () => {
