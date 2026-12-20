@@ -37,3 +37,24 @@ call the channel stale.
 2. The Shepard tone: a sound that seems to rise forever. Reuses the cochlea assets.
 3. Why you can't tickle yourself: the brain predicts its own touch.
 4. The blind spot in each eye, with a test the viewer does on screen.
+
+## Student and college channels (607 Shorts, 16 channels)
+
+| Short | Channel | Views | × own median |
+|---|---|---|---|
+| The biggest problem with your brain | Justin Sung | 3.9M | 85× |
+| The brain loves learning | Justin Sung | 691K | 15× |
+| How to Remember Everything You Read | Justin Sung | 558K | 12× |
+| Why studying shouldn't be boring | Justin Sung | 399K | 8.7× |
+| Heart Tissue Beating on its Own! | Duke University | 269K | 272× |
+| I took cold showers for 30 days | Matt D'Avella | 6.4M | 36× |
+| AI Agents explained in 3 steps | Jeff Su | 918K | 35× |
+
+Study-tip channels without the brain-science angle (Ali Abdaal, Study With Jess) peak at 3–6×.
+The best-performing student Shorts are about how the brain learns, which is the JRYRENG niche.
+
+## Student candidates
+
+5. Why cramming fails: the forgetting curve, with memories fading as 3D blocks.
+6. What an all-nighter does to your brain before an exam.
+7. Why re-reading your notes feels like learning when it isn't.
