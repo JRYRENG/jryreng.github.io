@@ -1,0 +1,149 @@
+{
+ "id": "ep04-cramming",
+ "title": "Why Cramming Fails",
+ "voice": {
+  "engine": "kokoro-continuous",
+  "voice": "bm_daniel:0.6+bm_fable:0.4",
+  "lang": "en-gb",
+  "speed": 0.95,
+  "sentencePause": 0.3,
+  "clausePause": 0.0
+ },
+ "lines": [
+  {
+   "id": "chat",
+   "text": "Every group chat before finals starts looking like this.",
+   "caption": [
+    "Every group chat before finals",
+    "starts looking like this:"
+   ],
+   "gapAfter": 0.2
+  },
+  {
+   "id": "sunday",
+   "text": "We'll start Sunday.",
+   "caption": [
+    "“We'll start Sunday.”"
+   ],
+   "gapAfter": 0.35
+  },
+  {
+   "id": "cram",
+   "text": "Sunday, three o'clock. Cramming feels amazing. Everything's fresh. You're basically a genius.",
+   "caption": [
+    "Sunday, 3 a.m.",
+    "Cramming feels amazing.",
+    "Everything's fresh.",
+    "You're basically a genius."
+   ],
+   "gapAfter": 0.2
+  },
+  {
+   "id": "jenga",
+   "text": "But really, you're playing a slippery game of Jenga with your memory blocks.",
+   "caption": [
+    "But really, you're playing",
+    "a slippery game of Jenga",
+    "with your memory blocks."
+   ],
+   "gapAfter": 0.25,
+   "say": "But really, you're playing a slippery game of [Jenga](/ʤˈɛŋɡə/) with your memory blocks."
+  },
+  {
+   "id": "then",
+   "text": "Then your brain does this.",
+   "caption": [
+    "Then your brain does this."
+   ],
+   "gapAfter": 0.9
+  },
+  {
+   "id": "curve",
+   "text": "A day later, you'd have to redo about two-thirds of the work.",
+   "caption": [
+    "A day later,",
+    "you'd have to redo",
+    "about two-thirds of the work."
+   ],
+   "gapAfter": 0.1
+  },
+  {
+   "id": "known",
+   "text": "We've known this since eighteen eighty-five. Your brain has not updated.",
+   "caption": [
+    "We've known this",
+    "since 1885.",
+    "Your brain has not updated."
+   ],
+   "gapAfter": 0.3
+  },
+  {
+   "id": "study",
+   "text": "In one study, spreading out the same flashcards beat cramming for nine out of ten students.",
+   "caption": [
+    "In one study,",
+    "spreading out the same flashcards",
+    "beat cramming",
+    "for 9 out of 10 students."
+   ],
+   "gapAfter": 0.15,
+   "say": "In one study, spreading out the same flash-cards beat cramming for nine out of ten students."
+  },
+  {
+   "id": "swore",
+   "text": "And most of them still swore cramming worked better. Confidently. Incorrectly.",
+   "caption": [
+    "And most of them still swore",
+    "cramming worked better.",
+    "Confidently.",
+    "Incorrectly."
+   ],
+   "gapAfter": 0.35
+  },
+  {
+   "id": "plan",
+   "text": "So, the weekend plan. Friday, study a bit. Then sleep. Actually sleep.",
+   "caption": [
+    "So, the weekend plan.",
+    "Friday: study a bit.",
+    "Then sleep.",
+    "Actually sleep."
+   ],
+   "gapAfter": 0.1
+  },
+  {
+   "id": "sat",
+   "text": "Saturday, quiz each other before opening your notes. Sunday, do it again.",
+   "caption": [
+    "Saturday: quiz each other",
+    "before opening your notes.",
+    "Sunday: do it again."
+   ],
+   "gapAfter": 0.2
+  },
+  {
+   "id": "stick",
+   "text": "Same hours. It just actually sticks.",
+   "caption": [
+    "Same hours.",
+    "It just actually sticks."
+   ],
+   "gapAfter": 0.35
+  },
+  {
+   "id": "send",
+   "text": "Now send this to the group chat, before someone says...",
+   "caption": [
+    "Now send this to the group chat",
+    "before someone says…"
+   ],
+   "gapAfter": 0.0
+  }
+ ],
+ "sources": [
+  "Ebbinghaus, H. (1885). Memory: A Contribution to Experimental Psychology (Uber das Gedachtnis). Savings after 1 day: 33.7% (relearning took ~66% of the original time).",
+  "Murre, J. M. J. & Dros, J. (2015). Replication and Analysis of Ebbinghaus' Forgetting Curve. PLOS ONE 10(7): e0120644. https://doi.org/10.1371/journal.pone.0120644",
+  "Kornell, N. (2009). Optimising learning using flashcards: Spacing is more effective than cramming. Applied Cognitive Psychology 23(9), 1297-1317. https://doi.org/10.1002/acp.1537 (spacing beat massing for 90% of participants; 72% believed massing was more effective)",
+  "Cepeda, N. J., Pashler, H., Vul, E., Wixted, J. T. & Rohrer, D. (2006). Distributed practice in verbal recall tasks. Psychological Bulletin 132(3), 354-380."
+ ]
+}
