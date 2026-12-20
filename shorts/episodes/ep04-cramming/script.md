@@ -1,45 +1,46 @@
-# Ep04: Why Cramming Fails (draft script)
+# Ep04: Why Cramming Fails (draft v2, for college students)
 
 Status: draft for approval. Nothing is rendered or published.
 
-## Hook (two best, scored with yt-script/hookscore.py)
+Viewer: a student with finals on Monday who watches this and sends it to his friends'
+group chat. Light on facts (one study, one old experiment), fast cuts, jokes come from the visuals.
 
-| Hook | Score | Formula |
-|---|---|---|
-| **If you cram the night before, you'll feel ready. Here's why your brain is faking it.** | 58 WORKABLE | Direct Address |
-| If you're cramming tonight, your brain will dump most of it before your next exam. | 52 WEAK | Direct Address |
+## Hook
 
-The first one is used below. The second one claims more than the sources show ("most of it").
+**"Finals on Monday? Send this to the friend who's planning to learn the whole semester on Sunday night."**
+
+The share request is in the first line, and "the friend who…" lets the viewer laugh at someone else
+before he realises it's him. The repo's hook scorer rates it 36 (WEAK) because it scores for
+tutorial-style stakes; it has no measure for shareability, so that score is set aside here.
 
 ## Script with on-screen beats
 
 | # | Voiceover | On screen |
 |---|---|---|
-| 1 | If you cram the night before, you'll feel ready. Here's why your brain is faking it. | Night dorm-desk diorama: lamp, energy-drink can, a tower of flashcards. Clock ticks to 3:00 AM. Label: **3:00 AM** |
-| 2 | In 1885, Hermann Ebbinghaus memorised lists of nonsense syllables, then timed how long it took to relearn them. | Old study desk, papercraft cards with syllables (DAX, BOK, YAT), a pocket watch. Label: **EBBINGHAUS, 1885** |
-| 3 | Just one day later, relearning took two-thirds as long as learning them from scratch. | A block stack is built, then two-thirds of the blocks crumble overnight and need rebuilding. Callout: **1 DAY → ~⅔ OF THE WORK AGAIN** |
-| 4 | That steep drop is the forgetting curve. | The crumbled tops trace a steep curve that flattens out. Label: **FORGETTING CURVE** |
-| 5 | Cramming piles everything up right before that drop. It feels solid because the answers are still fresh. | Back at the dorm desk: one tall, wobbly tower glowing "fresh". |
-| 6 | In a 2009 flashcard study, spreading the same cards out beat bunching them together for 90% of students. | Split screen: one big pile vs the same cards in small stacks across four days. Callout: **90%** |
-| 7 | Yet 72% believed bunching worked better. | Thought bubbles over the pile side, ticks turning to crosses. Callout: **72% GUESSED WRONG** |
-| 8 | Each gap lets a memory fade a little, and pulling it back makes it harder to lose next time. | Spaced stacks: a block dims, gets pulled back, and locks in brighter each time. |
-| 9 | So keep the same hours and change the schedule. Study a little, sleep, then quiz yourself before you reread anything. | Calendar tiles: STUDY → SLEEP → QUIZ. |
-| 10 | Cram once and it fades. Come back to it, and it stays. | The spaced tower stands; camera pulls back to the dorm desk at dawn, which loops into the 3:00 AM opening. JRYRENG tag. |
+| 1 | Finals on Monday? Send this to the friend who's planning to learn the whole semester on Sunday night. | Pixel dorm room. A phone buzzes: group chat "FINALS 💀". Message: *"we'll start sunday"* 👍👍👍 |
+| 2 | Cramming feels amazing. Everything's fresh. You feel like a genius. | Sunday, 3:00 AM. One student (energy drinks, glowing eyes) stacks a huge tower of glowing memory blocks. Label: **SUNDAY 3:00 AM** |
+| 3 | Then your brain does this. | Hard cut to Monday. The tower crumbles in silence. One block bonks him on the head. |
+| 4 | A day later, you'd have to redo about two-thirds of the work. Scientists have known that since 1885. | The rubble forms a steep curve. A tiny papercraft Ebbinghaus with a pocket watch nods. Callout: **1 DAY → ⅔ GONE** |
+| 5 | In one study, spreading out the same flashcards beat cramming them for nine out of ten students. | Two students side by side: one big pile vs small stacks over four days. The spaced one's tower stays up. Callout: **9 / 10** |
+| 6 | And most of them still swore cramming worked better. | The crammer gives a confident thumbs-up while his tower falls behind him. |
+| 7 | So, the weekend plan: Friday, study a bit. Sleep. Saturday, quiz each other before opening your notes. Sunday, again. | Calendar tiles slam in: **FRI STUDY → SLEEP → SAT QUIZ → SUN AGAIN**. The friends sit around one desk firing flashcards at each other. |
+| 8 | Same hours. It just actually sticks. | The group's tower is solid. Monday exam hall: they walk in calm. |
+| 9 | Now send it, before someone says "I'll start Sunday". | Back to the phone: the viewer's thumb hits share into "FINALS 💀". This loops into beat 1. JRYRENG tag. |
 
-147 words: about 57 s at the current Daniel+Fable settings (ep03 had 145 words and ran 56.5 s).
+## Runtime
 
-## Sources
+111 words: about 43 s at the ep03 voice speed (0.86). A livelier pace (around 0.95) brings it to about 39 s.
 
-- Ebbinghaus, H. (1885). *Über das Gedächtnis*. Savings scores: 58.2% at 20 min, 44.2% at 1 h,
-  33.7% at 1 day, 21.1% at 31 days. Savings is the share of relearning time saved, so 33.7% at one day
-  means relearning took about 66% of the original time.
-- Murre, J. M. J. & Dros, J. (2015). Replication and analysis of Ebbinghaus' forgetting curve.
-  *PLOS ONE* 10(7): e0120644. Replicates the curve.
-- Kornell, N. (2009). Optimising learning using flashcards: Spacing is more effective than cramming.
-  *Applied Cognitive Psychology* 23(9), 1297–1317. doi:10.1002/acp.1537. Spacing beat massing for 90%
-  of participants; 72% believed massing had been more effective.
-- Cepeda, N. J. et al. (2006). Distributed practice in verbal recall tasks. *Psychological Bulletin*
-  132(3), 354–380. Background on the spacing effect.
+## Accuracy notes
 
-Still to verify against the full texts before rendering: the Kornell figures (taken from the abstract
-on CiNii, as the publisher page was blocked here) and the exact Ebbinghaus table.
+- "Redo about two-thirds of the work" a day later: from Ebbinghaus (1885). His savings score at
+  one day was 33.7%, so relearning took about 66% of the original time. The callout "⅔ GONE" is
+  looser than the line; change it to **"⅔ TO REDO"** if a stricter wording is wanted.
+- "Nine out of ten students" and "most still swore cramming worked better": Kornell (2009),
+  *Applied Cognitive Psychology* 23(9), doi:10.1002/acp.1537. Spacing beat massing for 90% of
+  participants; 72% rated massing as more effective. The participants were college students.
+- The weekend plan is the study's lesson as practical advice (space the sessions, sleep, test
+  yourself before rereading). It is not a figure from a study.
+
+Still to verify against the full texts before rendering: the Kornell figures (taken from the
+abstract on CiNii; the publisher page was blocked here) and the exact Ebbinghaus table.
