@@ -5,7 +5,7 @@ import { costRaster, extract, reference, score, type Pt, type Weights, type Dama
 import type { MapData } from "../maps/maps.ts";
 
 let e: Engine | null = null, running = false, rate = 60, carry = 0, last = 0, acked = true, wantVel = false, envVersion = 0, sentEnv = -1;
-let terminals: Pt[] = [], sentTick = -1, poked = true;
+let terminals: Pt[] = [], sentTick = -1, poked = true, keptField: Float32Array | null = null;
 const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
 
 function load(map: MapData, seed: number, params: Partial<Params>) {
@@ -24,10 +24,13 @@ function frame() {
   for (let i = 0; i < n; i++) { agents[2 * i] = e.ax[i]; agents[2 * i + 1] = e.ay[i]; }
   const f = { C: e.C.slice(), A: e.A.slice(), R: e.R.slice(), occ: e.occ.slice(), vein: e.vein.slice() } as Record<string, Float32Array>;
   if (wantVel) { f.vx = e.vx.slice(); f.vy = e.vy.slice(); }
+  if (e.E) f.E = e.E.slice();
+  if (e.growth && e.growth.ctl.vis > 0 && e.growth.sig.active) f.sig = e.growth.sig.display(e.occ);   // travelling fronts, for the picture only
+  const growth = e.growth ? e.growth.stats(e) : null;   // experimental scaffold field (only while a module uses it)
   const env = sentEnv !== envVersion ? e.env.slice() : null; sentEnv = envVersion;
   const t: Transferable[] = [agents.buffer, ...Object.values(f).map(a => a.buffer)];
   if (env) t.push(env.buffer);
-  post({ type: "frame", w: e.w, h: e.h, tick: e.tick, n, agents, fields: f, env, food: e.food, colonies: e.colonies, stats: e.stats(), running, rate }, t);
+  post({ type: "frame", w: e.w, h: e.h, tick: e.tick, n, agents, fields: f, env, food: e.food, colonies: e.colonies, stats: e.stats(), growth, running, rate }, t);
 }
 
 function loop() {
@@ -55,17 +58,21 @@ self.onmessage = (ev: MessageEvent) => {
   if (m.type !== "ack") poked = true;
   try {
     switch (m.type) {
-      case "load": load(m.map, m.seed, m.params); break;
+      case "load": load(m.map, m.seed, m.params); keptField = null; break;
       case "restore": e = Engine.restore(m.checkpoint as Checkpoint); terminals = m.terminals ?? terminals; envVersion++; break;
       case "params": if (e) Object.assign(e.params, m.params); break;
       case "reshape": e?.reshape(m.seed); break;
+      case "mod": if (m.field !== undefined) keptField = m.field; e?.setMod(m.mod ? { ...m.mod, field: keptField } : null); if (!m.mod) keptField = null; break;   // experimental modulation (null = off); the scaffold field is only resent when it changes
+      case "grow": if (e) { if (m.off) { if (e.growth) e.growth.off = true; } else { const g = e.ensureGrowth(); g.off = false; g.setCtl(m.ctl ?? {}); g.push(m.events ?? []); } } break;   // experimental structural growth
+      case "barrier": if (e) e.bar = m.bar && m.bar.length === e.w * e.h ? m.bar : null; break;   // symbol channels (walls with ports), never painted into the terrain
+      case "spawnAt": if (e) { const p = m.pts as number[]; for (let i = 0; i + 1 < p.length && i < 2000; i += 2) e.spawn(p[i], p[i + 1], 0.8, 1); } break;   // symbol editor: new agents inside a shape (bounded by the population cap)
       case "run": running = m.running; if (m.rate) rate = m.rate; break;
-      case "step": if (e) for (let i = 0; i < (m.n ?? 1); i++) e.step(); break;
+      case "step": if (e) for (let i = 0; i < (m.n ?? 1); i++) e.step(); if (id !== undefined) { post({ type: "reply", id, ok: true, tick: e?.tick ?? 0 }); return; } break;
       case "ack": acked = true; wantVel = !!m.wantVel; break;
       case "paint": if (e) { for (const s of m.strokes) e.paint(s.x, s.y, s.r, s.cell); envVersion++; } break;
       case "setworld": if (e) { e.env.set(m.env); e.food = m.food.map((f: Food) => ({ ...f })); e.markFood(); e.cull(); terminals = e.food.map(f => ({ x: f.x, y: f.y })); envVersion++; } break;
       case "damage": e?.damage(m.x, m.y, m.r); break;
-      case "food": if (e) { if (m.remove) e.removeFoodNear(m.x, m.y, m.r); else e.addFood(m.food as Food); terminals = e.food.map(f => ({ x: f.x, y: f.y })); } break;
+      case "food": if (e) { e.growth?.forget(); if (m.remove) e.removeFoodNear(m.x, m.y, m.r); else e.addFood(m.food as Food); terminals = e.food.map(f => ({ x: f.x, y: f.y })); } break;
       case "colony": e?.addColony(m.x, m.y, m.r, m.n); break;
       case "checkpoint": post({ type: "reply", id, checkpoint: e?.checkpoint() }); return;
       case "fast": {   // headless fast-forward, reporting progress; used by competition seeds and timelapse

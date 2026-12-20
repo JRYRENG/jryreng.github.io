@@ -1,0 +1,866 @@
+{
+ "when": "2026-12-13T08:10:50.244Z",
+ "base": "http://localhost:4176/apps/slime/",
+ "results": [
+  {
+   "name": "default: experimental modules off, panel hidden, no modulation, no capture",
+   "ok": true,
+   "detail": "{\"active\":false,\"hidden\":true,\"mod\":null,\"ls\":\"{\\\"version\\\":1,\\\"audioOn\\\":false,\\\"mod\\\":{\\\"master\\\":0.8,\\\"physical\\\":0.7,\\\"visual\\\":0.7,\\\"attackScale\\\":1,\\\"releaseScale\\\":1,\\\"silenceReturn\\\":2,\\\"preset\\\":\\\"auto\\\",\\\"routes\\\":[{\\\"src\\\":\\\"low\\\",\\\"dst\\\":\\\"deposit\\\",\\\"depth\\\":1,\\\"curve\\\":\\\"lin\\\",\\\"threshold\\\":0.05,\\\"attack\\\":0.05,\\\"release\\\":0.25,\\\"region\\\":\\\"biomass\\\",\\\"trigger\\\":\\\"continuous\\\",\\\"cooldown\\\":0,\\\"family\\\":\\\"pulse\\\"},{\\\"src\\\":\\\"onset\\\",\\\"dst\\\":\\\"growth\\\",\\\"depth\\\":0.6,\\\"curve\\\":\\\"lin\\\",\\\"threshold\\\":0.05,\\\"attack\\\":0.04,\\\"release\\\":0.35,\\\"region\\\":\\\"event\\\",\\\"trigger\\\":\\\"onset\\\",\\\"cooldown\\\":0,\\\"cls\\\":\\\"pulse\\\",\\\"family\\\":\\\"pulse\\\"},{\\\"src\\\":\\\"low\\\",\\\"dst\\\":\\\"width\\\",\\\"depth\\\":0.8,\\\"curve\\\":\\\"lin\\\",\\\"threshold\\\":0.05,\\\"attack\\\":0.05,\\\"release\\\":0.3,\\\"region\\\":\\\"all\\\",\\\"trigger\\\":\\\"continuous\\\",\\\"cooldown\\\":0,\\\"family\\\":\\\"pulse\\\"},{\\\"src\\\":\\\"low\\\",\\\"dst\\\":\\\"opacity\\\",\\\"depth\\\":0.4,\\\"curve\\\":\\\"lin\\\",\\\"threshold\\\":0.05,\\\"attack\\\":0.06,\\\"release\\\":0.35,\\\"region\\\":\\\"all\\\",\\\"trigger\\\":\\\"continuous\\\",\\\"cooldown\\\":0,\\\"family\\\":\\\"pulse\\\"}],\\\"manual\\\":0,\\\"reduced\\\":false,\\\"amounts\\\":{\\\"pulse\\\":0.8,\\\"fracture\\\":0.8,\\\"bloom\\\":0.8,\\\"chop\\\":0.8,\\\"atmosphere\\\":0.8,\\\"percussion\\\":0.8},\\\"strength\\\":1,\\\"spatial\\\":\\\"local\\\",\\\"fusion\\\":true,\\\"fusionR\\\":4,\\\"persistence\\\":20,\\\"reinforce\\\":0.6,\\\"budget\\\":120,\\\"shootSpeed\\\":0.9,\\\"branch\\\":0.35,\\\"angular\\\":0.5,\\\"bloomRate\\\":1,\\\"curl\\\":1,\\\"extent\\\":90,\\\"drift\\\":0.02,\\\"driftPhysical\\\":false,\\\"driftVisual\\\":false,\\\"sigSpeed\\\":140,\\\"sigAtten\\\":150,\\\"chopContract\\\":0.5,\\\"contract\\\":0.35,\\\"flow\\\":45,\\\"segments\\\":2,\\\"ripple\\\":0.5,\\\"rippleR\\\":110,\\\"cohesion\\\":0.45,\\\"tipDisperse\\\":0.6,\\\"conversion\\\":0.5,\\\"warp\\\":0.5},\\\"volume\\\":0.8,\\\"recordAudio\\\":false,\\\"fast\\\":true,\\\"sym\\\":{\\\"enabled\\\":false,\\\"method\\\":\\\"guidance\\\",\\\"content\\\":\\\"random\\\",\\\"allowed\\\":\\\"ABCDEFGHIJKLMNOPQRSTUVWXYZ\\\",\\\"text\\\":\\\"SLIME HAS NO BRAIN\\\",\\\"proc\\\":\\\"any\\\",\\\"influence\\\":1,\\\"visual\\\":0.5,\\\"life\\\":{\\\"seed\\\":1.5,\\\"grow\\\":10,\\\"hold\\\":12,\\\"dissolve\\\":8,\\\"refractory\\\":4},\\\"size\\\":110,\\\"regenerate\\\":true,\\\"maxActive\\\":3,\\\"trigger\\\":\\\"manual\\\",\\\"interval\\\":20,\\\"audioReactive\\\":false,\\\"debug\\\":false,\\\"objects\\\":[],\\\"mature\\\":0.7,\\\"speed\\\":1}}\",\"tracks\":0}"
+  },
+  {
+   "name": "default: Experimental button only in Living Canvas › Control",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "panel: opens on the left, right-side controls keep their place",
+   "ok": true,
+   "detail": "exp x=14, panel x=1096"
+  },
+  {
+   "name": "panel: movable by its header (position remembered)",
+   "ok": true,
+   "detail": "14,64 → 134,123.5"
+  },
+  {
+   "name": "panel: collapsible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "panel: X key toggles it; keyboard focusable controls",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "competition: Experimental button and panel hidden, modules stay off",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "default: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "families: six physically distinct signatures (L1 between peak destination deviations)",
+   "ok": true,
+   "detail": "closest pulse/percussion 0.21"
+  },
+  {
+   "name": "fracture: angular corners + noise dominate",
+   "ok": true,
+   "detail": "jag 0.18"
+  },
+  {
+   "name": "sample chop: local, irregular fragments (some regions, not all); no heading kicks (gate A)",
+   "ok": true,
+   "detail": "deposit 0.19, regions 8%, kick 0.00"
+  },
+  {
+   "name": "pulse: rhythmic deposit swell in biomass regions",
+   "ok": true,
+   "detail": "deposit 0.15"
+  },
+  {
+   "name": "bloom: growth/petal scaffold on build-ups",
+   "ok": true,
+   "detail": "growth 0.42, field 0.00"
+  },
+  {
+   "name": "atmosphere: slow diffusion/field change, no kicks",
+   "ok": true,
+   "detail": "diff 0.10"
+  },
+  {
+   "name": "percussion: local deposit on hits, no heading kicks (gate A; shoots come from the growth module)",
+   "ok": true,
+   "detail": "deposit 0.05, kick 0.00"
+  },
+  {
+   "name": "signals: every food source is a signalling node; waves fire with the beat",
+   "ok": true,
+   "detail": "6/6 food nodes, 1761 waves"
+  },
+  {
+   "name": "signals: resizing, zooming and panning the view do not move the signal origins",
+   "ok": true,
+   "detail": "[[90,70],[310,62],[345,200]]"
+  },
+  {
+   "name": "signals: visual influence gets the travelling fronts (display field)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pump: hubs contract on the beat and eject packets of real agents that are absorbed or dispersed",
+   "ok": true,
+   "detail": "{\"contractions\":658,\"ejected\":27001,\"absorbed\":8652,\"dispersed\":14981,\"recovered\":2215,\"splits\":241,\"merges\":274,\"packets\":1513,\"ended\":1200,\"residence\":1716.025,\"members\":1153,\"inFlight\":39,\"ripples\":11}"
+  },
+  {
+   "name": "speakers: each hub sends its own rings; nuclei are marked at every hub; the canvas warp reads the same rings",
+   "ok": true,
+   "detail": "{\"rings\":7,\"hubs\":10,\"nuclei\":10}"
+  },
+  {
+   "name": "auto: crunchy distortion leans to Fracture",
+   "ok": true,
+   "detail": "{\"pulse\":0.16,\"fracture\":0.51,\"bloom\":0.1,\"chop\":0.12,\"atmosphere\":0.44,\"percussion\":0.36}"
+  },
+  {
+   "name": "gains: visual 0 leaves physical modulation running",
+   "ok": true,
+   "detail": "{\"width\":0,\"opacity\":0,\"contrast\":0,\"hue\":0,\"field\":0,\"glow\":0}"
+  },
+  {
+   "name": "gains: physical 0 → simulation at baseline while visuals still move",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "stop: playback stops and the simulation returns to baseline (mod = null)",
+   "ok": true,
+   "detail": "1525 ms"
+  },
+  {
+   "name": "perf: audio modulation keeps ticks/s and frame pacing (SwiftShader)",
+   "ok": false,
+   "detail": "{\"fps\":3.8,\"p50ms\":283.6,\"p95ms\":318.9,\"ticksPerSec\":35,\"heapMB\":56.8}"
+  },
+  {
+   "name": "rec: ● Rec with authorised audio",
+   "ok": true,
+   "detail": "video+audio"
+  },
+  {
+   "name": "rec: ● Rec without authorised audio",
+   "ok": true,
+   "detail": "video"
+  },
+  {
+   "name": "leave: switching to Competition stops capture and modulation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "audio: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mic: fake microphone is analysed, capture indicator shown",
+   "ok": true,
+   "detail": "{\"tracks\":1,\"rms\":0,\"ind\":\"● mic live\",\"f\":2.9866666666666513}"
+  },
+  {
+   "name": "mic: stop capture releases every track",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "detect audio: one click listens without a share picker (loopback input if present, else microphone)",
+   "ok": true,
+   "detail": "Listening · microphone (no system-audio input found: the mic hears your speakers; turn them up or install a loopback input such as Stereo Mix or BlackHole)"
+  },
+  {
+   "name": "tab/system: outcome reported honestly (headless cannot show the share picker)",
+   "ok": true,
+   "detail": "tab · Listening · Fake audio"
+  },
+  {
+   "name": "symbols: G grows a user word as a chemical guidance field (simulation field E present)",
+   "ok": true,
+   "detail": "{\"n\":1,\"label\":\"SLIME\",\"E\":true}"
+  },
+  {
+   "name": "symbols: the word is a channel (attractor inside, barrier walls around it with open ports), not food or painted terrain",
+   "ok": true,
+   "detail": "{\"n\":2536,\"terrainUntouched\":true}"
+  },
+  {
+   "name": "symbols: timed cue sheet grows its words in order, once each",
+   "ok": true,
+   "detail": "HI,YOU · Growing “YOU” (guidance)"
+  },
+  {
+   "name": "emergence: reports a similarity score or no match (never claims the slime spells)",
+   "ok": true,
+   "detail": "Closest template: “A” · similarity 0.83 (a score, not reading)"
+  },
+  {
+   "name": "symbols: short lifetime dissolves and regenerates a new symbol",
+   "ok": true,
+   "detail": "4 → 5 · Growing “A” (guidance)"
+  },
+  {
+   "name": "symbols: disabling frees the scaffold field",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "symbols: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "S01 place: ghost follows the pointer, a click places at that dish point under pan/zoom",
+   "ok": true,
+   "detail": "{\"cx\":277.00000301408176,\"cy\":136.00000150704088}"
+  },
+  {
+   "name": "S01 move + resize by dragging on the canvas (no panning while editing)",
+   "ok": true,
+   "detail": "cx 261.4 size 60→70"
+  },
+  {
+   "name": "S02 multiple objects: duplicate, edit, recolor, delete, undo/redo",
+   "ok": true,
+   "detail": "3→2→undo 3→redo 2"
+  },
+  {
+   "name": "S02 editing never paints terrain",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "S03 recruit-only spawns nothing; spawn adds bounded new agents in the shape",
+   "ok": true,
+   "detail": "{\"before\":[35,207],\"rs\":[{\"src\":\"recruit\",\"spawned\":35,\"cov\":0.2852173913043478,\"status\":\"growing · 29% covered · 35 new agents\"},{\"src\":\"spawn\",\"spawned\":900,\"cov\":0.06597222222222222,\"status\":\"growing · 7% covered · 900 new agents\"}]}"
+  },
+  {
+   "name": "S03 status is measured coverage of the target cells (grows over time)",
+   "ok": true,
+   "detail": "[{\"cov\":0.36,\"spill\":0.35,\"status\":\"growing\"},{\"cov\":0.13,\"spill\":0.26,\"status\":\"growing\"}]"
+  },
+  {
+   "name": "S04 lifetime starts at maturity, then the guide dissolves",
+   "ok": true,
+   "detail": "dissolving"
+  },
+  {
+   "name": "S04 objects are saved on this device and come back after a reload",
+   "ok": true,
+   "detail": "[\"EDITED\",\"SLIME\\nGROWS\"]"
+  },
+  {
+   "name": "editor: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "S01 touch: a tap places the ghost at the tapped dish point",
+   "ok": true,
+   "detail": "{\"cx\":200,\"cy\":25.128205128205128}"
+  },
+  {
+   "name": "A05 live: percussion grows shoots that fuse into junctions in the running simulation",
+   "ok": true,
+   "detail": "{\"births\":87,\"fusions\":23,\"primary\":28,\"junctions\":23}"
+  },
+  {
+   "name": "A07 live: bloom builds a persistent petal tree",
+   "ok": true,
+   "detail": "{\"cells\":1208,\"order\":5,\"radius\":69.81484245181703}"
+  },
+  {
+   "name": "diagnostics: the panel shows live growth telemetry",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "A09 stop: growth module switched off (finishes and fades, no reset)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "growth: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "offline: WebM 1280×720 with the original audio muxed",
+   "ok": true,
+   "detail": "{\"ms\":72884,\"meta\":{\"format\":\"jryreng-slime-offline\",\"version\":1,\"fps\":30,\"width\":1280,\"height\":720,\"audio\":true,\"durationSeconds\":5,\"ticksPerSecond\":40,\"onsets\":[0.4907,0.992,1.4933,1.9947,2.496,2.9973,3.4987,4],\"frames\":150,\"bytes\":2531266,\"container\":\"webm\"},\"video\":\"vp9 1280x720\",\"audio\":\"opus\",\"duration\":5}"
+  },
+  {
+   "name": "offline: burned-in sync markers land within one frame of every click",
+   "ok": true,
+   "detail": "max 33 ms over 8 clicks"
+  },
+  {
+   "name": "offline: no console errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: control center is a bottom sheet with a close button",
+   "ok": true,
+   "detail": "{\"x\":0,\"y\":382,\"width\":390,\"height\":282}"
+  },
+  {
+   "name": "reduced motion: modulation depth halved",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "metrics": {
+  "familySignatures": {
+   "pulse": {
+    "speed": 0,
+    "deposit": 0.15115892887115479,
+    "growth": 0.026379823684692383,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0.4375,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "fracture": {
+    "speed": 0.07722592353820801,
+    "deposit": 0,
+    "growth": 0,
+    "noise": 0.24801073968410492,
+    "jag": 0.17639979720115662,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0.2528299021720886,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "bloom": {
+    "speed": 0,
+    "deposit": 0,
+    "growth": 0.41742372512817383,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "chop": {
+    "speed": 0.18367397785186768,
+    "deposit": 0.18905091285705566,
+    "growth": 0,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0.078125,
+    "vis": {
+     "width": 0,
+     "opacity": 0.03937304234504699,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   },
+   "atmosphere": {
+    "speed": 0,
+    "deposit": 0,
+    "growth": 0.22394394874572754,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0.1000230684876442,
+    "kickRegions": 0,
+    "depRegions": 0,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0.28558071851730343,
+     "glow": 0
+    }
+   },
+   "percussion": {
+    "speed": 0.08251368999481201,
+    "deposit": 0.05433928966522217,
+    "growth": 0,
+    "noise": 0,
+    "jag": 0,
+    "pull": 0,
+    "kick": 0,
+    "diffusion": 0,
+    "kickRegions": 0,
+    "depRegions": 0.052083333333333336,
+    "vis": {
+     "width": 0,
+     "opacity": 0,
+     "contrast": 0,
+     "hue": 0,
+     "field": 0,
+     "glow": 0
+    }
+   }
+  },
+  "perfOff": {
+   "fps": 4.2,
+   "p50ms": 252.5,
+   "p95ms": 265.9,
+   "ticksPerSec": 43,
+   "heapMB": 56.8
+  },
+  "perfAudio": {
+   "fps": 3.8,
+   "p50ms": 283.6,
+   "p95ms": 318.9,
+   "ticksPerSec": 35,
+   "heapMB": 56.8
+  },
+  "detect": {
+   "tracks": 1,
+   "status": "Listening · microphone (no system-audio input found: the mic hears your speakers; turn them up or install a loopback input such as Stereo Mix or BlackHole)",
+   "f": 11.177505668934145
+  },
+  "tabCapture": "tab · Listening · Fake audio",
+  "symbolCoverage20s": [
+   {
+    "cov": 0.36,
+    "spill": 0.35,
+    "status": "growing"
+   },
+   {
+    "cov": 0.13,
+    "spill": 0.26,
+    "status": "growing"
+   }
+  ],
+  "livePercussion": {
+   "tips": 6,
+   "paths": 87,
+   "primary": 28,
+   "primaryLen": 351,
+   "secondaryLen": 295,
+   "junctions": 23,
+   "births": 87,
+   "attempts": 23,
+   "fusions": 23,
+   "blocked": 0,
+   "spawned": 531,
+   "recruited": 9017,
+   "retracted": 0,
+   "events": 19,
+   "petals": 0,
+   "petalFusions": 0,
+   "drops": 0,
+   "surge": 0,
+   "bloomCells": 0,
+   "bloomOrder": 0,
+   "bloomRadius": 0,
+   "bloomQuiet": 10.09375,
+   "driftMax": 0,
+   "sigNodes": [
+    [
+     90,
+     70
+    ],
+    [
+     310,
+     62
+    ],
+    [
+     345,
+     200
+    ],
+    [
+     200,
+     238
+    ],
+    [
+     62,
+     196
+    ],
+    [
+     215,
+     120
+    ],
+    [
+     202,
+     203
+    ],
+    [
+     45,
+     213
+    ],
+    [
+     91,
+     165
+    ],
+    [
+     218,
+     267
+    ],
+    [
+     191.5,
+     114.5
+    ],
+    [
+     119.5,
+     241.5
+    ]
+   ],
+   "waves": 6,
+   "fired": 19,
+   "pump": {
+    "contractions": 19,
+    "ejected": 1047,
+    "absorbed": 0,
+    "dispersed": 873,
+    "recovered": 29,
+    "splits": 13,
+    "merges": 19,
+    "packets": 96,
+    "ended": 70,
+    "residence": 43.40625,
+    "members": 145,
+    "inFlight": 7,
+    "ripples": 3
+   },
+   "speaker": {
+    "rings": [
+     62,
+     196,
+     45,
+     0.17376112937927246,
+     62,
+     196,
+     45,
+     0.17376112937927246
+    ],
+    "hubs": [
+     90,
+     70,
+     310,
+     62,
+     345,
+     200,
+     200,
+     238,
+     62,
+     196,
+     215,
+     120,
+     202,
+     203,
+     45,
+     213,
+     91,
+     165,
+     218,
+     267
+    ],
+    "buzz": 0.024692495571030242,
+    "nuclei": [
+     90,
+     70,
+     5,
+     310,
+     62,
+     5,
+     345,
+     200,
+     5,
+     200,
+     238,
+     5,
+     62,
+     196,
+     5,
+     215,
+     120,
+     5,
+     202,
+     203,
+     6.19433295168787,
+     45,
+     213,
+     6.02869678448964,
+     91,
+     165,
+     5.88315419827337,
+     218,
+     267,
+     5.873975823208124
+    ],
+    "packets": [
+     117.5,
+     190.5,
+     16,
+     99.5,
+     195.5,
+     34,
+     91.5,
+     196.5,
+     33,
+     73.5,
+     233.5,
+     19,
+     70.5,
+     226.5,
+     18,
+     34.5,
+     224.5,
+     13,
+     26.5,
+     185.5,
+     12
+    ]
+   }
+  },
+  "liveBloom": {
+   "tips": 12,
+   "paths": 228,
+   "primary": 53,
+   "primaryLen": 680,
+   "secondaryLen": 774,
+   "junctions": 103,
+   "births": 290,
+   "attempts": 108,
+   "fusions": 103,
+   "blocked": 6,
+   "spawned": 707,
+   "recruited": 31370,
+   "retracted": 40,
+   "events": 41,
+   "petals": 91,
+   "petalFusions": 39,
+   "drops": 0,
+   "surge": 0,
+   "bloomCells": 1208,
+   "bloomOrder": 5,
+   "bloomRadius": 69.81484245181703,
+   "bloomQuiet": 1.4375,
+   "driftMax": 0,
+   "sigNodes": [
+    [
+     90,
+     70
+    ],
+    [
+     310,
+     62
+    ],
+    [
+     345,
+     200
+    ],
+    [
+     200,
+     238
+    ],
+    [
+     62,
+     196
+    ],
+    [
+     215,
+     120
+    ],
+    [
+     12,
+     196
+    ],
+    [
+     90,
+     211
+    ],
+    [
+     173,
+     11
+    ],
+    [
+     388,
+     272
+    ],
+    [
+     321,
+     148
+    ],
+    [
+     227,
+     6
+    ]
+   ],
+   "waves": 0,
+   "fired": 93,
+   "pump": {
+    "contractions": 72,
+    "ejected": 2865,
+    "absorbed": 52,
+    "dispersed": 2252,
+    "recovered": 561,
+    "splits": 31,
+    "merges": 36,
+    "packets": 211,
+    "ended": 175,
+    "residence": 172.53125,
+    "members": 0,
+    "inFlight": 0,
+    "ripples": 0
+   },
+   "speaker": {
+    "rings": [],
+    "hubs": [
+     90,
+     70,
+     310,
+     62,
+     345,
+     200,
+     200,
+     238,
+     62,
+     196,
+     215,
+     120,
+     12,
+     196,
+     90,
+     211,
+     173,
+     11,
+     388,
+     272,
+     321,
+     148,
+     227,
+     6
+    ],
+    "buzz": 0,
+    "nuclei": [
+     90,
+     70,
+     5,
+     310,
+     62,
+     5,
+     345,
+     200,
+     5,
+     200,
+     238,
+     5,
+     62,
+     196,
+     5,
+     215,
+     120,
+     5,
+     12,
+     196,
+     7,
+     90,
+     211,
+     7,
+     173,
+     11,
+     7,
+     388,
+     272,
+     7,
+     321,
+     148,
+     6.894199509273662,
+     227,
+     6,
+     6.855650433642091
+    ],
+    "packets": []
+   }
+  },
+  "offline": {
+   "ms": 72884,
+   "meta": {
+    "format": "jryreng-slime-offline",
+    "version": 1,
+    "fps": 30,
+    "width": 1280,
+    "height": 720,
+    "audio": true,
+    "durationSeconds": 5,
+    "ticksPerSecond": 40,
+    "onsets": [
+     0.4907,
+     0.992,
+     1.4933,
+     1.9947,
+     2.496,
+     2.9973,
+     3.4987,
+     4
+    ],
+    "frames": 150,
+    "bytes": 2531266,
+    "container": "webm"
+   },
+   "video": "vp9 1280x720",
+   "audio": "opus",
+   "duration": 5
+  },
+  "offlineSync": {
+   "markerFrames": [
+    14,
+    29,
+    44,
+    59,
+    74,
+    89,
+    104,
+    120
+   ],
+   "onsets": [
+    0.5,
+    1,
+    1.5,
+    2,
+    2.5,
+    3,
+    3.5,
+    4
+   ],
+   "errSec": [
+    0.033,
+    0.033,
+    0.033,
+    0.033,
+    0.033,
+    0.033,
+    0.033,
+    0
+   ]
+  }
+ }
+}

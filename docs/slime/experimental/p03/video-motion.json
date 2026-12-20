@@ -1,0 +1,74 @@
+{
+ "pulse": {
+  "before": {
+   "frameDiffMean": 2.439,
+   "frameDiffP95": 8.653,
+   "firstToLast": 17.8
+  },
+  "after": {
+   "frameDiffMean": 1.662,
+   "frameDiffP95": 2.635,
+   "firstToLast": 15.06
+  }
+ },
+ "percussion": {
+  "before": {
+   "frameDiffMean": 1.372,
+   "frameDiffP95": 4.444,
+   "firstToLast": 18.89
+  },
+  "after": {
+   "frameDiffMean": 1.519,
+   "frameDiffP95": 2.448,
+   "firstToLast": 12.07
+  }
+ },
+ "bloom": {
+  "before": {
+   "frameDiffMean": 0.733,
+   "frameDiffP95": 1.327,
+   "firstToLast": 18.66
+  },
+  "after": {
+   "frameDiffMean": 0.948,
+   "frameDiffP95": 1.938,
+   "firstToLast": 16.97
+  }
+ },
+ "fracture": {
+  "before": {
+   "frameDiffMean": 1.503,
+   "frameDiffP95": 2.103,
+   "firstToLast": 17.09
+  },
+  "after": {
+   "frameDiffMean": 1.32,
+   "frameDiffP95": 2.221,
+   "firstToLast": 13.57
+  }
+ },
+ "chop": {
+  "before": {
+   "frameDiffMean": 1.22,
+   "frameDiffP95": 3.623,
+   "firstToLast": 19.58
+  },
+  "after": {
+   "frameDiffMean": 1.369,
+   "frameDiffP95": 2.296,
+   "firstToLast": 12.64
+  }
+ },
+ "atmosphere": {
+  "before": {
+   "frameDiffMean": 0.714,
+   "frameDiffP95": 1.37,
+   "firstToLast": 19.61
+  },
+  "after": {
+   "frameDiffMean": 0.948,
+   "frameDiffP95": 1.708,
+   "firstToLast": 17.0
+  }
+ }
+}
