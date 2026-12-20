@@ -3,6 +3,8 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { LOW_H, LOW_W, PixelRenderer, Shot } from "./pixel";
 import { TEX } from "./textures";
+import { OverlayItem } from "./overlay";
+import { Overlay } from "./OverlayLayer";
 
 export interface TimelineEntry { shot: Shot; start: number; trans?: "dissolve" | "flash"; transDur?: number }
 export interface Timeline { entries: TimelineEntry[]; loopTo?: number; loopDur?: number; look?: (t: number) => { exposure?: number; bloom?: number; fade?: number } }
@@ -11,12 +13,13 @@ let fontReady: Promise<void> | null = null;
 function loadFont() {
   if (!fontReady) {
     const f = new FontFace("PixelifySans", `url(${staticFile("fonts/PixelifySans-Bold.woff2")})`, { weight: "700" });
-    fontReady = f.load().then((ff) => { (document.fonts as any).add(ff); });
+    const g = new FontFace("InterUI", `url(${staticFile("fonts/Inter-latin.woff2")})`, { weight: "100 900" });
+    fontReady = Promise.all([f.load(), g.load()]).then((ff) => { ff.forEach((x) => (document.fonts as any).add(x)); });
   }
   return fontReady;
 }
 
-export const PixelComposition: React.FC<{ build: () => Timeline }> = ({ build }) => {
+export const PixelComposition: React.FC<{ build: () => Timeline; overlay?: (t: number) => OverlayItem[]; diag?: boolean }> = ({ build, overlay, diag }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -63,6 +66,7 @@ export const PixelComposition: React.FC<{ build: () => Timeline }> = ({ build })
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
       <canvas ref={canvas} width={LOW_W} height={LOW_H}
         style={{ width: "100%", height: "100%", imageRendering: "pixelated" }} />
+      {overlay && ready && <Overlay items={overlay(frame / fps)} diag={diag} />}
     </AbsoluteFill>
   );
 };

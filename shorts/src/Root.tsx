@@ -4,6 +4,8 @@ import { Ep01 } from "./episodes/ep01/Ep01";
 import { DURATION, FPS } from "./episodes/ep01/context";
 import { Ep02 } from "./episodes/ep02/Ep02";
 import { DURATION as DUR2 } from "./episodes/ep02/context";
+import { Ep03 } from "./episodes/ep03/Ep03";
+import { DURATION as DUR3 } from "./episodes/ep03/context";
 
 export const Root: React.FC = () => (
   <>
@@ -13,5 +15,9 @@ export const Root: React.FC = () => (
       durationInFrames={Math.round(DURATION * FPS)} defaultProps={{ captions: true }} />
     <Composition id="Ep02" component={Ep02} width={1080} height={1920} fps={FPS}
       durationInFrames={Math.round(DUR2 * FPS)} defaultProps={{ captions: true }} />
+    <Composition id="Ep03" component={Ep03} width={1080} height={1920} fps={FPS}
+      durationInFrames={Math.round(DUR3 * FPS)} defaultProps={{ diag: false }} />
+    <Composition id="Ep03Diag" component={Ep03} width={1080} height={1920} fps={FPS}
+      durationInFrames={Math.round(DUR3 * FPS)} defaultProps={{ diag: true }} />
   </>
 );

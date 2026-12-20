@@ -1,0 +1,140 @@
+{
+ "id": "ep03-brain-decoder",
+ "title": "Can AI Reconstruct What Your Brain Sees?",
+ "voice": {
+  "engine": "kokoro-continuous",
+  "voice": "bm_daniel:0.6+bm_fable:0.4",
+  "lang": "en-gb",
+  "speed": 0.88,
+  "sentencePause": 0.38,
+  "clausePause": 0.0
+ },
+ "lines": [
+  {
+   "id": "hook",
+   "text": "AI can now reconstruct parts of a movie using nothing but recorded brain activity.",
+   "caption": [
+    "AI can now reconstruct",
+    "parts of a movie",
+    "using nothing but",
+    "recorded brain activity."
+   ],
+   "gapAfter": 0.4,
+   "say": "AI can now reconstruct parts of a movie, using nothing but recorded brain activity."
+  },
+  {
+   "id": "meta",
+   "text": "On December 10th, researchers at Meta revealed a system that recreates aspects of what a person sees and hears.",
+   "say": "On December tenth, researchers at Meta revealed a system that recreates aspects of what a person sees and hears.",
+   "caption": [
+    "On December 10th,",
+    "researchers at Meta",
+    "revealed a system",
+    "that recreates aspects",
+    "of what a person",
+    "sees and hears."
+   ],
+   "gapAfter": 0.25
+  },
+  {
+   "id": "scan",
+   "text": "Four volunteers watched movies inside an MRI scanner, which measured changes in blood oxygen linked to brain activity.",
+   "caption": [
+    "Four volunteers",
+    "watched movies",
+    "inside an MRI scanner,",
+    "which measured changes",
+    "in blood oxygen",
+    "linked to brain activity."
+   ],
+   "gapAfter": 0.3,
+   "say": "Four volunteers watched movies inside an MRI scanner, which measured changes in blood oxygen, linked to brain activity."
+  },
+  {
+   "id": "learn",
+   "text": "The AI learned how these patterns corresponded to different scenes.",
+   "caption": [
+    "The AI learned",
+    "how these patterns",
+    "corresponded to different scenes."
+   ],
+   "gapAfter": 0.08
+  },
+  {
+   "id": "generate",
+   "text": "Given new recordings, it generated rough video, audio, and even the meaning of conversations.",
+   "caption": [
+    "Given new recordings,",
+    "it generated",
+    "rough video, audio,",
+    "and even the meaning",
+    "of conversations."
+   ],
+   "gapAfter": 0.35
+  },
+  {
+   "id": "gist",
+   "text": "It wasn't an exact recording, but it often captured the gist of a scene.",
+   "caption": [
+    "It wasn't an exact recording,",
+    "but it often captured",
+    "the gist of a scene."
+   ],
+   "gapAfter": 0.55
+  },
+  {
+   "id": "imagine",
+   "text": "Now imagine combining this with a brain-computer interface.",
+   "caption": [
+    "Now imagine combining this",
+    "with a brain-computer interface."
+   ],
+   "gapAfter": 0.18
+  },
+  {
+   "id": "instead",
+   "text": "Instead of spelling out every instruction, a person could provide limited neural information while AI uses context to interpret their intentions.",
+   "caption": [
+    "Instead of spelling out",
+    "every instruction,",
+    "a person could provide",
+    "limited neural information",
+    "while AI uses context",
+    "to interpret their intentions."
+   ],
+   "gapAfter": 0.12,
+   "say": "Instead of spelling out every instruction, a person could provide limited neural information, while AI uses context to interpret their intentions."
+  },
+  {
+   "id": "transform",
+   "text": "This could eventually transform communication devices and prosthetics.",
+   "caption": [
+    "This could eventually",
+    "transform communication devices",
+    "and prosthetics."
+   ],
+   "gapAfter": 0.5
+  },
+  {
+   "id": "outro",
+   "text": "We're not reading people's thoughts yet. But we're getting better at translating brain activity into something machines can understand.",
+   "caption": [
+    "We're not reading",
+    "people's thoughts yet.",
+    "But we're getting better",
+    "at translating brain activity",
+    "into something",
+    "machines can understand."
+   ],
+   "gapAfter": 0.0
+  }
+ ],
+ "sources": [
+  "Careil et al. (2026), Brain Perception Decoder: Reconstructing Long-Form Videos, Sounds and Language from fMRI. Manuscript (preprint). https://github.com/facebookresearch/brain-perception-decoder",
+  "Meta official demo + media-use terms: https://aidemos.atmeta.com/brain-perception-decoder (not used as footage)",
+  "Meta neuroscience research: https://facebookresearch.github.io/neuroai/",
+  "Le Monde, 15 Dec 2026: https://www.lemonde.fr/en/science/article/2026/12/15/meta-strives-to-transcribe-what-our-brain-sees-into-video-with-universal-ai-neuroscience-model_6804481_10.html",
+  "BOLD/fMRI physiology review: https://pmc.ncbi.nlm.nih.gov/articles/PMC2707999/"
+ ],
+ "notes": "All scenes are original illustrations, not study output. BCI/prosthetic section is a labelled future concept. 'understood' -> 'captured' (the paper says the model 'often reconstructs the gist'). Trimmed ~12 words for a relaxed pace (user's wording otherwise kept)."
+}

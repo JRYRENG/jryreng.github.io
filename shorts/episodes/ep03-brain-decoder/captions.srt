@@ -1,0 +1,175 @@
+1
+00:00:00,000 --> 00:00:01,395
+AI can now reconstruct
+
+2
+00:00:01,395 --> 00:00:02,445
+parts of a movie
+
+3
+00:00:02,445 --> 00:00:03,295
+using nothing but
+
+4
+00:00:03,295 --> 00:00:05,595
+recorded brain activity.
+
+5
+00:00:05,595 --> 00:00:06,845
+On December 10th,
+
+6
+00:00:06,845 --> 00:00:07,770
+researchers at Meta
+
+7
+00:00:07,770 --> 00:00:08,695
+revealed a system
+
+8
+00:00:08,695 --> 00:00:09,795
+that recreates aspects
+
+9
+00:00:09,795 --> 00:00:10,495
+of what a person
+
+10
+00:00:10,495 --> 00:00:12,020
+sees and hears.
+
+11
+00:00:12,020 --> 00:00:12,795
+Four volunteers
+
+12
+00:00:12,795 --> 00:00:13,445
+watched movies
+
+13
+00:00:13,445 --> 00:00:15,095
+inside an MRI scanner,
+
+14
+00:00:15,095 --> 00:00:16,145
+which measured changes
+
+15
+00:00:16,145 --> 00:00:17,270
+in blood oxygen
+
+16
+00:00:17,270 --> 00:00:19,220
+linked to brain activity.
+
+17
+00:00:19,220 --> 00:00:20,020
+The AI learned
+
+18
+00:00:20,020 --> 00:00:20,795
+how these patterns
+
+19
+00:00:20,795 --> 00:00:22,775
+corresponded to different scenes.
+
+20
+00:00:22,775 --> 00:00:23,825
+Given new recordings,
+
+21
+00:00:23,825 --> 00:00:24,525
+it generated
+
+22
+00:00:24,525 --> 00:00:25,775
+rough video, audio,
+
+23
+00:00:25,775 --> 00:00:26,550
+and even the meaning
+
+24
+00:00:26,550 --> 00:00:28,275
+of conversations.
+
+25
+00:00:28,275 --> 00:00:29,750
+It wasn't an exact recording,
+
+26
+00:00:29,750 --> 00:00:30,600
+but it often captured
+
+27
+00:00:30,600 --> 00:00:32,440
+the gist of a scene.
+
+28
+00:00:32,440 --> 00:00:33,865
+Now imagine combining this
+
+29
+00:00:33,865 --> 00:00:35,940
+with a brain-computer interface.
+
+30
+00:00:35,940 --> 00:00:36,865
+Instead of spelling out
+
+31
+00:00:36,865 --> 00:00:37,990
+every instruction,
+
+32
+00:00:37,990 --> 00:00:39,015
+a person could provide
+
+33
+00:00:39,015 --> 00:00:40,490
+limited neural information
+
+34
+00:00:40,490 --> 00:00:41,965
+while AI uses context
+
+35
+00:00:41,965 --> 00:00:43,810
+to interpret their intentions.
+
+36
+00:00:43,810 --> 00:00:44,635
+This could eventually
+
+37
+00:00:44,635 --> 00:00:46,510
+transform communication devices
+
+38
+00:00:46,510 --> 00:00:48,250
+and prosthetics.
+
+39
+00:00:48,250 --> 00:00:48,925
+We're not reading
+
+40
+00:00:48,925 --> 00:00:50,360
+people's thoughts yet.
+
+41
+00:00:50,360 --> 00:00:51,285
+But we're getting better
+
+42
+00:00:51,285 --> 00:00:53,010
+at translating brain activity
+
+43
+00:00:53,010 --> 00:00:53,635
+into something
+
+44
+00:00:53,635 --> 00:00:56,415
+machines can understand.

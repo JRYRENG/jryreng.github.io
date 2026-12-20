@@ -52,3 +52,10 @@ The video ends with a dissolve into the first frame, so it loops. The JRYRENG ta
 
 - **ep01-cochlea**: "Your Ear Sorts Music Before Your Brain Hears It". The sources are listed in `episode.json`.
 - **ep02-muscle-robots**: "Robots Made of Living Muscle" (composition `Ep02`, audio `tools/audio_ep02.py`). Sources in `episode.json`; the limb is labelled as a theoretical concept on screen.
+
+### ep03 — Can AI Reconstruct What Your Brain Sees? (pipeline additions)
+- `tools/tts_take.py`: whole script as ONE continuous Kokoro take, real word timings; extra pauses only at measured quiet points.
+- `tools/voice_polish.py`, `tools/cutscan.py`, `tools/prosody.py`: voice master polish, clipped-tail detector, pitch-range check.
+- `src/engine/overlay.ts`: screen-space captions/labels at full resolution with reserved text bands and a safe area.
+- `tools/audit.mjs` + `src/audit/ep03.ts`: per-frame geometry/containment, framing and text-box audit (`node tools/audit.mjs 1`).
+- `tools/stills.mjs`: many stills from one bundle. `tools/audio_ep03.py`: ambient score + SFX with sidechain ducking.
