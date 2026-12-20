@@ -12,7 +12,7 @@ Final file: `out/final/Can AI Reconstruct What Your Brain Sees.mp4`. Only result
 | Clipped word tails | `tools/cutscan.py`: inserted comma pauses cut 5 decaying syllables in v1 | fixed: breaks only at ≥30 ms quiet points with 8 ms fades; every edge into silence ≤ −51 dB — **pass** |
 | Pace | 145 words, 156 wpm over the speech span, 56.5 s take | pass (brief: ~140–155) |
 | Master | 48 kHz / 24-bit WAV, gentle EQ, 2:1 comp, de-ess, 4 soft breaths, small-room ambience, peak −1.5 dBFS | pass |
-| Human listen of the **final mix** at 1× (headphones + phone) | v1 narration reviewed by user (one issue, fixed); final mix not yet re-auditioned | **pending** |
+| Human listen of the **final mix** at 1× (headphones + phone) | User listened to the final mix and approved it (20 Dec 2026) | **pass** |
 
 ## Gate B — geometry (programmatic, every frame: 1709/1709)
 `node tools/audit.mjs 1` poses every shot exactly as rendered and runs these assertions per frame:
