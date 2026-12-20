@@ -12,6 +12,6 @@ The full texts of Kornell (2009) and Murre & Dros (2015) could not be opened fro
 ## Assets
 - All 3D scenes, characters (pixel students, papercraft Ebbinghaus, the brain) and props: original, built procedurally in three.js for this video. The Ebbinghaus figure is a cartoon, not a likeness.
 - Narration: Kokoro TTS (Apache-2.0), voice blend bm_daniel 0.6 + bm_fable 0.4, generated locally.
-- Music and sound effects: synthesised locally by `tools/audio_ep04.py` (original).
+- Music and sound effects: synthesised locally by `tools/audio_ep04.py` (original), except the Jenga-tower collapse sound, which is the creator's own recording (kept out of the repo; the build expects it at `episodes/ep04-cramming/jenga_collapse_sfx.wav`).
 - Fonts: Inter and Pixelify Sans (SIL Open Font License).
 - No third-party footage, images or music.
