@@ -1,0 +1,5 @@
+node_modules/
+build/
+*.blend[0-9]*
+.DS_Store
+.env*

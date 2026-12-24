@@ -1,0 +1,34 @@
+body.mode3d{overflow:hidden}
+.mode3d #room{height:100dvh;width:100vw;min-width:0;overflow:hidden}
+.mode3d #scene{transform:none!important;will-change:auto;pointer-events:none;background:none}
+.mode3d #wide,.mode3d #scene>*:not(#slot,.big){display:none!important}
+.mode3d #scene #tv.big{pointer-events:auto;position:fixed}
+.mode3d #world3d{display:block;touch-action:none;cursor:grab;inset:0}
+.mode3d #room:after{position:absolute;content:'';inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 45%,#03031975);mix-blend-mode:multiply}
+.mode3d #room:has(.big,#overlay:not([hidden])):after{display:none}
+#hover3,#orbitTip,#tools3d,#library{color:white;background:#09142aeb;border:1px solid #fff3;font:600 14px Arial,sans-serif;box-shadow:0 4px 24px #0003;border-radius:24px;padding:10px 16px}
+#hover3,#orbitTip,#tools3d{position:fixed;z-index:12}
+#hover3,#orbitTip{pointer-events:none}
+#orbitTip{bottom:calc(3% + 65px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px}
+#tools3d{bottom:3%;right:2%;padding:5px;display:flex;flex-wrap:wrap;justify-content:center}
+#tools3d button,#library button{padding:12px;border-radius:18px}
+#tools3d button:hover,#library button:hover{background:#ffffff23}
+#library{width:min(92vw,340px);padding:24px;overflow:auto}
+#library #shut{float:right;font-size:24px;padding:0 9px}
+#library button:not(#shut){display:block;width:100%;text-align:left;font-size:16px}
+#library button:not(#shut):before{content:'';display:inline-block;width:16px;height:16px;border-radius:100%;background:radial-gradient(transparent 18%,var(--disc) 22%);margin-right:14px;vertical-align:middle}
+body:is(.clean,:has(.big,#overlay:not([hidden]))) :is(#tools3d,#orbitTip,#hover3){display:none}
+.mode3d.clean #world3d{cursor:none!important}
+.mode3d #scene #slot{display:block}
+.mode3d #rack{visibility:hidden}
+@media(max-width:1110px){#tools3d{right:50%;transform:translateX(50%);bottom:calc(3% + 58px);width:max-content;max-width:99vw;font-size:12px}#tools3d button{padding:10px 7px}}
+@media(orientation:portrait){.mode3d #overlay{flex-direction:column}.mode3d #card,.mode3d #paper{width:84vw}.mode3d #disc{width:48vw}.mode3d #card p,.mode3d textarea,.mode3d #card button,.mode3d #paper button{font-size:16px}}
+#footpad{display:none;position:fixed;bottom:106px;left:18px;grid-template-columns:repeat(3,42px);gap:3px;touch-action:none}
+#footpad button{color:white;background:#0a1128cb;border:1px solid #fff5;border-radius:50%;height:42px;font:22px Arial}
+#footpad button:first-child{grid-area:1 / 2}
+#footpad button:not(:first-child){grid-row:2}
+@media(pointer:coarse){body.walking:not(.clean,:has(.big,#overlay:not([hidden]))) #footpad{display:grid}body.walking #tools3d{bottom:auto;top:76px}}
+@media(max-width:540px){.mode3d nav button{padding:0 9px;font-size:13px;gap:5px}.mode3d nav button svg{width:16px}#orbitTip{font-size:12px}}
+.mode3d header{justify-content:flex-end}
+.mode3d header strong{display:none}
+@media(max-width:390px){.mode3d nav button{padding:0 7px;font-size:12px;gap:4px}.mode3d nav{gap:1px}}

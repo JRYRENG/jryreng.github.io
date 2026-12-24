@@ -1,0 +1,32 @@
+#wallBoard{mix-blend-mode:multiply;opacity:.91}
+#wallBoard:hover{background:#7db3ff18;outline:1px solid #fff6}
+#mini{width:100%;height:100%;display:block}
+dialog{border:0;background:linear-gradient(100deg,#9ca5b1,#f6f0e8 50%,#a89784);padding:clamp(5px,1vw,13px);border-radius:8px;box-shadow:0 10px 65px #040912bc;overflow:hidden;max-width:98vw;max-height:98dvh}
+dialog::backdrop{background:#071124a8;backdrop-filter:blur(5px)}
+#drawing{display:block;width:min(93vw,calc((95dvh - 88px)*1.03704));height:auto;touch-action:none;background:linear-gradient(125deg,#eff4fa,#fffefa 60%,#fff8ed);box-shadow:0 0 0 2px #484549,inset 0 3px 10px #20243129}
+#tray{display:flex;align-items:center;gap:clamp(2px,.55vw,9px);padding-top:10px;flex-wrap:wrap;font:500 clamp(11px,1.2vw,16px) Arial;color:#172536}
+#tray button{height:36px;padding:0 .65em;border-radius:5px}
+#tray button:hover,#tray [aria-pressed=true]{background:#fff9;box-shadow:0 1px 3px #30303550}
+#tray [data-ink]:not([data-ink=erase])::before{display:block;content:'';background:var(--color);width:1.42em;height:1.42em;border-radius:50%}
+#tray button:disabled{opacity:.4}
+#tray #finish{margin-left:auto;background:#213449;color:white;padding:0 1.2em}
+#saved{font-size:.78em;color:#405162}
+@media(max-width:600px),(max-height:600px){#saved{display:none}#tray button{height:28px;padding:0 .43em}}
+@media(max-height:440px){#drawing{width:100%;max-height:80dvh}dialog{width:min(96vw,calc(80dvh * 1.03704 + 10px))}#tray{justify-content:center;gap:1px}#tray button{padding:0 .3em}}
+dialog{overflow:auto}
+#layers{position:relative;background:linear-gradient(125deg,#eff4fa,#fffefa 60%,#fff8ed)}
+#reference{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#drawing{position:relative;background:transparent;width:min(93vw,calc((95dvh - 144px)*1.03704));min-width:min(93vw,310px)}
+#refs{display:flex;align-items:center;gap:.55em;margin-top:6px;border-top:1px solid #26354c42;padding-top:7px;color:#182536;flex-wrap:wrap;font:500 clamp(12px,1.2vw,15px) Arial}
+#refs button{padding:.5em .7em;background:#fff9;border-radius:4px}
+#refs button:disabled{opacity:.4}
+#alpha{flex:1;min-width:52px;width:60px;accent-color:#263e55}
+#pct{min-width:3em}
+#refStatus{font:12px Arial;color:#692321}
+@media(max-height:500px) and (orientation:landscape){
+dialog[open]{display:grid;grid-template-columns:auto 170px;gap:6px;max-height:99dvh}
+#layers{grid-row:1/4}
+#drawing{width:min(89dvh,calc(95vw - 200px));min-width:0}
+#tray,#refs{align-content:center;justify-content:center}
+#tray #finish{margin:0}
+dialog{width:auto}}

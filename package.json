@@ -1,0 +1,14 @@
+{
+  "name": "jryreng-biolab",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "build": "esbuild studio.js --bundle --minify --outfile=dist/studio.min.js",
+    "check": "node tools/check.cjs",
+    "stage": "node tools/stage.cjs",
+    "blend": "npm run stage && blender -b --python-exit-code 1 -P art/studio_blend.py"
+  },
+  "dependencies": {"three": "0.160.0"},
+  "devDependencies": {"esbuild": "0.28.2","@napi-rs/canvas": "1.2.1"}
+}
